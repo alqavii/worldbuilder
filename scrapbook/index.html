@@ -93,6 +93,7 @@ button{cursor:pointer}
     </div>
     <input class="find" id="find" type="search" placeholder="Search pages" aria-label="Search pages">
     <div class="nav" id="nav"><div class="drop" id="drop"></div></div>
+    <div class="statsbar"><button class="statsbtn" id="statsBtn"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Project stats</button></div>
     <div class="railfoot">
       <button id="newPage"><svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" fill="none" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>Page</button>
       <button id="newSection"><svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" fill="none" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>Section</button>
@@ -226,6 +227,88 @@ body.md .tb{display:none!important}
 .evaddimg svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.8}
 .lb{position:fixed;inset:0;z-index:95;background:rgba(10,11,13,.88);display:grid;place-items:center;padding:20px;cursor:zoom-out}
 .lb img{max-width:100%;max-height:100%;border-radius:6px}
+.statsbar{padding:8px 12px 0;border-top:1px solid var(--line)}
+.statsbtn{width:100%;min-height:42px;border-radius:8px;border:0;background:none;display:flex;align-items:center;gap:10px;padding:0 10px;font-size:14.5px;font-weight:600;color:var(--ink)}
+.statsbtn:hover{background:var(--hover)}.statsbtn.on{background:var(--accsoft);color:var(--acc)}
+.statsbtn svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round}
+.page.wide{max-width:1180px}
+.sth{font:650 clamp(34px,5vw,50px)/1.05 Newsreader,Georgia,serif;margin:0 0 6px;letter-spacing:-.01em}
+.sts{color:var(--mute);margin:0 0 22px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,138px),1fr));gap:12px;margin-bottom:22px}
+.kpi{border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.kpi b{font:650 clamp(26px,3.4vw,34px)/1.05 Newsreader,Georgia,serif;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi span{font-size:14px;color:var(--ink)}.kpi small{font-size:12.5px;color:var(--mute)}
+.minis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.minis .kpi b{font-size:26px}
+.stc{border:1px solid var(--line);border-radius:14px;padding:20px clamp(14px,2.5vw,24px);margin-bottom:18px;background:var(--bg)}
+.stc h2{font:650 23px/1.2 Newsreader,Georgia,serif;margin:0 0 6px}
+.stn{color:var(--mute);font-size:14.5px;margin:0 0 14px;line-height:1.5}.stn b{color:var(--ink)}
+.stc.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}
+@media(max-width:860px){.stc.two{grid-template-columns:minmax(0,1fr)}}
+.novel{display:flex;height:22px;border-radius:6px;background:var(--card);overflow:hidden;border:1px solid var(--line)}
+.novel span{height:100%}
+.novelax{display:flex;justify-content:space-between;font-size:12.5px;color:var(--mute);margin-top:6px}
+.wgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px;margin:6px 0 18px}
+.wcard{border:1px solid var(--line);border-top:4px solid var(--w);border-radius:12px;padding:14px 16px}
+.wtop{display:flex;align-items:center;gap:8px;margin-bottom:10px}.wtop i{width:10px;height:10px;border-radius:50%;background:var(--w)}
+.wtop h3{margin:0;font:650 22px/1.1 Newsreader,Georgia,serif;flex:1}.wtop span{font-weight:600;color:var(--w)}
+.wnums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:10px}
+.wnums div{display:flex;flex-direction:column}.wnums b{font:650 20px/1.1 Newsreader,Georgia,serif}.wnums span{font-size:12px;color:var(--mute)}
+.wcard dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:0;font-size:13.5px}
+.wcard dt{color:var(--mute)}.wcard dd{margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.donuts{display:flex;flex-wrap:wrap;justify-content:space-around;gap:10px}
+.donuts figure{margin:0;display:flex;flex-direction:column;align-items:center;gap:4px}
+.donuts figcaption{font-size:13.5px;color:var(--mute)}
+.donuts svg{width:clamp(92px,26vw,180px);height:auto}
+@media(max-width:600px){.donuts{flex-wrap:nowrap;gap:4px}.donuts figcaption{font-size:12px;text-align:center}}
+.dn1{font:650 26px Newsreader,Georgia,serif;fill:var(--ink)}.dn2{font:13px Inter,sans-serif;fill:var(--mute)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:center;margin-top:8px;font-size:13.5px}
+.legend i,.hbl i,.mxh i,.stubs i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;flex:none}
+.tm{position:relative;height:clamp(260px,42vw,440px);border-radius:10px;overflow:hidden;background:var(--card)}
+.tmb{position:absolute;box-shadow:inset 0 0 0 1px var(--bg);padding:6px 8px;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.35)}
+.tmb b{font-size:13px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tmb span{font-size:12px;opacity:.9}
+.tmw{position:absolute;box-shadow:inset 0 0 0 3px var(--bg);pointer-events:none}
+.tmw span{position:absolute;left:8px;top:6px;font:650 15px/1 Newsreader,Georgia,serif;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.45)}
+.hb{display:flex;flex-direction:column;gap:7px}
+.hbr{display:grid;grid-template-columns:minmax(0,38%) minmax(0,1fr) auto;align-items:center;gap:10px;font-size:13.5px}
+.hbr[data-go]{cursor:pointer;border-radius:6px}.hbr[data-go]:hover .hbl{color:var(--acc)}
+.hbl{display:flex;align-items:center;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.hbt{height:14px;background:var(--card);border-radius:4px;overflow:hidden}.hbf{display:block;height:100%;border-radius:4px}
+.hbv{font-variant-numeric:tabular-nums;color:var(--mute);min-width:3.2em;text-align:right}
+.vb{display:flex;align-items:flex-end;gap:6px;height:220px;padding-top:18px}
+.vb.dec{gap:3px}
+.vbc{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:0}
+.vbs{width:100%;max-width:56px;display:flex;flex-direction:column-reverse;border-radius:5px 5px 0 0;overflow:hidden;min-height:0}
+.vbs span{display:block;min-height:2px}
+.vbn{font-size:12px;color:var(--mute);margin-bottom:3px;font-variant-numeric:tabular-nums}
+.vbl{font-size:12px;color:var(--mute);margin-top:6px;white-space:nowrap}
+.cloud{line-height:1.35;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
+.cloud span{font-family:Newsreader,Georgia,serif;font-weight:650;color:var(--ink)}
+.mx{display:grid;gap:5px;font-size:13.5px;overflow-x:auto}
+.mxh{display:flex;align-items:center;font-weight:600;padding:6px 4px;white-space:nowrap}.mxh.row{padding-right:10px}
+.mxc{border-radius:8px;min-height:58px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.mxc b{font:650 22px Newsreader,Georgia,serif}.mxc small{font-size:11px;color:var(--mute)}
+.hm{display:grid;grid-template-rows:repeat(7,1fr);grid-auto-flow:column;grid-auto-columns:1fr;gap:3px}
+.hm span{aspect-ratio:1;border-radius:3px;border:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
+.hmax{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);margin-top:6px}
+.wall{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(30%,120px),1fr));gap:8px}
+.wi{position:relative;aspect-ratio:1;border:0;padding:0;border-radius:8px;overflow:hidden;background:var(--card);cursor:pointer}
+.wi img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .2s}.wi:hover img{transform:scale(1.04)}
+.wi i{position:absolute;left:6px;bottom:6px;width:10px;height:10px;border-radius:50%;box-shadow:0 0 0 2px #fff}
+.mtl{display:flex;flex-direction:column}
+.mtl>div{display:grid;grid-template-columns:72px 18px minmax(0,1fr);align-items:center;font-size:14px;min-height:30px;position:relative;cursor:pointer}
+.mtl>div::before{content:"";position:absolute;left:80px;top:0;bottom:0;width:2px;background:var(--line)}
+.mtl span{font-weight:600;text-align:right;padding-right:8px}.mtl i{width:10px;height:10px;border-radius:50%;border:2.5px solid;background:var(--bg);position:relative;z-index:1;margin-left:3px}
+.mtl b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mtl .more{color:var(--mute);font-size:13px;padding-left:90px;cursor:default}
+.mtl>div[data-go]:hover b{color:var(--acc)}
+.ringrow{display:flex;align-items:center;gap:16px}
+.stubs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:8px}
+.stubs button{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:0 2px;text-align:left;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:9px 12px;cursor:pointer}
+.stubs button:hover{border-color:var(--acc)}
+.stubs span{font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stubs small{grid-column:2;color:var(--mute);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px}
+.facts div{border-radius:12px;background:var(--card);padding:14px 16px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.facts span{font-size:13px;color:var(--mute)}.facts b{font:650 22px/1.15 Newsreader,Georgia,serif;overflow-wrap:anywhere}.facts small{font-size:12.5px;color:var(--mute)}
 .empty{max-width:520px;margin:12vh auto;padding:0 24px;text-align:center}
 .empty h1{font:650 40px/1.1 Newsreader,Georgia,serif;margin:0 0 10px}
 .empty p{color:var(--mute);margin:0 0 24px}
@@ -553,6 +636,7 @@ function mdCommit() {
 }
 
 function renderEditor(focus) {
+  if (statsOpen) return;
   const pageEl = $('page');
   const i = idx(cur);
   if (i < 0) { renderEmpty(); return; }
@@ -665,8 +749,9 @@ function renderEmpty() {
 let treeHasRemote = false;
 
 function openPage(id, focus) {
-  if (!id || idx(id) < 0) { cur = null; renderNav(); renderEditor(); return; }
+  if (!id || idx(id) < 0) { if (statsOpen) { statsOpen = false; $('page').classList.remove('wide'); $('statsBtn').classList.remove('on'); } cur = null; renderNav(); renderEditor(); return; }
   if (cur !== id) saveFocusedNow();
+  if (statsOpen) { statsOpen = false; $('page').classList.remove('wide'); $('statsBtn').classList.remove('on'); }
   cur = id; LS.set(K('cur'), id);
   for (const r of $('nav').querySelectorAll('.row')) r.classList.toggle('on', r.dataset.id === id);
   renderEditor(focus);
@@ -933,6 +1018,7 @@ pageEl.addEventListener('input', e => {
 });
 pageEl.addEventListener('change', e => { if (e.target.id === 'ovsort') { ovSort = e.target.value; LS.set('sb.ovsort', ovSort); renderEditor(); } });
 pageEl.addEventListener('keydown', e => {
+  if (statsOpen && (e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-go][role=button]')) { e.preventDefault(); e.target.click(); return; }
   if (e.target.classList && e.target.classList.contains('evimg') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); const im = e.target.querySelector('img'); if (im) lightbox(im.src); return; }
   const t = e.target;
   if (t.id === 'ptitle' && e.key === 'Enter') { e.preventDefault(); const f = pageEl.querySelector('.text, .mdsrc'); if (f) { f.focus(); if (f.isContentEditable) placeCaret(f, false); } return; }
@@ -971,6 +1057,7 @@ pageEl.addEventListener('click', e => {
   const t = e.target;
   if (t.id === 'startBlank') { newItem(0, null); return; }
   if (t.id === 'importV') { importSeed(); return; }
+  const go = t.closest && t.closest('[data-go]'); if (go && statsOpen) { const [bk, pid] = go.dataset.go.split('|'); if (bk !== BOOK) switchBook(bk); openPage(pid); return; }
   if (t.closest && t.closest('#ovnew')) { newItem(1, cur); return; }
   const card = t.closest && t.closest('.card[data-open]'); if (card) { openPage(card.dataset.open); return; }
   const thumb = t.closest && t.closest('.evimg'); if (thumb && !t.closest('.x2')) { const im = thumb.querySelector('img'); if (im) lightbox(im.src); return; }
@@ -1319,6 +1406,235 @@ async function importSeed() {
   } catch (e) { if (btn) { btn.disabled = false; btn.textContent = 'Import failed: try again'; } }
 }
 
+/* ---------- project stats: every world at a glance ---------- */
+let statsOpen = false;
+const STOP = new Set('a an the and or but if then else of to in on at by for with from as is are was were be been being it its this that these those there their they them he she his her we our you your i me my not no yes do does did done so such than too very can could will would shall should may might must have has had having into over under about after before between through during above below up down out off again further once here when where why how all any both each few more most other some own same just also only per via vs etc which who whom whose what while until because nor than s t one two three new used use including include includes like many much well'.split(' '));
+const NOVEL = 90000; // a typical 300-page novel
+const NOTNAME = new Set('class million billion bln mln trillion tln circa seats fighter fighters total type block mark units unit squadron battalion aircraft present former current active inactive planned retired notes note details party term'.split(' '));
+function analyse(p) {
+  const tmp = document.createElement('div'); let text = '', lines = [];
+  let imgs = [], tl = 0, events = [], chk = 0, done = 0, heads = 0, lists = 0, links = 0;
+  for (const b of (p && p.blocks) || []) {
+    if (b.type === 'text') {
+      tmp.innerHTML = sanitize(b.html || '');
+      chk += tmp.querySelectorAll('ul.check>li').length; done += tmp.querySelectorAll('ul.check>li.done').length;
+      heads += tmp.querySelectorAll('h2,h3').length; lists += tmp.querySelectorAll('ul,ol').length; links += tmp.querySelectorAll('a').length;
+      for (const el of tmp.querySelectorAll('p,li,h2,h3,blockquote')) el.append('\n');
+      const t = tmp.textContent; text += ' ' + t; lines.push(...t.split('\n'));
+    } else if (b.type === 'image') imgs.push(imgSrc(b));
+    else if (b.type === 'timeline') { tl++; for (const e of b.events || []) { events.push(e); const t = [e.date, e.title, e.note].filter(Boolean).join(' '); text += ' ' + t; lines.push(t); for (const m of e.images || []) imgs.push(imgSrc(m)); } }
+  }
+  const words = text.match(/[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'’\-]*/g) || [];
+  return { text, lines, words, imgs: imgs.filter(s => /^(\/_blob\/|images\/|data:image\/)/.test(s)), tl, events, chk, done, heads, lists, links, v: (p && p.v) || 0 };
+}
+async function gatherProject() {
+  saveFocusedNow();
+  const out = [];
+  for (const bk of books.list) {
+    let t = bk.id === BOOK ? tree : LS.get(pre(bk.id) + 'tree');
+    const remotePages = {};
+    if (db) {
+      try { const sn = await treeRef(bk.id).get(); if (sn.exists && (!t || ((sn.data().v || 0) > (t.v || 0) && !pending.has(bk.id + '|tree')))) t = { items: sn.data().items || [], v: sn.data().v }; } catch (e) {}
+      try { const qs = await pagesCol(bk.id).get(); for (const d of qs.docs) remotePages[d.id] = d.data(); } catch (e) {}
+    }
+    const items = (t && t.items) || [];
+    const pagesOut = [];
+    let section = null;
+    items.forEach((it, i) => {
+      const kids = it.depth === 0 && items[i + 1] && items[i + 1].depth > 0;
+      if (it.depth === 0 && (it.section || kids)) { section = it; return; }
+      if (it.depth === 0) section = null;
+      let p = bk.id === BOOK ? getPage(it.id) : LS.get(pre(bk.id) + 'page.' + it.id);
+      const r = remotePages[it.id];
+      if (r && (!p || ((r.v || 0) > (p.v || 0) && !pending.has(bk.id + '|p|' + it.id)))) p = r;
+      pagesOut.push({ id: it.id, title: it.title || 'Untitled', section: section ? section.title || 'Untitled' : null, a: analyse(p) });
+    });
+    out.push({ id: bk.id, name: bk.name, accent: bookAccent(bk.id), sections: items.filter((it, i) => it.depth === 0 && (it.section || (items[i + 1] && items[i + 1].depth > 0))).length, pages: pagesOut });
+  }
+  return out;
+}
+const fmt = n => Math.round(n).toLocaleString();
+const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
+function donut(parts, size = 180, label = '') {
+  const tot = parts.reduce((a, p) => a + p.v, 0) || 1; let a0 = -Math.PI / 2; const r = 70, R = 90, c = 100;
+  const arcs = parts.filter(p => p.v > 0).map(p => {
+    const a1 = a0 + p.v / tot * Math.PI * 2 - (parts.filter(x => x.v > 0).length > 1 ? 0.012 : 0); const large = a1 - a0 > Math.PI ? 1 : 0;
+    const P = (rad, ang) => [c + rad * Math.cos(ang), c + rad * Math.sin(ang)];
+    const [x0, y0] = P(R, a0), [x1, y1] = P(R, a1), [x2, y2] = P(r, a1), [x3, y3] = P(r, a0);
+    const d = p.v >= tot ? `M${c - R},${c}a${R},${R} 0 1,0 ${2 * R},0a${R},${R} 0 1,0 ${-2 * R},0M${c - r},${c}a${r},${r} 0 1,1 ${2 * r},0a${r},${r} 0 1,1 ${-2 * r},0` : `M${x0},${y0}A${R},${R} 0 ${large} 1 ${x1},${y1}L${x2},${y2}A${r},${r} 0 ${large} 0 ${x3},${y3}Z`;
+    a0 += p.v / tot * Math.PI * 2; return `<path d="${d}" fill="${p.c}" fill-rule="evenodd"><title>${esc(p.l)}: ${fmt(p.v)}</title></path>`;
+  }).join('');
+  return `<svg viewBox="0 0 200 200" width="${size}" height="${size}" role="img" aria-label="${esc(label)}">${arcs}<text x="100" y="96" text-anchor="middle" class="dn1">${esc(parts.length ? fmt(tot) : '0')}</text><text x="100" y="118" text-anchor="middle" class="dn2">${esc(label)}</text></svg>`;
+}
+function ring(frac, color, size = 120) {
+  const r = 48, C = 2 * Math.PI * r;
+  return `<svg viewBox="0 0 120 120" width="${size}" height="${size}" role="img" aria-label="${Math.round(frac * 100)}% done"><circle cx="60" cy="60" r="${r}" fill="none" stroke="var(--line)" stroke-width="12"/><circle cx="60" cy="60" r="${r}" fill="none" stroke="${color}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${C * frac} ${C}" transform="rotate(-90 60 60)"/><text x="60" y="66" text-anchor="middle" class="dn1" style="font-size:24px">${Math.round(frac * 100)}%</text></svg>`;
+}
+function squarify(items, x, y, w, h) {
+  // items: [{v,...}] sorted desc; returns [{...item, x,y,w,h}] in % units
+  const out = []; let rest = items.filter(i => i.v > 0).slice();
+  const total = rest.reduce((a, i) => a + i.v, 0); if (!total) return out;
+  const scale = w * h / total;
+  const worst = (row, side) => { const s = row.reduce((a, i) => a + i.v * scale, 0); const mx = Math.max(...row.map(i => i.v * scale)), mn = Math.min(...row.map(i => i.v * scale)); return Math.max(side * side * mx / (s * s), (s * s) / (side * side * mn)); };
+  while (rest.length) {
+    const side = Math.min(w, h); let row = [rest[0]]; let k = 1;
+    while (k < rest.length && worst(row.concat(rest[k]), side) <= worst(row, side)) { row.push(rest[k]); k++; }
+    const s = row.reduce((a, i) => a + i.v * scale, 0);
+    if (w >= h) { const cw = s / h; let cy = y; for (const it of row) { const ch = it.v * scale / cw; out.push({ ...it, x, y: cy, w: cw, h: ch }); cy += ch; } x += cw; w -= cw; }
+    else { const rh = s / w; let cx = x; for (const it of row) { const cw = it.v * scale / rh; out.push({ ...it, x: cx, y, w: cw, h: rh }); cx += cw; } y += rh; h -= rh; }
+    rest = rest.slice(k);
+  }
+  return out;
+}
+function hbars(rows, max, unit = '') {
+  max = max || Math.max(1, ...rows.map(r => r.v));
+  return `<div class="hb">${rows.map(r => `<div class="hbr"${r.go ? ` data-go="${esc(r.go)}" role="button" tabindex="0"` : ''}><span class="hbl" title="${esc(r.l)}">${r.dot ? `<i style="background:${r.dot}"></i>` : ''}${esc(r.l)}</span><span class="hbt"><span class="hbf" style="width:${Math.max(1.5, r.v / max * 100)}%;background:${r.c || 'var(--acc)'}"></span></span><span class="hbv">${fmt(r.v)}${unit}</span></div>`).join('')}</div>`;
+}
+async function showStats() {
+  saveFocusedNow();
+  if (pageUnsub) { pageUnsub(); pageUnsub = null; }
+  statsOpen = true;
+  for (const r of $('nav').querySelectorAll('.row')) r.classList.remove('on');
+  $('statsBtn').classList.add('on');
+  $('tb').style.display = 'none'; $('crumb').textContent = 'All scrapbooks';
+  document.title = 'Project stats · Scrapbook';
+  const pageEl = $('page'); pageEl.classList.add('wide');
+  pageEl.innerHTML = '<h1 class="sth">Project stats</h1><p class="sts">Counting every page in every scrapbook…</p>';
+  if (mobile()) openRail(false);
+  $('main').scrollTop = 0;
+  const W = await gatherProject();
+  if (!statsOpen) return;
+  pageEl.innerHTML = renderStats(W);
+}
+function renderStats(W) {
+  const all = W.flatMap(w => w.pages.map(p => ({ ...p, w })));
+  const words = all.reduce((a, p) => a + p.a.words.length, 0);
+  const chars = all.reduce((a, p) => a + p.a.text.replace(/\s+/g, ' ').trim().length, 0);
+  const imgsN = all.reduce((a, p) => a + p.a.imgs.length, 0);
+  const evN = all.reduce((a, p) => a + p.a.events.length, 0), tlN = all.reduce((a, p) => a + p.a.tl, 0);
+  const chk = all.reduce((a, p) => a + p.a.chk, 0), done = all.reduce((a, p) => a + p.a.done, 0);
+  const secN = W.reduce((a, w) => a + w.sections, 0);
+  const uniq = new Set(all.flatMap(p => p.a.words.map(x => x.toLowerCase())));
+  const lastEdit = all.reduce((a, p) => p.a.v > (a ? a.a.v : 0) ? p : a, null);
+  const kpi = (n, l, s = '') => `<div class="kpi"><b>${n}</b><span>${l}</span>${s ? `<small>${s}</small>` : ''}</div>`;
+  let h = `<h1 class="sth">Project stats</h1><p class="sts">${W.length} worlds · ${all.length} pages · ${lastEdit && lastEdit.a.v ? 'last written ' + esc(timeAgo(lastEdit.a.v)) + ' in ' + esc(lastEdit.title) + ' (' + esc(lastEdit.w.name) + ')' : 'nothing written yet'}</p>`;
+  h += `<div class="kpis">${kpi(fmt(words), 'words', fmt(chars) + ' characters')}${kpi(fmt(all.length), 'pages', secN + ' sections')}${kpi(Math.max(1, Math.round(words / 230)).toLocaleString() + ' min', 'to read it all', Math.round(words / 230 / 60 * 10) / 10 + ' hours')}${kpi(fmt(imgsN), 'images')}${kpi(fmt(evN), 'timeline events', tlN + ' timeline' + (tlN === 1 ? '' : 's'))}${kpi(fmt(uniq.size), 'different words', pct(uniq.size, words) + '% of all words are unique')}</div>`;
+  // novel meter
+  const nf = words / NOVEL;
+  h += `<section class="stc"><h2>How long is it?</h2><p class="stn">A typical 300-page novel is about ${fmt(NOVEL)} words. The whole project is <b>${nf >= 1 ? (Math.round(nf * 10) / 10) + ' novels' : pct(words, NOVEL) + '% of a novel'}</b>${nf < 1 ? `, or about ${Math.round(nf * 300)} printed pages` : ''}.</p>
+    <div class="novel">${W.map(w => { const v = w.pages.reduce((a, p) => a + p.a.words.length, 0); return `<span style="width:${Math.min(100, v / Math.max(NOVEL, words) * 100)}%;background:${w.accent}" title="${esc(w.name)}: ${fmt(v)} words"></span>`; }).join('')}</div>
+    <div class="novelax"><span>0</span><span>${fmt(Math.max(NOVEL, words) / 2)}</span><span>${fmt(Math.max(NOVEL, words))} words${words < NOVEL ? ' (one novel)' : ''}</span></div></section>`;
+  // world cards + donuts
+  const wstats = W.map(w => {
+    const wd = w.pages.reduce((a, p) => a + p.a.words.length, 0); const wu = new Set(w.pages.flatMap(p => p.a.words.map(x => x.toLowerCase())));
+    const longest = w.pages.reduce((a, p) => p.a.words.length > (a ? a.a.words.length : -1) ? p : a, null);
+    const le = w.pages.reduce((a, p) => p.a.v > (a ? a.a.v : 0) ? p : a, null);
+    const sentences = w.pages.flatMap(p => p.a.text.split(/[.!?]+\s|\n/).map(s => s.trim()).filter(s => s.split(/\s+/).length > 2));
+    const avgSent = sentences.length ? sentences.reduce((a, s) => a + s.split(/\s+/).length, 0) / sentences.length : 0;
+    return { w, wd, wu: wu.size, longest, le, imgs: w.pages.reduce((a, p) => a + p.a.imgs.length, 0), empty: w.pages.filter(p => p.a.words.length === 0).length, avgSent, avgPage: w.pages.length ? wd / w.pages.length : 0 };
+  });
+  h += `<section class="stc"><h2>The worlds</h2><div class="wgrid">${wstats.map(s => `<div class="wcard" style="--w:${s.w.accent}"><div class="wtop"><i></i><h3>${esc(s.w.name)}</h3><span>${pct(s.wd, words)}%</span></div>
+      <div class="wnums"><div><b>${fmt(s.wd)}</b><span>words</span></div><div><b>${s.w.pages.length}</b><span>pages</span></div><div><b>${s.w.sections}</b><span>sections</span></div><div><b>${s.imgs}</b><span>images</span></div></div>
+      <dl><dt>Longest page</dt><dd>${s.longest && s.longest.a.words.length ? esc(s.longest.title) + ' · ' + fmt(s.longest.a.words.length) : '—'}</dd><dt>Last edited</dt><dd>${s.le && s.le.a.v ? esc(timeAgo(s.le.a.v)) + ' · ' + esc(s.le.title) : '—'}</dd><dt>Average page</dt><dd>${fmt(s.avgPage)} words</dd><dt>Vocabulary</dt><dd>${fmt(s.wu)} different words</dd><dt>Sentence length</dt><dd>${s.avgSent ? (Math.round(s.avgSent * 10) / 10) + ' words on average' : '—'}</dd><dt>Empty pages</dt><dd>${s.empty} of ${s.w.pages.length}</dd></dl></div>`).join('')}</div>
+    <div class="donuts"><figure>${donut(wstats.map(s => ({ v: s.wd, c: s.w.accent, l: s.w.name })), 180, 'words')}<figcaption>Share of words</figcaption></figure><figure>${donut(wstats.map(s => ({ v: s.w.pages.length, c: s.w.accent, l: s.w.name })), 180, 'pages')}<figcaption>Share of pages</figcaption></figure><figure>${donut(wstats.map(s => ({ v: s.imgs, c: s.w.accent, l: s.w.name })), 180, 'images')}<figcaption>Share of images</figcaption></figure></div>
+    <div class="legend">${W.map(w => `<span><i style="background:${w.accent}"></i>${esc(w.name)}</span>`).join('')}</div></section>`;
+  // treemap
+  const tmItems = [];
+  for (const s of wstats) {
+    const groups = {}; for (const p of s.w.pages) { const k = p.section || p.title; (groups[k] = groups[k] || { v: 0, n: 0, l: k, world: s.w, sec: !!p.section }); groups[k].v += p.a.words.length; groups[k].n++; }
+    tmItems.push({ v: s.wd, world: s.w, kids: Object.values(groups).sort((a, b) => b.v - a.v) });
+  }
+  const outer = squarify(tmItems.sort((a, b) => b.v - a.v), 0, 0, 100, 100);
+  h += `<section class="stc"><h2>Where the words are</h2><p class="stn">Each box is a section (or a page on its own), sized by words and grouped by world.</p><div class="tm">${outer.map(o => {
+    const inner = squarify(o.kids, o.x, o.y, o.w, o.h);
+    return inner.map(r => `<div class="tmb" style="left:${r.x}%;top:${r.y}%;width:${r.w}%;height:${r.h}%;background:color-mix(in srgb,${o.world.accent} ${Math.round(45 + 55 * r.v / Math.max(...o.kids.map(k => k.v), 1))}%,var(--bg))" title="${esc(o.world.name)} › ${esc(r.l)}: ${fmt(r.v)} words, ${r.n} page${r.n === 1 ? '' : 's'}">${r.w * r.h > 60 ? `<b>${esc(r.l)}</b><span>${fmt(r.v)}</span>` : ''}</div>`).join('') + `<div class="tmw" style="left:${o.x}%;top:${o.y}%;width:${o.w}%;height:${o.h}%"><span>${esc(o.world.name)}</span></div>`;
+  }).join('')}</div></section>`;
+  // biggest pages
+  const top = all.slice().sort((a, b) => b.a.words.length - a.a.words.length).slice(0, 12).filter(p => p.a.words.length);
+  h += `<section class="stc two"><div><h2>Longest pages</h2>${hbars(top.map(p => ({ l: p.title, v: p.a.words.length, c: p.w.accent, dot: p.w.accent, go: p.w.id + '|' + p.id })), 0, '')}</div>`;
+  // length distribution
+  const buckets = [['Empty', 0, 0], ['1–100', 1, 100], ['101–500', 101, 500], ['501–1k', 501, 1000], ['1k–2.5k', 1001, 2500], ['2.5k+', 2501, 1e9]];
+  const bc = buckets.map(([l, lo, hi]) => ({ l, parts: W.map(w => ({ c: w.accent, n: w.pages.filter(p => p.a.words.length >= lo && p.a.words.length <= hi).length })) }));
+  const bmax = Math.max(1, ...bc.map(b => b.parts.reduce((a, x) => a + x.n, 0)));
+  h += `<div><h2>Page lengths</h2><p class="stn">How many pages fall in each word-count range.</p><div class="vb">${bc.map(b => { const t = b.parts.reduce((a, x) => a + x.n, 0); return `<div class="vbc"><span class="vbn">${t}</span><div class="vbs" style="height:${t / bmax * 100}%">${b.parts.map(x => x.n ? `<span style="flex:${x.n};background:${x.c}"></span>` : '').join('')}</div><span class="vbl">${b.l}</span></div>`; }).join('')}</div></div></section>`;
+  // decades mentioned
+  const yrs = {}; let ymin = 9999, ymax = 0;
+  for (const p of all) for (const m of p.a.text.matchAll(/\b(1[5-9]\d\d|20\d\d|21\d\d)\b/g)) { const y = +m[1]; const d = Math.floor(y / 10) * 10; ymin = Math.min(ymin, d); ymax = Math.max(ymax, d); (yrs[d] = yrs[d] || {})[p.w.id] = ((yrs[d] || {})[p.w.id] || 0) + 1; }
+  if (ymax) {
+    const decs = []; for (let d = ymin; d <= ymax; d += 10) decs.push(d);
+    const dmax = Math.max(1, ...decs.map(d => Object.values(yrs[d] || {}).reduce((a, x) => a + x, 0)));
+    const peak = decs.reduce((a, d) => (Object.values(yrs[d] || {}).reduce((x, y) => x + y, 0) > Object.values(yrs[a] || {}).reduce((x, y) => x + y, 0) ? d : a), decs[0]);
+    h += `<section class="stc"><h2>Which decades your notes talk about</h2><p class="stn">Every year written in the notes (1500–2199), grouped by decade. The busiest decade is the <b>${peak}s</b>.</p><div class="vb dec">${decs.map(d => { const parts = W.map(w => ({ c: w.accent, n: (yrs[d] || {})[w.id] || 0 })); const t = parts.reduce((a, x) => a + x.n, 0); return `<div class="vbc" title="${d}s: ${t} mention${t === 1 ? '' : 's'}"><span class="vbn">${t || ''}</span><div class="vbs" style="height:${t / dmax * 100}%">${parts.map(x => x.n ? `<span style="flex:${x.n};background:${x.c}"></span>` : '').join('')}</div><span class="vbl">${decs.length > 18 && (d % 50) ? '' : "'" + String(d).slice(2)}</span></div>`; }).join('')}</div></section>`;
+  }
+  // names + words
+  const names = {}, freq = {}, lowerSeen = {};
+  for (const p of all) for (const line of p.a.lines) {
+    const toks = [...line.matchAll(/[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'’\-]*/g)];
+    toks.forEach((m, i) => {
+      let tk = m[0].replace(/[-’']+$/, '').replace(/[’']s$/, ''); const low = tk.toLowerCase();
+      if (low.length > 3 && !STOP.has(low)) freq[low] = (freq[low] || 0) + 1;
+      if (/^[a-z]/.test(tk)) lowerSeen[low] = (lowerSeen[low] || 0) + 1;
+      if (i === 0 || !/^[A-Z][a-zà-ÿ]{2,}/.test(tk) || STOP.has(low) || NOTNAME.has(low)) return;
+      const before = line.slice(0, m.index), after = line.slice(m.index + m[0].length);
+      if (/[–—\-\/]\s*$/.test(before) || /^\s*:/.test(after)) return;           // "1990–Present", "Aircraft:"
+      const prev = toks[i - 1][0]; if (/^[A-Z]/.test(prev) && /^\s+$/.test(line.slice(toks[i - 1].index + prev.length, m.index))) return; // inside a Title Case run
+      (names[tk] = names[tk] || { n: 0, w: {} }); names[tk].n++; names[tk].w[p.w.id] = (names[tk].w[p.w.id] || 0) + 1;
+    });
+  }
+  const topNames = Object.entries(names).filter(([k, o]) => o.n >= 2 && (lowerSeen[k.toLowerCase()] || 0) <= o.n * 0.25).sort((a, b) => b[1].n - a[1].n).slice(0, 18);
+  const topWords = Object.entries(freq).sort((a, b) => b[1] - a[1]).slice(0, 40);
+  const wmax = topWords.length ? topWords[0][1] : 1;
+  h += `<section class="stc two"><div><h2>Most mentioned names</h2><p class="stn">Capitalised words you almost never write in lower case: places, people, aircraft, companies.</p>${hbars(topNames.map(([k, o]) => { const wid = Object.entries(o.w).sort((a, b) => b[1] - a[1])[0][0]; const w = W.find(x => x.id === wid); return { l: k, v: o.n, c: w ? w.accent : 'var(--acc)', dot: w ? w.accent : null }; }))}</div>
+    <div><h2>Favourite words</h2><p class="stn">The ${topWords.length} words you use most, after leaving out everyday ones like "the" and "which".</p><div class="cloud">${topWords.map(([k, n]) => `<span style="font-size:${13 + 19 * Math.sqrt(n / wmax)}px;opacity:${0.55 + 0.45 * n / wmax}" title="${n} times">${esc(k)}</span>`).join(' ')}</div></div></section>`;
+  // cross mentions
+  if (W.length > 1) {
+    const cnt = (w, name) => { const re = new RegExp('\\b' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\w*', 'gi'); return w.pages.reduce((a, p) => a + (p.a.text.match(re) || []).length, 0); };
+    const M = W.map(a => W.map(b => cnt(a, b.name)));
+    const mmax = Math.max(1, ...M.flat());
+    h += `<section class="stc"><h2>Who talks about whom</h2><p class="stn">How many times each world's notes (rows) mention each world by name (columns).</p><div class="mx" style="grid-template-columns:minmax(90px,auto) repeat(${W.length},minmax(64px,1fr))"><span></span>${W.map(w => `<span class="mxh"><i style="background:${w.accent}"></i>${esc(w.name)}</span>`).join('')}${W.map((a, i) => `<span class="mxh row"><i style="background:${a.accent}"></i>${esc(a.name)}</span>` + W.map((b, j) => `<span class="mxc" style="background:color-mix(in srgb,${b.accent} ${Math.round(M[i][j] / mmax * 85)}%,var(--card))" title="${esc(a.name)} mentions ${esc(b.name)} ${M[i][j]} times"><b>${M[i][j]}</b>${i === j ? '<small>itself</small>' : ''}</span>`).join('')).join('')}</div></section>`;
+  }
+  // activity heatmap + freshness
+  const DAY = 86400000; const today = new Date(); today.setHours(0, 0, 0, 0);
+  const start = new Date(today.getTime() - (7 * 25 + today.getDay()) * DAY);
+  const days = {}; for (const p of all) if (p.a.v) { const d = new Date(p.a.v); d.setHours(0, 0, 0, 0); const k = d.getTime(); days[k] = (days[k] || 0) + 1; }
+  const dmax2 = Math.max(1, ...Object.values(days));
+  let cells = ''; for (let t = start.getTime(); t <= today.getTime(); t += DAY) { const n = days[t] || 0; cells += `<span style="background:${n ? `color-mix(in srgb,var(--acc) ${Math.round(25 + 75 * n / dmax2)}%,var(--card))` : 'var(--card)'}" title="${new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}: ${n} page${n === 1 ? '' : 's'}"></span>`; }
+  const fresh = [['This week', 0, 7], ['This month', 7, 30], ['Older', 30, 1e9]].map(([l, a, b]) => ({ l, n: all.filter(p => p.a.v && (Date.now() - p.a.v) / DAY >= a && (Date.now() - p.a.v) / DAY < b).length }));
+  fresh.push({ l: 'Never edited', n: all.filter(p => !p.a.v).length });
+  h += `<section class="stc two"><div><h2>Recent activity</h2><p class="stn">The last 26 weeks, coloured by how many pages had their latest edit on that day.</p><div class="hm">${cells}</div><div class="hmax"><span>${start.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span><span>today</span></div></div>
+    <div><h2>How fresh the pages are</h2>${hbars(fresh.map((f, i) => ({ l: f.l, v: f.n, c: ['var(--acc)', 'color-mix(in srgb,var(--acc) 60%,var(--card))', 'color-mix(in srgb,var(--mute) 60%,var(--card))', 'var(--line)'][i] })))}</div></section>`;
+  // images wall
+  const wall = all.flatMap(p => p.a.imgs.map(src => ({ src, p }))).slice(0, 24);
+  if (wall.length) h += `<section class="stc"><h2>Image wall</h2><p class="stn">${fmt(imgsN)} images across the project${imgsN > wall.length ? `; here are ${wall.length}` : ''}. Tap one to open its page.</p><div class="wall">${wall.map(x => `<button class="wi" data-go="${esc(x.p.w.id + '|' + x.p.id)}" title="${esc(x.p.title)} (${esc(x.p.w.name)})"><img src="${esc(x.src)}" alt="" loading="lazy" decoding="async"><i style="background:${x.p.w.accent}"></i></button>`).join('')}</div></section>`;
+  // timelines + checklists
+  const allEv = all.flatMap(p => p.a.events.map(e => ({ e, p, k: dateKey(e.date) }))).filter(x => isFinite(x.k)).sort((a, b) => a.k - b.k);
+  h += `<section class="stc two"><div><h2>Timelines</h2>${allEv.length ? `<p class="stn">${evN} events in ${tlN} timeline${tlN === 1 ? '' : 's'}, spanning <b>${esc(allEv[0].e.date)}</b> to <b>${esc(allEv[allEv.length - 1].e.date)}</b>.</p><div class="mtl">${allEv.slice(0, 14).map(x => `<div data-go="${esc(x.p.w.id + '|' + x.p.id)}" role="button" tabindex="0"><span style="color:${x.p.w.accent}">${esc(x.e.date)}</span><i style="border-color:${x.p.w.accent}"></i><b>${esc(x.e.title || 'Untitled event')}</b></div>`).join('')}${allEv.length > 14 ? `<div class="more">and ${allEv.length - 14} more</div>` : ''}</div>` : '<p class="stn">No dated timeline events yet. Add a timeline from the toolbar on any page.</p>'}</div>
+    <div><h2>Checklists</h2>${chk ? `<div class="ringrow">${ring(done / chk, 'var(--acc)')}<p class="stn"><b>${done}</b> of <b>${chk}</b> checklist items done across ${all.filter(p => p.a.chk).length} page${all.filter(p => p.a.chk).length === 1 ? '' : 's'}.</p></div>` : '<p class="stn">No checklists yet. Type [] then a space on any page to start one.</p>'}
+    <h2 style="margin-top:22px">Structure</h2><div class="minis">${kpi(fmt(all.reduce((a, p) => a + p.a.heads, 0)), 'headings')}${kpi(fmt(all.reduce((a, p) => a + p.a.lists, 0)), 'lists')}${kpi(fmt(all.reduce((a, p) => a + p.a.links, 0)), 'links')}</div></div></section>`;
+  // needs writing
+  const stubs = all.filter(p => p.a.words.length < 40).sort((a, b) => a.a.words.length - b.a.words.length);
+  h += `<section class="stc"><h2>Needs writing</h2><p class="stn">${stubs.length ? `${stubs.length} page${stubs.length === 1 ? ' is' : 's are'} empty or under 40 words.` : 'Every page has at least 40 words.'}</p><div class="stubs">${stubs.map(p => `<button data-go="${esc(p.w.id + '|' + p.id)}"><i style="background:${p.w.accent}"></i><span>${esc(p.title)}</span><small>${p.a.words.length ? p.a.words.length + ' words' : 'empty'} · ${esc(p.w.name)}${p.section ? ' › ' + esc(p.section) : ''}</small></button>`).join('')}</div></section>`;
+  // fun facts
+  const longestWord = [...uniq].filter(x => !/[-’']/.test(x)).sort((a, b) => b.length - a.length)[0] || '—';
+  const nums = {}; for (const p of all) for (const m of p.a.text.matchAll(/\b\d[\d,.]*\b/g)) { const k = m[0].replace(/[.,]$/, ''); if (k.length > 1 && !/^(1[5-9]\d\d|20\d\d|21\d\d)$/.test(k)) nums[k] = (nums[k] || 0) + 1; }
+  const topNum = Object.entries(nums).sort((a, b) => b[1] - a[1])[0];
+  const money = all.reduce((a, p) => a + (p.a.text.match(/\$\s?\d/g) || []).length, 0);
+  const allSent = all.flatMap(p => p.a.text.split(/[.!?]+\s|\n/).map(s => s.trim()).filter(Boolean).map(s => ({ s, p, n: s.split(/\s+/).length })));
+  const longSent = allSent.sort((a, b) => b.n - a.n)[0];
+  const busiestSec = Object.values(all.reduce((m, p) => { if (p.section) { const k = p.w.id + p.section; (m[k] = m[k] || { l: p.section, w: p.w, n: 0 }); m[k].n += p.a.words.length; } return m; }, {})).sort((a, b) => b.n - a.n)[0];
+  const facts = [
+    ['Longest word', longestWord, longestWord.length + ' letters'],
+    ['Most repeated number', topNum ? topNum[0] : '—', topNum ? topNum[1] + ' times' : ''],
+    ['Money figures', fmt(money), 'dollar amounts written'],
+    ['Longest sentence', longSent ? longSent.n + ' words' : '—', longSent ? 'in ' + longSent.p.title : ''],
+    ['Biggest section', busiestSec ? busiestSec.l : '—', busiestSec ? fmt(busiestSec.n) + ' words · ' + busiestSec.w.name : ''],
+    ['Typing time', Math.round(words / 40 / 60 * 10) / 10 + ' h', 'at 40 words a minute'],
+  ];
+  h += `<section class="stc"><h2>Fun facts</h2><div class="facts">${facts.map(([a, b, c]) => `<div><span>${esc(a)}</span><b>${esc(b)}</b><small>${esc(c)}</small></div>`).join('')}</div></section>`;
+  return h;
+}
+
+$('statsBtn').addEventListener('click', showStats);
 /* ---------- scrapbooks: switch between Vennsa, Zaraya, … ---------- */
 const bookName = (id = BOOK) => (books.list.find(b => b.id === id) || {}).name || 'Scrapbook';
 const ACCENTS = ['#e2553f', '#c8102e', '#d9480f', '#c99700', '#2f9e44', '#0c8599', '#1c7ed6', '#5f3dc4', '#c2255c', '#5c6b7a'];
@@ -1330,6 +1646,7 @@ let treeUnsub = null, booksUnsub = null;
 function switchBook(id) {
   if (id === BOOK) return;
   flushNow();
+  if (statsOpen) { statsOpen = false; $('page').classList.remove('wide'); $('statsBtn').classList.remove('on'); }
   if (pageUnsub) { pageUnsub(); pageUnsub = null; }
   if (treeUnsub) { treeUnsub(); treeUnsub = null; }
   BOOK = id; LS.set('sb.book', id);

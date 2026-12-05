@@ -1,7 +1,14 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "functions": {
-    "api/db.js": { "includeFiles": "seed.json" }
+    "api/db.js": { "includeFiles": "seed.json" },
+    "api/backup.js": { "experimentalTriggers": [{ "type": "schedule/v1beta" }] }
+  },
+  "schedules": {
+    "github-backup": { "schedule": "0 * * * *", "function": "api/backup" }
+  },
+  "git": {
+    "deploymentEnabled": { "data": false }
   },
   "rewrites": [
     { "source": "/_blob/:id", "destination": "/api/blob?id=:id" }

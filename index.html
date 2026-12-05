@@ -331,6 +331,23 @@ body.md .tb{display:none!important}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#202329;color:#fff;border-radius:10px;padding:10px 12px 10px 16px;display:flex;gap:12px;align-items:center;font-size:14px;z-index:80;box-shadow:0 10px 30px rgba(0,0,0,.25);max-width:calc(100vw - 24px)}
 .toast button{border:0;background:none;color:#ffb3a6;font-weight:600;min-height:34px;padding:0 6px}
 @media(max-width:820px){.toast{bottom:76px}}
+.hist{position:fixed;inset:0;z-index:85;background:rgba(10,12,16,.45);display:grid;place-items:center;padding:16px}
+.hbox{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.3);width:min(1040px,100%);height:min(760px,100%);display:grid;grid-template-rows:auto 1fr auto;overflow:hidden}
+.hhead{display:flex;align-items:center;gap:10px;padding:10px 10px 10px 18px;border-bottom:1px solid var(--line)}
+.hhead b{font-size:16px}.hhead span{color:var(--mute);font-size:14px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hbody{display:grid;grid-template-columns:260px 1fr;min-height:0}
+.hlist{border-right:1px solid var(--line);overflow:auto;padding:6px}
+.hlist button{display:block;width:100%;text-align:left;border:0;background:none;border-radius:8px;padding:9px 12px;color:inherit}
+.hlist button:hover{background:var(--hover)}.hlist button[aria-selected=true]{background:color-mix(in srgb,var(--acc) 14%,transparent)}
+.hlist small{display:block;color:var(--mute);font-size:12.5px}
+.hprev{overflow:auto}.hprev .page{padding:24px 32px 60px}
+.hprev h1{font:650 30px/1.15 Newsreader,Georgia,serif;margin:0 0 14px}
+.hmsg{color:var(--mute);padding:18px;font-size:14px}
+.hfoot{display:flex;align-items:center;gap:12px;padding:10px 14px 10px 18px;border-top:1px solid var(--line)}
+.hfoot .hnote{flex:1;color:var(--mute);font-size:13px}
+.hfoot button{border:1px solid var(--acc);background:var(--acc);color:#fff;border-radius:8px;padding:0 14px;min-height:38px;font-weight:600}
+.hfoot button:disabled{opacity:.45}
+@media(max-width:820px){.hbody{grid-template-columns:1fr;grid-template-rows:200px 1fr}.hlist{border-right:0;border-bottom:1px solid var(--line)}.hfoot .hnote{display:none}}
 .drophint{position:fixed;inset:0;border:3px dashed var(--acc);background:color-mix(in srgb,var(--acc) 8%,transparent);z-index:90;pointer-events:none;display:none}
 </style>
     <div class="hdr">
@@ -338,6 +355,7 @@ body.md .tb{display:none!important}
       <button class="ibtn" id="openRail" aria-label="Open page list"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
       <span class="crumb" id="crumb"></span>
       <span class="seg" role="group" aria-label="Editing mode"><button id="mVis" aria-pressed="true">Visual</button><button id="mMd" aria-pressed="false">Markdown</button></span>
+      <button class="ibtn" id="histBtn" aria-label="Version history" title="Version history" hidden><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg></button>
       <span class="status off" id="status"><i></i><span id="statusTxt">Loading</span></span>
     </div>
     <div class="tb" id="tb" role="toolbar" aria-label="Formatting">
@@ -408,7 +426,15 @@ function status() {
   t.textContent = lastErr || (!db ? (remoteTried ? 'Saved on this device' : 'Saved locally') : busy ? 'Saving…' : 'Synced');
   el.title = t.textContent;
 }
-function schedule(key, ms = 700) { clearTimeout(timers[key]); timers[key] = setTimeout(() => push(key), ms); status(); }
+const firstAt = {};
+function schedule(key, ms = 700) {
+  clearTimeout(timers[key]);
+  if (db && db.batchDelay) {      // server store: wait for a pause in typing, but never longer than batchMax
+    if (!firstAt[key]) firstAt[key] = now();
+    ms = Math.max(0, Math.min(Math.max(ms, db.batchDelay), firstAt[key] + db.batchMax - now()));
+  }
+  timers[key] = setTimeout(() => { delete firstAt[key]; push(key); }, ms); status();
+}
 function cleanImgs(list) { return (list || []).filter(m => !m.local).map(m => { const c = { ...m }; delete c.local; delete c._blob; return c; }); }
 function clean(p) {
   return { blocks: p.blocks.filter(b => !(b.type === 'image' && b.local)).map(b => {
@@ -417,7 +443,7 @@ function clean(p) {
     return c; }), v: p.v };
 }
 async function push(key, attempt = 0) {
-  clearTimeout(timers[key]);
+  clearTimeout(timers[key]); delete firstAt[key];
   if (!db || readOnly || !pending.has(key)) { status(); return; }
   if (inflight[key]) { again[key] = true; return; }
   inflight[key] = true; status();
@@ -438,7 +464,7 @@ async function push(key, attempt = 0) {
     else { inflight[key] = false; setTimeout(() => push(key, attempt + 1), Math.min(30000, 1500 * 2 ** attempt)); status(); return; }
   }
   inflight[key] = false;
-  if (again[key]) { again[key] = false; push(key); }
+  if (again[key]) { again[key] = false; if (db && db.batchDelay) schedule(key); else push(key); }
   status();
 }
 function flushAll() { for (const k of pending) push(k); }
@@ -651,6 +677,7 @@ function mdCommit() {
 }
 
 function renderEditor(focus) {
+  $('histBtn').hidden = !(canHistory() && cur && idx(cur) >= 0 && !isSection(idx(cur)));
   if (statsOpen) return;
   const pageEl = $('page');
   const i = idx(cur);
@@ -1214,6 +1241,7 @@ function openMenu(row, btn) {
   acts.push(['up', 'Move up'], ['down', 'Move down']);
   if (it.depth === 1) acts.push(['out', 'Move out of section']); else if (i > 0 && !hasKids(i)) acts.push(['in', 'Put inside section above']);
   if (books.list.length > 1) acts.push(['mv', 'Move to another scrapbook…']);
+  if (canHistory() && !isSection(i)) acts.push(['hist', 'Version history']);
   acts.push(['del', hasKids(i) ? 'Delete section and pages' : 'Delete page']);
   menuEl = document.createElement('div'); menuEl.className = 'menu'; menuEl.setAttribute('role', 'menu');
   menuEl.innerHTML = acts.map(([k, l]) => `<button data-m="${k}" role="menuitem"${k === 'del' ? ' class="red"' : ''}>${l}</button>`).join('');
@@ -1230,6 +1258,7 @@ function openMenu(row, btn) {
     else if (k === 'out') setDepth(id, 0); else if (k === 'in') setDepth(id, 1);
     else if (k === 'del') deleteItem(id);
     else if (k === 'mv') openMoveMenu(id, btn);
+    else if (k === 'hist') openHistory(id);
   });
   menuEl.querySelector('button').focus();
 }
@@ -1785,14 +1814,75 @@ function subscribeBooks() {
   }, () => {});
 }
 
+/* ---------- version history: browse and restore saved versions of a page ---------- */
+const canHistory = () => !!(db && db.history);
+let histEl = null;
+function closeHistory() { if (histEl) { histEl.remove(); histEl = null; document.removeEventListener('keydown', histKey, true); } }
+function histKey(e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeHistory(); } }
+async function openHistory(id) {
+  if (!canHistory()) return;
+  closeHistory(); saveFocusedNow();
+  const book = BOOK, path = pageRef(id).path, it = items()[idx(id)] || {};
+  const fmtFull = t => new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  histEl = document.createElement('div'); histEl.className = 'hist';
+  histEl.innerHTML = `<div class="hbox" role="dialog" aria-modal="true" aria-label="Version history">
+    <div class="hhead"><b>Version history</b><span>${esc(it.title || 'Untitled')}</span><button class="ibtn" data-h="close" aria-label="Close">${svgX}</button></div>
+    <div class="hbody"><div class="hlist" role="listbox" aria-label="Versions"><div class="hmsg">Loading…</div></div><div class="hprev"><div class="hmsg">Pick a version to preview it.</div></div></div>
+    <div class="hfoot"><span class="hnote">A version is kept before each new round of editing (at most one every 10 minutes; the last 60 are kept). The whole scrapbook is also backed up to GitHub every hour.</span><button data-h="restore" disabled>Restore this version</button></div></div>`;
+  document.body.appendChild(histEl);
+  document.addEventListener('keydown', histKey, true);
+  const list = histEl.querySelector('.hlist'), prev = histEl.querySelector('.hprev'), btn = histEl.querySelector('[data-h=restore]');
+  let chosen = null; const cache = {};
+  histEl.addEventListener('click', e => { if (e.target === histEl || e.target.closest('[data-h=close]')) closeHistory(); });
+  histEl.querySelector('[data-h=close]').focus();
+  let versions;
+  try { versions = await db.history.list(path); } catch (e) { list.innerHTML = '<div class="hmsg">Couldn\'t load the history. Check your connection and try again.</div>'; return; }
+  if (!histEl) return;
+  const curStats = pageStats(id);
+  list.innerHTML = `<button role="option" data-t="now" aria-selected="false">Current version<small>${curStats && curStats.words != null ? curStats.words + ' words' : 'What the page shows now'}</small></button>` +
+    (versions.length ? versions.map(v => `<button role="option" data-t="${v.t}" aria-selected="false" title="${esc(fmtFull(v.t))}">${esc(timeAgo(v.t))}<small>${esc(fmtFull(v.t))} · ${v.words} words</small></button>`).join('')
+      : '<div class="hmsg">No earlier versions yet. One is kept the next time this page is edited.</div>');
+  const show = (title, blocks) => {
+    prev.innerHTML = `<div class="page" inert><h1>${esc(title || 'Untitled')}</h1>${(blocks || []).map(blockHtml).join('')}</div>`;
+    prev.scrollTop = 0;
+  };
+  list.addEventListener('click', async e => {
+    const b = e.target.closest('button[data-t]'); if (!b) return;
+    for (const x of list.querySelectorAll('button')) x.setAttribute('aria-selected', x === b);
+    const t = b.dataset.t;
+    if (t === 'now') { chosen = null; btn.disabled = true; show(it.title, getPage(id).blocks); return; }
+    chosen = Number(t); btn.disabled = true; prev.innerHTML = '<div class="hmsg">Loading…</div>';
+    try {
+      const d = cache[t] || (cache[t] = await db.history.get(path, chosen));
+      if (chosen !== Number(t) || !histEl) return;
+      show(it.title, d.blocks); btn.disabled = false;
+    } catch (err) { prev.innerHTML = '<div class="hmsg">Couldn\'t load this version.</div>'; }
+  });
+  btn.addEventListener('click', () => {
+    const d = cache[chosen]; if (!d || book !== BOOK) return;
+    const when = timeAgo(chosen), before = JSON.parse(JSON.stringify(getPage(id).blocks));
+    db.history.snapshotNext(path);                     // keep what's there now as a version too
+    editPage(book, id, p => { p.blocks = JSON.parse(JSON.stringify(d.blocks || [])); });
+    closeHistory();
+    if (id === cur) renderEditor();
+    toast('Restored the version from ' + when, () => { editPage(book, id, p => { p.blocks = before; }); if (id === cur && book === BOOK) renderEditor(); });
+  });
+}
+$('histBtn').addEventListener('click', () => { if (cur) openHistory(cur); });
+
 /* ---------- shared server store (Vercel): same shape as claude.use('db') / ('assets') ----------
-   Writes go straight to /api/db; other people's edits arrive by polling for changes
-   to the documents this tab is watching (the tree, the books list, the open page). */
+   Saves are batched: the app waits for a 2 s pause in typing (10 s at most), and every
+   document that changed goes up in one request, which also brings back other people's
+   changes. Between saves, open copies poll for changes to what they're showing (the tree,
+   the scrapbook list, the open page): every 5 s while you're active, 30 s after 2 idle
+   minutes, 2 min after 15, never in a hidden tab. */
 function serverStore() {
   const API = '/api/db';
   const subs = new Map();           // path -> Set(callback)
   const seen = {};                  // path -> last JSON delivered or written, to skip echoes
-  let seq = -1, based = false, timer = null, fails = 0, active = now();
+  let seq = -1, timer = null, fails = 0, active = now();
+  let queue = new Map(), qTimer = null;
+  const forceSnap = new Set();
   const fail = code => Object.assign(new Error(code), { code });
   const snap = (exists, data) => ({ exists, data: () => JSON.parse(JSON.stringify(data)), metadata: { fromCache: false, hasPendingWrites: false } });
   async function call(url, opt) {
@@ -1808,42 +1898,78 @@ function serverStore() {
     seen[path] = key;
     for (const cb of only ? [only] : subs.get(path) || []) cb(snap(exists, data));
   };
+  const take = r => { if (seq >= 0 && r.seq >= seq) { for (const c of r.changes) deliver(c.path, c.exists, c.data); if (r.changes.length) active = now(); seq = r.seq; } };
   async function poll() {
     timer = null;
     if (document.visibilityState === 'hidden' || !subs.size) return;
     if (seq < 0) { later(); return; }   // wait until a first read has given us a starting point
     try {
-      const r = await call(API + '?since=' + seq + '&watch=' + encodeURIComponent([...subs.keys()].join(',')), { cache: 'no-store' });
-      for (const c of r.changes) deliver(c.path, c.exists, c.data);
-      seq = r.seq; based = true; fails = 0;
-      if (r.changes.length) active = now();
+      take(await call(API + '?since=' + seq + '&watch=' + encodeURIComponent([...subs.keys()].join(',')), { cache: 'no-store' }));
+      fails = 0;
     } catch (e) { fails++; }
     later();
   }
-  function later() {
+  function later(restart) {
+    if (restart) { clearTimeout(timer); timer = null; }
     if (timer) return;
-    const idle = now() - active > 5 * 60000;
-    timer = setTimeout(poll, fails ? Math.min(30000, 2000 * 2 ** fails) : idle ? 15000 : 2500);
+    const idle = now() - active;
+    timer = setTimeout(poll, fails ? Math.min(60000, 5000 * 2 ** fails) : idle < 2 * 60000 ? 5000 : idle < 15 * 60000 ? 30000 : 120000);
   }
-  const wake = () => { active = now(); };
-  for (const ev of ['keydown', 'pointerdown', 'focusin']) addEventListener(ev, wake, true);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { wake(); clearTimeout(timer); timer = null; poll(); } });
-  const post = async (path, body) => {
-    const text = JSON.stringify(body);
-    await call(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: text, keepalive: text.length < 60000 });
-  };
+  const wake = () => { const was = now() - active; active = now(); if (was > 2 * 60000) later(true); };
+  for (const ev of ['keydown', 'pointerdown']) addEventListener(ev, wake, true);
+
+  /* writes: queued for a moment so everything the app pushes together goes in one request */
+  function enqueue(path, w) {
+    return new Promise((res, rej) => {
+      const e = queue.get(path);
+      if (e) { e.w = w; e.waiters.push([res, rej]); } else queue.set(path, { w, waiters: [[res, rej]] });
+      if (!qTimer) qTimer = setTimeout(flush, 50);
+    });
+  }
+  async function flush(leaving) {
+    clearTimeout(qTimer); qTimer = null;
+    if (!queue.size) return;
+    const batch = [];
+    let size = 0;
+    for (const [path, e] of queue) {               // stay well under the 4.5 MB request limit
+      const n = e.w.del ? 100 : JSON.stringify(e.w.data).length;
+      if (batch.length && (size + n > 3e6 || batch.length >= 100)) break;
+      batch.push([path, e]); size += n;
+    }
+    for (const [path] of batch) queue.delete(path);
+    if (queue.size) qTimer = setTimeout(flush, 50);
+    const writes = batch.map(([path, e]) => forceSnap.has(path) ? { ...e.w, snap: true } : e.w);
+    const body = JSON.stringify({ writes, since: seq, watch: [...subs.keys()] });
+    try {
+      const r = await call(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: leaving === true && body.length < 60000 });
+      for (const [path, e] of batch) { seen[path] = e.w.del ? '' : JSON.stringify(e.w.data); forceSnap.delete(path); }
+      take(r); fails = 0; later(true);
+      for (const [, e] of batch) for (const [res] of e.waiters) res();
+    } catch (err) {
+      for (const [, e] of batch) for (const [, rej] of e.waiters) rej(err);
+    }
+  }
+  /* the app's own hide/close handlers queue the last edits first; send them right away */
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flush(true);
+    else { wake(); later(true); poll(); }
+  });
+  addEventListener('pagehide', () => flush(true));
+
   const db = {
+    batchDelay: 2000, batchMax: 10000,
     doc: path => ({
+      path,
       async get() { const r = await call(API + '?path=' + encodeURIComponent(path), { cache: 'no-store' }); return snap(r.exists, r.data); },
-      async set(data) { await post(path, { path, data }); seen[path] = JSON.stringify(data); },
-      async delete() { await post(path, { path, del: true }); seen[path] = ''; },
+      set(data) { return enqueue(path, { path, data }); },
+      delete() { return enqueue(path, { path, del: true }); },
       onSnapshot(cb, onErr) {
         let live = true;
         const fn = s => { if (live) cb(s); };
         if (!subs.has(path)) subs.set(path, new Set());
         subs.get(path).add(fn);
         const first = (attempt = 0) => call(API + '?path=' + encodeURIComponent(path), { cache: 'no-store' })
-          .then(r => { if (seq < 0 || !based) seq = seq < 0 ? r.seq : Math.min(seq, r.seq); if (live) deliver(path, r.exists, r.data, fn); })
+          .then(r => { if (seq < 0) seq = r.seq; if (live) deliver(path, r.exists, r.data, fn); })
           .catch(() => { if (live) setTimeout(() => first(attempt + 1), Math.min(30000, 2000 * 2 ** attempt)); });
         first();
         later();
@@ -1852,7 +1978,13 @@ function serverStore() {
     }),
     collection: path => ({
       async get() { const r = await call(API + '?col=' + encodeURIComponent(path), { cache: 'no-store' }); return { docs: r.docs.map(x => ({ id: x.id, data: () => x.data })) }; }
-    })
+    }),
+    /* version history (server only) */
+    history: {
+      list: path => call(API + '?hist=' + encodeURIComponent(path), { cache: 'no-store' }).then(r => r.versions),
+      get: (path, t) => call(API + '?hist=' + encodeURIComponent(path) + '&t=' + t, { cache: 'no-store' }).then(r => r.data),
+      snapshotNext: path => forceSnap.add(path)
+    }
   };
   const assets = {
     async upload(blob) { return call('/api/upload', { method: 'POST', headers: { 'Content-Type': blob.type || 'image/webp' }, body: blob }); }
@@ -1876,6 +2008,7 @@ status();
   else { remoteTried = true; status(); return; }
   remoteTried = true; db = d; assets = a;
   if (!db) { status(); return; }
+  $('histBtn').hidden = !(canHistory() && cur && idx(cur) >= 0 && !isSection(idx(cur)));
   subscribeBooks();
   subscribeTree();
   if (cur) subscribePage(cur);

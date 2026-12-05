@@ -12,7 +12,7 @@
    PICTURE: the open page itself, title large, text and pasted pictures in one column
    COLOUR and TYPE: white page, graphite ink, one tomato accent; Newsreader titles, Inter text
    LAYOUT: tab rail left (drawer on phones), page column right, toolbar above the keyboard on phones */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#15171b);--ink:light-dark(#1c1f24,#e8e9ec);--mute:light-dark(#6b717c,#979ca6);--line:light-dark(#e6e7ea,#2b2e35);--rail:light-dark(#f4f4f2,#1b1e23);--hover:light-dark(#e9e9e6,#262a31);--acc:#e2553f;--accsoft:light-dark(#fde8e4,#3a2420);--card:light-dark(#fafafa,#1c1f25)}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#15171b);--ink:light-dark(#1c1f24,#e8e9ec);--mute:light-dark(#6b717c,#979ca6);--line:light-dark(#e6e7ea,#2b2e35);--rail:light-dark(#f4f4f2,#1b1e23);--hover:light-dark(#e9e9e6,#262a31);--acc:#e2553f;--accsoft:light-dark(color-mix(in srgb,var(--acc) 13%,#fff),color-mix(in srgb,var(--acc) 26%,#15171b));--card:light-dark(#fafafa,#1c1f25)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
@@ -70,6 +70,12 @@ button{cursor:pointer}
 .menu{position:fixed;z-index:60;background:var(--bg);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.16);padding:5px;min-width:190px}
 .menu button{display:block;width:100%;text-align:left;border:0;background:none;padding:9px 12px;border-radius:6px;font-size:14px}
 .menu button:hover{background:var(--hover)}.menu button.red{color:var(--acc)}
+.menu .sw{display:grid;grid-template-columns:repeat(5,34px);gap:6px;padding:6px 10px 8px}
+.menu .sw button{width:34px;height:34px;padding:0;border-radius:50%;border:2px solid transparent;display:block}
+.menu .sw button[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 2px var(--bg)}
+.menu .sw label{width:34px;height:34px;border-radius:50%;border:1px dashed var(--mute);display:grid;place-items:center;cursor:pointer;font-size:18px;color:var(--mute);position:relative;overflow:hidden}
+.menu .sw input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.menu .lbl{padding:6px 12px 2px;font-size:12.5px;color:var(--mute)}
 .scrim{display:none}
 @media(max-width:820px){
   .app{grid-template-columns:1fr}
@@ -1105,6 +1111,7 @@ function openMenu(row, btn) {
   if (it.depth === 0) acts.push(['sub', 'Add page inside']);
   acts.push(['up', 'Move up'], ['down', 'Move down']);
   if (it.depth === 1) acts.push(['out', 'Move out of section']); else if (i > 0 && !hasKids(i)) acts.push(['in', 'Put inside section above']);
+  if (books.list.length > 1) acts.push(['mv', 'Move to another scrapbook…']);
   acts.push(['del', hasKids(i) ? 'Delete section and pages' : 'Delete page']);
   menuEl = document.createElement('div'); menuEl.className = 'menu'; menuEl.setAttribute('role', 'menu');
   menuEl.innerHTML = acts.map(([k, l]) => `<button data-m="${k}" role="menuitem"${k === 'del' ? ' class="red"' : ''}>${l}</button>`).join('');
@@ -1120,8 +1127,44 @@ function openMenu(row, btn) {
     else if (k === 'up') move(id, -1); else if (k === 'down') move(id, 1);
     else if (k === 'out') setDepth(id, 0); else if (k === 'in') setDepth(id, 1);
     else if (k === 'del') deleteItem(id);
+    else if (k === 'mv') openMoveMenu(id, btn);
   });
   menuEl.querySelector('button').focus();
+}
+function openMoveMenu(id, btn) {
+  closeMenu();
+  menuEl = document.createElement('div'); menuEl.className = 'menu'; menuEl.setAttribute('role', 'menu');
+  const it = items()[idx(id)];
+  menuEl.innerHTML = `<div class="lbl">Move “${esc(it.title || 'Untitled')}”${hasKids(idx(id)) ? ' and its pages' : ''} to</div>` + books.list.filter(b => b.id !== BOOK).map(b => `<button data-to="${esc(b.id)}" role="menuitem"><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${bookAccent(b.id)};margin-right:8px"></span>${esc(b.name)}</button>`).join('');
+  document.body.appendChild(menuEl);
+  const r = btn.getBoundingClientRect(); const mh = menuEl.offsetHeight;
+  menuEl.style.left = Math.min(r.left, innerWidth - menuEl.offsetWidth - 8) + 'px';
+  menuEl.style.top = (r.bottom + mh + 8 > innerHeight ? r.top - mh - 4 : r.bottom + 4) + 'px';
+  menuEl.addEventListener('click', e => { const m = e.target.closest('button[data-to]'); if (!m) return; closeMenu(); moveToBook(id, m.dataset.to); });
+  menuEl.querySelector('button').focus();
+}
+async function moveToBook(id, target) {
+  saveFocusedNow();
+  const src = BOOK; let i = idx(id); if (i < 0 || target === src) return;
+  const moving = items().slice(i, subtreeEnd(i)).map(x => ({ ...x }));
+  let ttree = LS.get(pre(target) + 'tree');
+  if (db) { try { const sn = await treeRef(target).get(); if (sn.exists) { const d = sn.data(); if (!ttree || ((d.v || 0) > (ttree.v || 0) && !pending.has(target + '|tree'))) ttree = { items: JSON.parse(JSON.stringify(d.items || [])), v: d.v }; } } catch (e) {} }
+  ttree = ttree || { items: [], v: 0 };
+  for (const x of moving) {
+    let p = LS.get(K('page.' + x.id)) || pages[x.id] || null;
+    if (db && !pending.has(PK(x.id))) { try { const sn = await pageRef(x.id).get(); if (sn.exists && (sn.data().v || 0) > ((p && p.v) || 0)) p = { blocks: JSON.parse(JSON.stringify(sn.data().blocks || [])), v: sn.data().v }; } catch (e) {} }
+    if (p && (p.blocks || []).length) { LS.set(pre(target) + 'page.' + x.id, p); markPending(target + '|p|' + x.id); }
+  }
+  if (moving[0].depth === 1) moving[0].depth = 0;
+  if (moving.length > 1) moving[0].section = true;
+  const taken = new Set(ttree.items.map(x => x.id)); if (moving.some(x => taken.has(x.id))) { toast('That scrapbook already has one of these pages'); return; }
+  ttree.items.push(...moving); ttree.v = now(); LS.set(pre(target) + 'tree', ttree); markPending(target + '|tree');
+  if (BOOK !== src) return;
+  i = idx(id); items().splice(i, moving.length); treeChanged(100);
+  for (const x of moving) { LS.del(K('page.' + x.id)); delete pages[x.id]; clearPending(PK(x.id)); markPending(src + '|del|' + x.id); }
+  flushAll();
+  if (moving.some(x => x.id === cur)) openPage((items()[i] || items()[i - 1] || {}).id); else renderNav();
+  toast(`Moved to ${bookName(target)}`);
 }
 addEventListener('pointerdown', e => { if (menuEl && !menuEl.contains(e.target) && !e.target.closest('.more')) closeMenu(); });
 addEventListener('keydown', e => { if (e.key === 'Escape') { closeMenu(); if (mobile()) openRail(false); } });
@@ -1278,7 +1321,11 @@ async function importSeed() {
 
 /* ---------- scrapbooks: switch between Vennsa, Zaraya, … ---------- */
 const bookName = (id = BOOK) => (books.list.find(b => b.id === id) || {}).name || 'Scrapbook';
-function renderBookName() { $('bookname').textContent = bookName(); }
+const ACCENTS = ['#e2553f', '#c8102e', '#d9480f', '#c99700', '#2f9e44', '#0c8599', '#1c7ed6', '#5f3dc4', '#c2255c', '#5c6b7a'];
+function bookAccent(id = BOOK) { const a = (books.list.find(b => b.id === id) || {}).accent; return /^#[0-9a-f]{6}$/i.test(a || '') ? a : '#e2553f'; }
+function applyAccent() { document.documentElement.style.setProperty('--acc', bookAccent()); const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = bookAccent(); }
+function setAccent(c) { const b = books.list.find(x => x.id === BOOK); if (!b || !/^#[0-9a-f]{6}$/i.test(c)) return; b.accent = c.toLowerCase(); applyAccent(); booksChanged(); }
+function renderBookName() { $('bookname').textContent = bookName(); applyAccent(); }
 let treeUnsub = null, booksUnsub = null;
 function switchBook(id) {
   if (id === BOOK) return;
@@ -1296,15 +1343,18 @@ function openBookMenu(btn) {
   closeMenu();
   menuEl = document.createElement('div'); menuEl.className = 'menu'; menuEl.setAttribute('role', 'menu');
   menuEl.innerHTML = books.list.map(b => `<button data-b="${esc(b.id)}" role="menuitemradio" aria-checked="${b.id === BOOK}">${b.id === BOOK ? '✓ ' : '<span style="display:inline-block;width:1.1em"></span>'}${esc(b.name)}</button>`).join('') +
-    '<div style="height:1px;background:var(--line);margin:4px 6px"></div><button data-b="__new">+ New scrapbook</button><button data-b="__ren">Rename this scrapbook</button>';
+    '<div style="height:1px;background:var(--line);margin:4px 6px"></div><button data-b="__new">+ New scrapbook</button><button data-b="__ren">Rename this scrapbook</button>' +
+    `<div class="lbl">Accent colour for ${esc(bookName())}</div><div class="sw">${ACCENTS.map(c => `<button data-acc="${c}" style="background:${c}" aria-label="Accent ${c}" aria-pressed="${bookAccent() === c}"></button>`).join('')}<label title="Custom colour" aria-label="Custom accent colour">+<input type="color" value="${bookAccent()}"></label></div>`;
   document.body.appendChild(menuEl);
   const r = btn.getBoundingClientRect(); menuEl.style.left = r.left + 'px'; menuEl.style.top = (r.bottom + 4) + 'px';
   menuEl.addEventListener('click', e => {
-    const m = e.target.closest('button'); if (!m) return; const k = m.dataset.b; closeMenu();
+    const sw = e.target.closest('[data-acc]'); if (sw) { setAccent(sw.dataset.acc); for (const x of menuEl.querySelectorAll('[data-acc]')) x.setAttribute('aria-pressed', x === sw); return; }
+    const m = e.target.closest('button[data-b]'); if (!m) return; const k = m.dataset.b; closeMenu();
     if (k === '__new') { const b = { id: 'b' + uid(), name: 'Untitled scrapbook' }; books.list.push(b); booksChanged(); switchBook(b.id); renameBook(); }
     else if (k === '__ren') renameBook();
     else switchBook(k);
   });
+  const ci = menuEl.querySelector('input[type=color]'); ci.addEventListener('input', () => { document.documentElement.style.setProperty('--acc', ci.value); }); ci.addEventListener('change', () => setAccent(ci.value));
   menuEl.querySelector('button').focus();
 }
 function renameBook() {

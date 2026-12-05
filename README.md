@@ -8,13 +8,14 @@ vennsa + zaraya
 |---|---|
 | `vennsa/` | The Vennsa notes, converted from OneNote: one Markdown file per page, in a folder per section. `sidebar.md` sets the section and page order, and `index.html` is a viewer and editor for them. |
 | `scrapbook/` | The Scrapbook web app: tabs you can drag to reorder and nest into sections, rich text or Markdown editing, images, checklists and timelines. On claude.ai it autosaves and syncs. `seed.json` is a one-tap import of the Vennsa notes. |
+| `vennsa-map/` | The Vennsa map editor: provinces, terrain, rivers, roads, rail, cities and labels on Vennsa's coastline, with Harper Island as an inset. Areas use the official sizes. Here it saves in the browser; use **Download map file** to move a map between devices or to the claude.ai copy, which saves to your account. |
 | `tools/onenote/` | The OneNote → Markdown converter (`extract.py` and `build.py`, with a patched copy of pyOneNote in `vendor/`) and `seed.mjs`, which rebuilds the scrapbook seed from `vennsa/`. |
 
 Zaraya's OneNote section had no content yet, so there's no `zaraya/` folder.
 
 ## Deploying (Vercel)
 
-The repo deploys as a static site with no build step: `index.html` links to `/vennsa/` and `/scrapbook/`. `vercel.json` adds trailing slashes so relative paths resolve, and `.vercelignore` leaves `tools/` out of the deploy.
+The repo deploys as a static site with no build step: `index.html` links to `/vennsa/`, `/vennsa-map/` and `/scrapbook/`. `vercel.json` adds trailing slashes so relative paths resolve, and `.vercelignore` leaves `tools/` out of the deploy.
 
 The Vercel copy of the Scrapbook saves to the browser it's opened in. Sync across devices only happens in the claude.ai copy, because that's where its database lives.
 

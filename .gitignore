@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+node_modules/
+tools/onenote/out/
+build_report.json
+*.one
+*.onetoc2
+.DS_Store
+Thumbs.db

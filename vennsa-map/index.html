@@ -12,7 +12,7 @@
    PICTURE: the island itself, full bleed, edited live
    COLOUR and TYPE: sea #cfe8f3 and sand #f3c78e from the source plate, ink #1d2b36, survey red #d1495b; Barlow + Barlow Condensed
    LAYOUT: tool rail left, map centre, layer panel right; on phones rail on top, panel underneath */
-:root{color-scheme:light dark;--bg:light-dark(#e9eff2,#0f161b);--panel:light-dark(#fbfcfd,#161f26);--ink:light-dark(#1d2b36,#e4ecf0);--muted:light-dark(#5a6a76,#94a4af);--line:light-dark(#d6dfe5,#29363f);--chip:light-dark(#eef3f6,#1e2a33);--accent:#d1495b;--sea:#cfe8f3}
+:root{color-scheme:light dark;--bg:light-dark(#e9eff2,#0f161b);--panel:light-dark(#fbfcfd,#161f26);--ink:light-dark(#1d2b36,#e4ecf0);--muted:light-dark(#5a6a76,#94a4af);--line:light-dark(#d6dfe5,#29363f);--chip:light-dark(#eef3f6,#1e2a33);--accent:#d1495b;--sea:#0c1229}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
@@ -157,17 +157,19 @@ const KM2M=291705/mainPx,KM2H=1106/harPx,KMM=Math.sqrt(KM2M),KMH=Math.sqrt(KM2H)
 const MC={x:mx/mainPx,y:my/mainPx,lat:33.27,lon:179.9167},HC={x:hx/harPx,y:hy/harPx,lat:23.48,lon:143.8833};
 const inH=(x,y)=>x<HX&&y>=HY;
 
-const TERR0=[[1,'Grassland','#cfd98f'],[2,'Farmland','#ead27f'],[3,'Forest','#6aa063'],[4,'Tropical forest','#3f8a5a'],[5,'Wetland / marsh','#9cc8b0'],[6,'Beach / dunes','#f5e6b8'],[7,'Hills','#cdb586'],[8,'Mountains','#a8988a'],[9,'Volcanic rock','#7d6b66'],[10,'Scrub / dry land','#dcc39a'],[11,'Urban','#bdb5ad'],[12,'Reclaimed flats','#e9d6ac'],[13,'Lake / inland water','#8ec8e8']];
+const TERR0=[[1,'Grassland','#4b5e35','grass'],[2,'Farmland','#4e583a','farm'],[3,'Forest','#283a24','forest'],[4,'Tropical forest','#16200f','tropical'],[5,'Wetland / marsh','#565c45','wetland'],[6,'Beach / dunes','#bcab88','sand'],[7,'Hills','#3a4a2a','hills'],[8,'Mountains','#7f765f','mountain'],[9,'Volcanic rock','#3c2f28','volcanic'],[10,'Scrub / dry land','#645c40','scrub'],[11,'Urban','#777262','urban'],[12,'Reclaimed flats','#968e78','reclaimed'],[13,'Lake / inland water','#101821','water']];
+const OLDC={1:'#cfd98f',2:'#ead27f',3:'#6aa063',4:'#3f8a5a',5:'#9cc8b0',6:'#f5e6b8',7:'#cdb586',8:'#a8988a',9:'#7d6b66',10:'#dcc39a',11:'#bdb5ad',12:'#e9d6ac',13:'#8ec8e8'};
+const SURF_OPTS=[['grass','Grass'],['farm','Farmland fields'],['forest','Forest canopy'],['tropical','Rainforest canopy'],['wetland','Marsh'],['sand','Sand'],['hills','Hills'],['mountain','Mountains'],['volcanic','Lava rock'],['scrub','Scrub'],['urban','City'],['reclaimed','Reclaimed fill'],['water','Water'],['snow','Snow / ice'],['generic','Plain texture']];
 const PAL=['#e07a5f','#3d8eb9','#81b29a','#f2b84b','#9c6ade','#d1495b','#5fa8a0','#e98a3b','#6c8ebf','#b5c95b','#c97c9c','#4f9d69','#8d6e63','#7f7fd5','#c9a227','#56a3d9'];
 const QUICK=[['Fairmont','city','Southern Vennsa, far inland'],['New Providence','city','Northeast, along the Fosse River'],['Santa Clara','city','Southwest, near the coast'],['Monterey','city','Southeast, inland'],['Yorktown','city','Southern tip, on the Pacific'],['Port Veridia','port','Harper Island, the only large city there'],['Joint Point Command','base','Harper Island, next to Port Veridia']];
 const CK={capital:['Capital',6,15,700],city:['City',4.5,13,600],town:['Town',3,11.5,500],port:['Port',4.5,13,600],base:['Military base',5,12,600],landmark:['Landmark',4.5,12,500]};
-const LK={river:['River',2.2],road:['Road',1.6],rail:['Railway',1.6]};
+const LK={river:['River',1.3],road:['Road',1.1],rail:['Railway',1.1]};
 const LS={region:'Region',water:'Water',feature:'Feature'};
 
-const blank=()=>({v:1,title:'Republic of Vennsa',provinces:[],terrains:TERR0.map(([id,name,color])=>({id,name,color})),lines:[],cities:[{id:'c1',name:'Kalon City',kind:'capital',x:827,y:257,notes:''}],labels:[],seq:2,updated:0});
+const blank=()=>({v:1,title:'Republic of Vennsa',provinces:[],terrains:TERR0.map(([id,name,color,tex])=>({id,name,color,tex})),lines:[],cities:[{id:'c1',name:'Kalon City',kind:'capital',x:827,y:257,notes:''}],labels:[],seq:2,updated:0});
 let S=blank();
 const prov=new Uint8Array(N),terr=new Uint8Array(N);
-const V={terrain:true,provFill:true,borders:true,provLabels:true,lines:true,cities:true,labels:true,alpha:.5};
+const V={terrain:true,provFill:false,borders:true,provLabels:true,lines:true,cities:true,labels:true,alpha:.45};
 let tab='prov',layer='prov',tool='lasso',brush=12,protect=false,activeProv=0,activeTerr=1,lineKind='river',cityKind='city',labelStyle='region',pending=null,sel=null,openProv=0;
 
 const $=s=>document.querySelector(s);
@@ -175,29 +177,99 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const fmt=n=>Math.round(n).toLocaleString();
 const pc=new Uint8Array(768),tc=new Uint8Array(768);
 const rgb=h=>[1,3,5].map(k=>parseInt(h.slice(k,k+2),16));
-function colors(){pc.fill(0);tc.fill(0);for(const p of S.provinces)pc.set(rgb(p.color),p.id*3);for(const t of S.terrains)tc.set(rgb(t.color),t.id*3)}
+function colors(){pc.fill(0);tc.fill(0);TK.fill(0);RW.fill(0);for(const p of S.provinces)pc.set(rgb(p.color),p.id*3);for(const t of S.terrains){tc.set(rgb(t.color),t.id*3);const kd=KIND[t.tex]??14;TK[t.id]=kd;RW[t.id]=RELW[kd]}}
+function migrate(list){const def={};TERR0.forEach(([id,,c,tex])=>def[id]=[c,tex]);for(const o of list){if(!o.tex)o.tex=def[o.id]&&o.id<=13?def[o.id][1]:'generic';if(OLDC[o.id]&&o.color===OLDC[o.id]&&def[o.id])o.color=def[o.id][0]}return list}
 const P=id=>S.provinces.find(p=>p.id===id),T=id=>S.terrains.find(t=>t.id===id);
 const arr=()=>layer==='terr'?terr:prov;
 const activeVal=()=>layer==='terr'?activeTerr:activeProv;
 const actName=()=>{const o=layer==='terr'?T(activeTerr):P(activeProv);return o?o:null};
 
-/* ---------- raster rendering ---------- */
-const off=document.createElement('canvas');off.width=W;off.height=H;
-const octx=off.getContext('2d'),img=octx.createImageData(W,H),D=img.data;
-const SEA=[207,232,243],LAND=[243,199,142],COAST=[138,112,84],BORD=[44,36,33];
+/* ---------- raster rendering (satellite) ----------
+   Colours measured from NASA GIBS, MODIS Terra corrected-reflectance true colour:
+   ocean = cloud-free pixels at Vennsa's own coordinates on 21 Oct 2024 (p10 → median),
+   shelf = Midway Atoll lagoon, land = reference sites (Flint Hills, Iowa, Central Valley,
+   Smokies/Kyushu, Amazon, Everglades, Algodones, Ozarks, Sierra Nevada, Mauna Loa,
+   Sonoran/chaparral, Los Angeles, Lake Tahoe). */
+const R=2,OW=W*R,OH=H*R,ON=OW*OH;
+const off=document.createElement('canvas');off.width=OW;off.height=OH;
+const octx=off.getContext('2d'),img=octx.createImageData(OW,OH),D=img.data;
+const BLANK=[206,202,193],DEEP_A=[13,19,40],DEEP_B=[25,29,51],SHELF=[34,118,120],MIDW=[17,58,86],SURF=[150,176,172],BORD=[255,255,255];
+const KINDS=['blank','grass','farm','forest','tropical','wetland','sand','hills','mountain','volcanic','scrub','urban','reclaimed','water','generic','snow'];
+const KIND={};KINDS.forEach((n,i)=>KIND[n]=i);
+const RELW=[0,.06,.03,.2,.24,0,0,.55,1,.7,.12,0,0,0,.05,.9];
+const FARM=[[.55,.75,.68],[1,1,1],[1.55,1.35,1.36],[1.25,1.02,.95],[.8,1,.8],[.62,.72,.64],[1.35,1.25,1.05]];
+const TK=new Uint8Array(256),RW=new Float32Array(256);
+/* tileable fBm value noise, histogram-equalised to 0..1 */
+function tile(seed,cells,oct,S=256,per=.52){const o=new Float32Array(S*S);let amp=1,tot=0,c=cells,s=seed*7919+17;
+  for(let q=0;q<oct&&c<=S;q++,c*=2){const g=new Float32Array(c*c);for(let i=0;i<g.length;i++){s=(Math.imul(s,1664525)+1013904223)>>>0;g[i]=s/4294967296}
+    const st=S/c;for(let y=0;y<S;y++){const fy=y/st,y0=fy|0,ty=fy-y0,sy=ty*ty*(3-2*ty),ya=(y0%c)*c,yb=((y0+1)%c)*c;
+      for(let x=0;x<S;x++){const fx=x/st,x0=fx|0,tx=fx-x0,sx=tx*tx*(3-2*tx),xa=x0%c,xb=(x0+1)%c,a=g[ya+xa]+(g[ya+xb]-g[ya+xa])*sx,b=g[yb+xa]+(g[yb+xb]-g[yb+xa])*sx;o[y*S+x]+=(a+(b-a)*sy)*amp}}
+    tot+=amp;amp*=per}
+  const id=Array.from(o.keys()).sort((a,b)=>o[a]-o[b]),e=new Float32Array(S*S);id.forEach((v,r)=>e[v]=r/(S*S-1));return e}
+function shadeOf(h,gain,S=256){const o=new Float32Array(S*S),m=S-1;for(let y=0;y<S;y++)for(let x=0;x<S;x++){const a=h[((y+m)&m)*S+((x+m)&m)],b=h[((y+1)&m)*S+((x+1)&m)];o[y*S+x]=Math.min(1,Math.max(0,.5+(a-b)*gain))}return o}
+const NA=tile(1,4,7),NB=tile(2,8,6),NC=tile(3,4,7),N5=tile(4,4,6,512,.5),N6=tile(5,8,5,512,.55),HM=new Float32Array(262144);
+for(let i=0;i<262144;i++){const r=1-Math.abs(2*N5[i]-1);HM[i]=.7*r*r+.3*N6[i]}
+const SHM=shadeOf(HM,4.2,512),SHH=shadeOf(NA,3);
+/* static ocean, smooth coastline and helpers */
+const seaSum=[0,0,0,0],landHi=new Uint8Array(ON),nearLand=new Int32Array(N).fill(-1),relief=new Float32Array(N);
+{const dist=new Float32Array(N);for(let i=0;i<N;i++)dist[i]=land[i]?0:1e6;
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;let d=dist[i];if(!d)continue;if(x)d=Math.min(d,dist[i-1]+1);if(y){d=Math.min(d,dist[i-W]+1);if(x)d=Math.min(d,dist[i-W-1]+1.414);if(x<W-1)d=Math.min(d,dist[i-W+1]+1.414)}dist[i]=d}
+  for(let y=H-1;y>=0;y--)for(let x=W-1;x>=0;x--){const i=y*W+x;let d=dist[i];if(!d)continue;if(x<W-1)d=Math.min(d,dist[i+1]+1);if(y<H-1){d=Math.min(d,dist[i+W]+1);if(x<W-1)d=Math.min(d,dist[i+W+1]+1.414);if(x)d=Math.min(d,dist[i+W-1]+1.414)}dist[i]=d}
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;if(land[i])continue;for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]]){const xx=x+dx,yy=y+dy;if(xx>=0&&yy>=0&&xx<W&&yy<H&&land[yy*W+xx]){nearLand[i]=yy*W+xx;break}}}
+  const bil=(A,u,v)=>{u=Math.max(0,Math.min(W-1.001,u));v=Math.max(0,Math.min(H-1.001,v));const x=u|0,y=v|0,fx=u-x,fy=v-y,i=y*W+x,a=A[i]+(A[i+1]-A[i])*fx,b=A[i+W]+(A[i+W+1]-A[i+W])*fx;return a+(b-a)*fy};
+  for(let Y=0;Y<OH;Y++)for(let X=0;X<OW;X++){const o=Y*OW+X,u=(X+.5)/R-.5,v=(Y+.5)/R-.5,ti=((Y&255)<<8)|(X&255);
+    const m=bil(land,u,v)+(NB[ti]-.5)*.36;if(m>=.5){landHi[o]=1;continue}
+    const dist0=bil(dist,u,v),wm=.45+1.3*NA[((((Y>>4)+40)&255)<<8)|(((X>>4)+9)&255)],dn=Math.max(0,dist0/wm+(NA[((((Y>>2)+40)&255)<<8)|(((X>>2)+9)&255)]-.5)*2);
+    const L=NA[((((Y>>3)+11)&255)<<8)|(((X>>3)+53)&255)]*.85+NC[((((Y>>1)+3)&255)<<8)|(((X>>1)+77)&255)]*.15,sw=(NB[ti]-.5)*1.6;
+    let r=DEEP_A[0]+(DEEP_B[0]-DEEP_A[0])*L+sw,g=DEEP_A[1]+(DEEP_B[1]-DEEP_A[1])*L+sw,b=DEEP_A[2]+(DEEP_B[2]-DEEP_A[2])*L+sw*1.3;
+    if(dn<7){let A,B,f;if(dn<1.6){A=SHELF;B=MIDW;f=dn/1.6}else{A=MIDW;B=[r,g,b];f=(dn-1.6)/5.4;f=f*f*(3-2*f)}r=A[0]+(B[0]-A[0])*f;g=A[1]+(B[1]-A[1])*f;b=A[2]+(B[2]-A[2])*f}
+    if(dist0<.8){const f=.32*(1-dist0/.8);r+=(SURF[0]-r)*f;g+=(SURF[1]-g)*f;b+=(SURF[2]-b)*f}
+    const p=o*4;D[p]=r;D[p+1]=g;D[p+2]=b;D[p+3]=255;if(dist0>40){seaSum[0]+=r;seaSum[1]+=g;seaSum[2]+=b;seaSum[3]++}}
+  octx.putImageData(img,0,0)}
+const SEA_FILL=`rgb(${seaSum.slice(0,3).map(v=>Math.round(v/seaSum[3])).join(',')})`;
+let terrDirty=true;
+function blur(a,b,r,horiz){const n=2*r+1;if(horiz){for(let y=0;y<H;y++){let s=0;const o=y*W;for(let x=-r;x<=r;x++)s+=a[o+Math.min(W-1,Math.max(0,x))];for(let x=0;x<W;x++){b[o+x]=s/n;s+=a[o+Math.min(W-1,x+r+1)]-a[o+Math.max(0,x-r)]}}}
+  else{for(let x=0;x<W;x++){let s=0;for(let y=-r;y<=r;y++)s+=a[Math.min(H-1,Math.max(0,y))*W+x];for(let y=0;y<H;y++){b[y*W+x]=s/n;s+=a[Math.min(H-1,y+r+1)*W+x]-a[Math.max(0,y-r)*W+x]}}}}
+function reliefCalc(){const a=new Float32Array(N),b=new Float32Array(N);for(let i=0;i<N;i++)a[i]=land[i]?RW[terr[i]]:0;blur(a,b,4,true);blur(b,a,4,false);blur(a,b,3,true);blur(b,a,3,false);relief.set(a)}
+const showProv=()=>V.provFill||tab==='prov';
 function raster(x0=0,y0=0,x1=W-1,y1=H-1){
-  x0=Math.max(0,x0-1|0);y0=Math.max(0,y0-1|0);x1=Math.min(W-1,x1+1|0);y1=Math.min(H-1,y1+1|0);
-  const a=V.alpha,sT=V.terrain,sP=V.provFill,sB=V.borders;
-  for(let y=y0;y<=y1;y++){let i=y*W+x0,o=i*4;for(let x=x0;x<=x1;x++,i++,o+=4){
-    D[o+3]=255;
-    if(!land[i]){D[o]=SEA[0];D[o+1]=SEA[1];D[o+2]=SEA[2];continue}
-    let r=LAND[0],g=LAND[1],b=LAND[2];const t=terr[i],p=prov[i];
-    if(sT&&t){r=tc[t*3];g=tc[t*3+1];b=tc[t*3+2]}
-    if(sP&&p){r+=(pc[p*3]-r)*a;g+=(pc[p*3+1]-g)*a;b+=(pc[p*3+2]-b)*a}
-    if(x===0||x===W-1||y===0||y===H-1||!land[i-1]||!land[i+1]||!land[i-W]||!land[i+W]){r=COAST[0];g=COAST[1];b=COAST[2]}
-    else if(sB&&(prov[i+1]!==p||prov[i+W]!==p)){r=BORD[0];g=BORD[1];b=BORD[2]}
-    D[o]=r;D[o+1]=g;D[o+2]=b}}
-  octx.putImageData(img,0,0,x0,y0,x1-x0+1,y1-y0+1);ask()}
+  x0=Math.max(0,(x0|0)-3);y0=Math.max(0,(y0|0)-3);x1=Math.min(W-1,(x1|0)+3);y1=Math.min(H-1,(y1|0)+3);
+  const X0=x0*R,Y0=y0*R,X1=x1*R+R-1,Y1=y1*R+R-1,sT=V.terrain,sP=showProv(),al=V.alpha,sB=V.borders;
+  for(let Y=Y0;Y<=Y1;Y++){for(let X=X0;X<=X1;X++){const o=Y*OW+X;if(!landHi[o])continue;
+    const wi=((((Y>>2)+19)&255)<<8)|(((X>>2)+7)&255);
+    const tj=((Y&255)<<8)|(X&255);let cx=(X+(NB[wi]-.5)*5+(NA[tj]-.5)*2.5)>>1,cy=(Y+(NC[wi]-.5)*5+(NB[tj]-.5)*2.5)>>1;if(cx<0)cx=0;else if(cx>=W)cx=W-1;if(cy<0)cy=0;else if(cy>=H)cy=H-1;
+    let c=cy*W+cx;if(!land[c]){c=(Y>>1)*W+(X>>1);if(!land[c]&&nearLand[c]>=0)c=nearLand[c]}
+    let pcell=(Y>>1)*W+(X>>1);if(!land[pcell]&&nearLand[pcell]>=0)pcell=nearLand[pcell];
+    const t=sT?terr[c]:0;let r,g,b;
+    if(!t){r=BLANK[0];g=BLANK[1];b=BLANK[2]}
+    else{
+      const kd=TK[t],ti=((Y&255)<<8)|(X&255),n1=NA[ti],n2=NB[((((Y>>1)+37)&255)<<8)|(((X>>1)+91)&255)],n3=NA[((((Y>>3)+11)&255)<<8)|(((X>>3)+53)&255)];
+      r=tc[t*3];g=tc[t*3+1];b=tc[t*3+2];let m=1;
+      switch(kd){
+        case 1:{m=.9+.12*n2+.1*(n1-.5)+.06*(NB[ti]-.5);if(n1>.93)m*=.86;const y=.3*(n3-.4);r*=1+.16*y;g*=1+.06*y;b*=1-.12*y;break}
+        case 2:{const fx=((X+(n3*5|0))/3)|0,fy=(Y>>2);let h=Math.imul(fx,374761393)^Math.imul(fy,668265263);h=Math.imul(h^(h>>>13),1274126177);const v=FARM[(h>>>16)%FARM.length];r*=v[0];g*=v[1];b*=v[2];m=.92+.12*n1;if(X%3===0||(Y&3)===0)m*=.93;break}
+        case 3:m=.84+.26*n1+.1*(n2-.5)+.08*(NB[ti]-.5);if(n3<.25)m*=.93;break;
+        case 4:m=.76+.48*n1*n1+.1*(n2-.5);break;
+        case 5:if(n2<.22){r=36;g=50;b=54;m=.9+.2*n1}else{m=.84+.26*n1;if(((Y+(n2*9|0))&3)===0)m*=.92}break;
+        case 6:m=.94+.1*n1+.06*(n2-.5);break;
+        case 7:{m=.84+.22*n2+.1*(n1-.5);const y=.3*(n3-.5);r*=1+y;b*=1-.4*y;break}
+        case 8:{const hh=.65*HM[((Y&511)<<9)|(X&511)]+.35*HM[((((Y*.6+X*.8)|0)&511)<<9)|((((X*.6-Y*.8)|0)+4096)&511)],f=Math.min(1,Math.max(0,(hh-.25)/.45));r=58+(r-58)*f;g=66+(g-66)*f;b=44+(b-44)*f;m=.94+.08*n1;break}
+        case 9:m=.78+.3*NB[((Y&255)<<8)|((X>>2)&255)]+.1*n1;break;
+        case 10:m=.88+.2*n2;if(n1>.78)m*=.72;break;
+        case 11:{let h=Math.imul(X>>1,374761393)^Math.imul(Y>>1,668265263);h=Math.imul(h^(h>>>13),1274126177);m=.82+.3*((h>>>16)/65535);if(n2<.13){r=62;g=76;b=50}if((X+3)%7===0||(Y+5)%7===0)m*=1.1;break}
+        case 12:m=.93+.1*NB[(((Y>>1)&255)<<8)|((X>>3)&255)]+.04*n1;break;
+        case 13:m=.9+.15*n3+.05*n1;break;
+        case 15:m=.92+.1*n1;break;
+        default:m=.85+.22*n2+.08*(n1-.5)}
+      const rel=Math.max(relief[c],RW[t]*.7);
+      if(rel>.01&&kd!==13){const w=Math.min(1,Math.max(0,(rel-.35)/.5)),i2=((((Y*.6+X*.8)|0)&511)<<9)|((((X*.6-Y*.8)|0)+4096)&511),sm=.65*SHM[((Y&511)<<9)|(X&511)]+.35*SHM[i2],sh=SHH[ti]+(sm-SHH[ti])*w;m*=1+rel*(sh-.5)*1.9}
+      r*=m;g*=m;b*=m}
+    const p=prov[pcell];
+    if(sP&&p){r+=(pc[p*3]-r)*al;g+=(pc[p*3+1]-g)*al;b+=(pc[p*3+2]-b)*al}
+    if(sB&&((X&1)&&X+1<OW&&land[pcell+1]&&prov[pcell+1]!==p||(Y&1)&&Y+1<OH&&pcell+W<N&&land[pcell+W]&&prov[pcell+W]!==p)){r+=(BORD[0]-r)*.62;g+=(BORD[1]-g)*.62;b+=(BORD[2]-b)*.62}
+    const q=o*4;D[q]=r;D[q+1]=g;D[q+2]=b;D[q+3]=255}}
+  octx.putImageData(img,0,0,X0,Y0,X1-X0+1,Y1-Y0+1);ask()}
+let fullT=0;function rasterSoon(){if(fullT)return;fullT=requestAnimationFrame(()=>{fullT=0;raster()})}
 
 /* ---------- view ---------- */
 const cv=$('#map'),ctx=cv.getContext('2d'),stage=$('#stage');
@@ -216,56 +288,62 @@ function drawLine(c,L,t,hi){
   const pts=smooth(L).map(([x,y])=>[t.x+x*t.k,t.y+y*t.k]);if(pts.length<2)return;
   const w=Math.max(1,L.width*t.k*.75);c.lineCap='round';c.lineJoin='round';
   const path=()=>{c.beginPath();c.moveTo(pts[0][0],pts[0][1]);for(let i=1;i<pts.length;i++)c.lineTo(pts[i][0],pts[i][1])};
-  if(hi){c.strokeStyle='rgba(209,73,91,.45)';c.lineWidth=w+9;path();c.stroke()}
-  if(L.kind==='river'){c.strokeStyle='#3b86c6';const n=pts.length;for(let i=1;i<n;i++){c.lineWidth=Math.max(.9,w*(.3+.7*i/n));c.beginPath();c.moveTo(pts[i-1][0],pts[i-1][1]);c.lineTo(pts[i][0],pts[i][1]);c.stroke()}}
-  else if(L.kind==='road'){c.strokeStyle='#fff8ee';c.lineWidth=w*1.9+1;path();c.stroke();c.strokeStyle='#c4553a';c.lineWidth=w;path();c.stroke()}
-  else{c.strokeStyle='#26323a';c.lineWidth=w*1.3;path();c.stroke();c.strokeStyle='#ffffff';c.lineWidth=w*.6;c.setLineDash([w*2.4,w*2.4]);path();c.stroke();c.setLineDash([])}}
-function halo(c,txt,x,y,fill,hw){c.lineWidth=hw;c.strokeStyle='rgba(255,252,245,.92)';c.lineJoin='round';c.strokeText(txt,x,y);c.fillStyle=fill;c.fillText(txt,x,y)}
+  if(hi){c.strokeStyle='rgba(255,214,102,.5)';c.lineWidth=w+9;path();c.stroke()}
+  if(L.kind==='river'){const n=pts.length;c.strokeStyle='rgba(18,34,20,.38)';c.lineWidth=w*2.6+1;path();c.stroke();
+    c.strokeStyle='#2c4a5a';for(let i=1;i<n;i++){c.lineWidth=Math.max(.9,w*(.35+.65*i/n));c.beginPath();c.moveTo(pts[i-1][0],pts[i-1][1]);c.lineTo(pts[i][0],pts[i][1]);c.stroke()}
+    c.strokeStyle='rgba(118,150,160,.35)';c.lineWidth=Math.max(.4,w*.3);path();c.stroke()}
+  else if(L.kind==='road'){c.strokeStyle='rgba(0,0,0,.28)';c.lineWidth=w*1.5+1.2;path();c.stroke();c.strokeStyle='rgba(222,214,198,.88)';c.lineWidth=Math.max(.9,w*.75);path();c.stroke()}
+  else{c.strokeStyle='rgba(0,0,0,.4)';c.lineWidth=w*1.3+1.2;path();c.stroke();c.strokeStyle='rgba(176,160,140,.95)';c.lineWidth=Math.max(.8,w*.55);c.setLineDash([Math.max(2,w*1.8),Math.max(1.5,w*1.2)]);path();c.stroke();c.setLineDash([])}}
+function halo(c,txt,x,y,fill,hw){c.lineWidth=hw;c.strokeStyle='rgba(6,10,16,.7)';c.lineJoin='round';c.strokeText(txt,x,y);c.fillStyle=fill;c.fillText(txt,x,y)}
 function drawCity(c,C,t,hi){
   const [,r0,f0,wt]=CK[C.kind]||CK.city,s=fs(t),r=r0*s,x=t.x+C.x*t.k,y=t.y+C.y*t.k;
-  if(hi){c.fillStyle='rgba(209,73,91,.3)';c.beginPath();c.arc(x,y,r+8,0,7);c.fill()}
-  c.lineWidth=Math.max(1.2,1.6*s);c.strokeStyle='#1d2b36';c.fillStyle='#fff';
+  if(hi){c.fillStyle='rgba(255,214,102,.4)';c.beginPath();c.arc(x,y,r+8,0,7);c.fill()}
+  c.lineWidth=Math.max(1.2,1.6*s);c.strokeStyle='#0b1118';
   if(C.kind==='capital'){c.beginPath();c.arc(x,y,r+2*s,0,7);c.fillStyle='#fff';c.fill();c.stroke();c.fillStyle='#d1495b';star(c,x,y,r*.95,r*.42);c.fill()}
-  else if(C.kind==='base'){c.beginPath();c.moveTo(x,y-r*1.2);c.lineTo(x+r*1.1,y+r*.8);c.lineTo(x-r*1.1,y+r*.8);c.closePath();c.fillStyle='#3d6b4f';c.fill();c.strokeStyle='#fff';c.stroke()}
-  else if(C.kind==='landmark'){c.beginPath();c.moveTo(x,y-r);c.lineTo(x+r,y);c.lineTo(x,y+r);c.lineTo(x-r,y);c.closePath();c.fillStyle='#8a5a2b';c.fill();c.strokeStyle='#fff';c.stroke()}
-  else{c.beginPath();c.arc(x,y,r,0,7);c.fillStyle=C.kind==='port'?'#2f6f9a':'#1d2b36';c.fill();c.strokeStyle='#fff';c.stroke()}
+  else if(C.kind==='base'){c.beginPath();c.moveTo(x,y-r*1.2);c.lineTo(x+r*1.1,y+r*.8);c.lineTo(x-r*1.1,y+r*.8);c.closePath();c.fillStyle='#7fc48f';c.fill();c.stroke()}
+  else if(C.kind==='landmark'){c.beginPath();c.moveTo(x,y-r);c.lineTo(x+r,y);c.lineTo(x,y+r);c.lineTo(x-r,y);c.closePath();c.fillStyle='#f2c57c';c.fill();c.stroke()}
+  else{c.beginPath();c.arc(x,y,r,0,7);c.fillStyle=C.kind==='port'?'#8fd0ff':C.kind==='town'?'#e8e4dc':'#fff';c.fill();c.stroke()}
   c.font=`${wt} ${f0*s}px "Barlow Condensed",Barlow,sans-serif`;c.textBaseline='middle';c.textAlign='left';
-  halo(c,C.kind==='capital'?C.name.toUpperCase():C.name,x+r+5*s,y,'#1d2b36',3.2*s)}
+  halo(c,C.kind==='capital'?C.name.toUpperCase():C.name,x+r+5*s,y,'#fff',3.4*s)}
 function star(c,x,y,R,r){c.beginPath();for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,d=i%2?r:R;c.lineTo(x+Math.cos(a)*d,y+Math.sin(a)*d)}c.closePath()}
 function labelFont(L,s){const z=L.size*s;return L.style==='region'?`600 ${z}px "Barlow Condensed",Barlow,sans-serif`:`italic 500 ${z}px "Barlow Condensed",Barlow,sans-serif`}
 function drawLabel(c,L,t,hi){
   const s=fs(t),x=t.x+L.x*t.k,y=t.y+L.y*t.k;c.font=labelFont(L,s);c.textAlign='center';c.textBaseline='middle';
   const txt=L.style==='region'?L.text.toUpperCase():L.text;
   if('letterSpacing' in c)c.letterSpacing=L.style==='region'?`${.18*L.size*s}px`:'0px';
-  if(hi){const m=c.measureText(txt).width;c.fillStyle='rgba(209,73,91,.22)';c.fillRect(x-m/2-6,y-L.size*s*.75,m+12,L.size*s*1.5)}
-  const col=L.style==='water'?'#2c6e98':L.style==='feature'?'#5b4636':'#3a2f28';
-  if(L.style==='water'){c.fillStyle=col;c.fillText(txt,x,y)}else halo(c,txt,x,y,col,3*s);
+  if(hi){const m=c.measureText(txt).width;c.fillStyle='rgba(255,214,102,.3)';c.fillRect(x-m/2-6,y-L.size*s*.75,m+12,L.size*s*1.5)}
+  if(L.style==='water'){c.fillStyle='#a9cbe4';c.fillText(txt,x,y)}else halo(c,txt,x,y,L.style==='feature'?'#f1e1c2':'#f6f1e7',3*s);
   if('letterSpacing' in c)c.letterSpacing='0px'}
 function drawProvLabels(c,t){
   const s=fs(t);c.textAlign='center';c.textBaseline='middle';
   for(const p of S.provinces){const st=stat.p[p.id];if(!st||!st.km)continue;
     const z=Math.min(24,Math.max(10,8+Math.sqrt(st.km)/14))*s*.8;c.font=`700 ${z}px "Barlow Condensed",Barlow,sans-serif`;
     if('letterSpacing' in c)c.letterSpacing=`${z*.12}px`;
-    halo(c,p.name.toUpperCase(),t.x+st.lx*t.k,t.y+st.ly*t.k,'#2b2320',3*s)}
+    halo(c,p.name.toUpperCase(),t.x+st.lx*t.k,t.y+st.ly*t.k,'#fff',3*s)}
   if('letterSpacing' in c)c.letterSpacing='0px'}
-function drawInset(c,t){c.strokeStyle='#1d2b36';c.lineWidth=Math.max(1.5,3*t.k);c.beginPath();c.moveTo(t.x,t.y+676*t.k);c.lineTo(t.x+123*t.k,t.y+676*t.k);c.lineTo(t.x+123*t.k,t.y+H*t.k);c.stroke();
-  const s=fs(t),x=t.x+5*t.k+3,y=t.y+680*t.k+3;c.textAlign='left';c.textBaseline='top';c.fillStyle='#1d2b36';c.font=`700 ${10*s}px "Barlow Condensed",Barlow,sans-serif`;c.fillText('HARPER ISLAND',x,y);c.font=`500 ${8.5*s}px "Barlow Condensed",Barlow,sans-serif`;c.fillStyle='#4a5a66';c.fillText('inset, larger scale',x,y+12*s)}
+const INSET={x0:2,y0:676,x1:123,y1:1018};
+function drawInset(c,t){const x=t.x+INSET.x0*t.k,y=t.y+INSET.y0*t.k,w=(INSET.x1-INSET.x0)*t.k,h=(INSET.y1-INSET.y0)*t.k;
+  c.lineJoin='miter';c.lineWidth=Math.max(3,4.5*t.k);c.strokeStyle='rgba(0,0,0,.55)';c.strokeRect(x,y,w,h);
+  c.lineWidth=Math.max(1.3,1.8*t.k);c.strokeStyle='rgba(255,255,255,.92)';c.strokeRect(x,y,w,h);
+  const s=fs(t),lx=x+4*t.k+3,ly=y+4*t.k+3;c.textAlign='left';c.textBaseline='top';
+  c.font=`700 ${10*s}px "Barlow Condensed",Barlow,sans-serif`;halo(c,'HARPER ISLAND',lx,ly,'#fff',2.6*s);
+  c.font=`500 ${8.5*s}px "Barlow Condensed",Barlow,sans-serif`;halo(c,'inset, larger scale',lx,ly+12*s,'#d5dde4',2.4*s)}
 function drawVectors(c,t,live){
   if(V.lines)for(const L of S.lines)drawLine(c,L,t,live&&sel&&sel.t==='line'&&sel.id===L.id);
   if(V.provLabels)drawProvLabels(c,t);
   if(V.labels)for(const L of S.labels)drawLabel(c,L,t,live&&sel&&sel.t==='label'&&sel.id===L.id);
   if(V.cities)for(const C of S.cities)drawCity(c,C,t,live&&sel&&sel.t==='city'&&sel.id===C.id)}
 function scaleBar(c,t,x,y,z=1){const kmpx=KMM/t.k;let best=10;for(const v of [1,2,5,10,20,25,50,100,200,250]){if(v/kmpx>=60*z&&v/kmpx<=170*z){best=v;break}if(v/kmpx<60*z)best=v}
-  const L=best/kmpx;c.fillStyle='rgba(255,255,255,.85)';c.fillRect(x-8*z,y-22*z,L+16*z,34*z);c.fillStyle='#1d2b36';c.fillRect(x,y,L,4*z);c.fillRect(x,y-5*z,2*z,9*z);c.fillRect(x+L-2*z,y-5*z,2*z,9*z);
+  const L=best/kmpx;c.fillStyle='rgba(6,10,16,.62)';c.fillRect(x-8*z,y-22*z,L+16*z,34*z);c.fillStyle='#fff';c.fillRect(x,y,L,4*z);c.fillRect(x,y-5*z,2*z,9*z);c.fillRect(x+L-2*z,y-5*z,2*z,9*z);
   c.font=`600 ${12*z}px Barlow,sans-serif`;c.textAlign='center';c.textBaseline='bottom';c.fillText(`${best} km (${Math.round(best*.621)} mi)`,x+L/2,y-3*z);return L}
 function frame(){
   requestAnimationFrame(frame);if(!need)return;need=false;
-  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#cfe8f3';ctx.fillRect(0,0,cw,ch);
-  ctx.save();ctx.translate(px,py);ctx.scale(k,k);ctx.imageSmoothingEnabled=k<3;ctx.imageSmoothingQuality='high';ctx.drawImage(off,0,0);ctx.restore();
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle=SEA_FILL;ctx.fillRect(0,0,cw,ch);
+  ctx.save();ctx.translate(px,py);ctx.scale(k,k);ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(off,0,0,W,H);ctx.restore();
   const t={x:px,y:py,k};drawInset(ctx,t);drawVectors(ctx,t,true);
-  if(lasso&&lasso.length>1){ctx.beginPath();lasso.forEach(([x,y],i)=>{const sx=px+x*k,sy=py+y*k;i?ctx.lineTo(sx,sy):ctx.moveTo(sx,sy)});ctx.closePath();const col=(actName()||{}).color||'#d1495b';ctx.fillStyle=col+'55';ctx.fill();ctx.setLineDash([6,4]);ctx.strokeStyle='#1d2b36';ctx.lineWidth=1.5;ctx.stroke();ctx.setLineDash([])}
+  if(lasso&&lasso.length>1){ctx.beginPath();lasso.forEach(([x,y],i)=>{const sx=px+x*k,sy=py+y*k;i?ctx.lineTo(sx,sy):ctx.moveTo(sx,sy)});ctx.closePath();const col=(actName()||{}).color||'#d1495b';ctx.fillStyle=col+'66';ctx.fill();ctx.setLineDash([6,4]);ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.stroke();ctx.setLineDash([])}
   if(drawing&&drawing.pts.length>1)drawLine(ctx,{kind:lineKind,width:LK[lineKind][1],pts:drawing.pts},t,false);
-  if(mouse&&(tool==='brush'||tool==='erase')){ctx.beginPath();ctx.arc(mouse[0],mouse[1],Math.max(2,brush*k),0,7);ctx.lineWidth=1.5;ctx.strokeStyle='#1d2b36';ctx.stroke();ctx.lineWidth=1;ctx.strokeStyle='#fff';ctx.stroke()}
+  if(mouse&&(tool==='brush'||tool==='erase')){ctx.beginPath();ctx.arc(mouse[0],mouse[1],Math.max(2,brush*k),0,7);ctx.lineWidth=2.5;ctx.strokeStyle='rgba(0,0,0,.6)';ctx.stroke();ctx.lineWidth=1.2;ctx.strokeStyle='#fff';ctx.stroke()}
   if(cw<600)scaleBar(ctx,t,16,34);else scaleBar(ctx,t,cw-210,ch-26)}
 requestAnimationFrame(frame);
 
@@ -276,7 +354,7 @@ function pushAct(a){undo.push(a);if(undo.length>120)undo.shift();redo=[];btns();
 function pushJson(before){const after=snap();if(after!==before)pushAct({k:'json',b:before,a:after})}
 function apply(a,fwd){
   if(a.k==='multi'){(fwd?a.list:[...a.list].reverse()).forEach(x=>apply(x,fwd));return}
-  if(a.k==='px'){const A=a.L==='terr'?terr:prov;for(let j=0;j<a.idx.length;j++)A[a.idx[j]]=fwd?a.val:a.old[j]}
+  if(a.k==='px'){const A=a.L==='terr'?terr:prov;if(a.L==='terr')terrDirty=true;for(let j=0;j<a.idx.length;j++)A[a.idx[j]]=fwd?a.val:a.old[j]}
   if(a.k==='json'){S=JSON.parse(fwd?a.a:a.b);colors()}
   if(a.k==='full'){load(JSON.parse(fwd?a.a:a.b),true)}}
 function doUndo(){const a=undo.pop();if(!a)return;apply(a,false);redo.push(a);after()}
@@ -292,7 +370,7 @@ function setPx(i,force){const s=stroke;if(stamp[i]===s.id||!land[i])return;const
   stamp[i]=s.id;s.idx.push(i);s.old.push(cur);s.A[i]=s.val}
 function disc(cx,cy,r){const x0=Math.max(0,Math.floor(cx-r)),x1=Math.min(W-1,Math.ceil(cx+r)),y0=Math.max(0,Math.floor(cy-r)),y1=Math.min(H-1,Math.ceil(cy+r)),r2=r*r;
   for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const dx=x+.5-cx,dy=y+.5-cy;if(dx*dx+dy*dy<=r2)setPx(y*W+x)}raster(x0,y0,x1,y1)}
-function end(){const s=stroke;stroke=null;if(!s||!s.idx.length)return;pushAct({k:'px',L:s.L,idx:Int32Array.from(s.idx),old:Uint8Array.from(s.old),val:s.val})}
+function end(){const s=stroke;stroke=null;if(!s||!s.idx.length)return;if(s.L==='terr')terrDirty=true;pushAct({k:'px',L:s.L,idx:Int32Array.from(s.idx),old:Uint8Array.from(s.old),val:s.val})}
 function fillPoly(pts){if(pts.length<3)return;begin(activeVal());let a=H,b=0;for(const p of pts){a=Math.min(a,p[1]);b=Math.max(b,p[1])}
   for(let y=Math.max(0,Math.floor(a));y<=Math.min(H-1,Math.ceil(b));y++){const yc=y+.5,xs=[];
     for(let i=0,j=pts.length-1;i<pts.length;j=i++){const[xa,ya]=pts[j],[xb,yb]=pts[i];if((ya<=yc)!==(yb<=yc))xs.push(xa+(yc-ya)/(yb-ya)*(xb-xa))}
@@ -305,7 +383,8 @@ function flood(x,y){const A=arr(),s0=y*W+x;if(!land[s0])return;const tgt=A[s0],v
 
 /* ---------- stats ---------- */
 let stat={p:{},t:{},assigned:0},statT=0;
-function stats(){const cm=new Float64Array(256),chh=new Float64Array(256),sx=new Float64Array(256),sy=new Float64Array(256),tm=new Float64Array(256);
+function stats(){if(terrDirty){terrDirty=false;reliefCalc();raster()}
+  const cm=new Float64Array(256),chh=new Float64Array(256),sx=new Float64Array(256),sy=new Float64Array(256),tm=new Float64Array(256);
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;if(!land[i])continue;const h=inH(x,y),f=h?KM2H:KM2M,p=prov[i];if(p){if(h)chh[p]++;else{cm[p]++;sx[p]+=x;sy[p]+=y}}tm[terr[i]]+=f}
   const out={p:{},t:{},assigned:0},cx={},cy={},bd={},bx={},by={};
   for(const p of S.provinces){const km=cm[p.id]*KM2M+chh[p.id]*KM2H;out.p[p.id]={km};out.assigned+=km;if(cm[p.id]){cx[p.id]=sx[p.id]/cm[p.id];cy[p.id]=sy[p.id]/cm[p.id];bd[p.id]=1e18}}
@@ -341,8 +420,8 @@ async function saveAll(){
 function load(o,silent){
   if(!o||!Array.isArray(o.provinces)||!Array.isArray(o.terrains))throw new Error('Not a Vennsa map file');
   const np=new Uint8Array(N),nt=new Uint8Array(N);unrle(o.prov,np);unrle(o.terr,nt);prov.set(np);terr.set(nt);
-  S={v:1,title:o.title||'Republic of Vennsa',provinces:o.provinces,terrains:o.terrains,lines:o.lines||[],cities:o.cities||[],labels:o.labels||[],seq:o.seq||100,updated:o.updated||Date.now()};
-  sel=null;activeProv=S.provinces[0]?S.provinces[0].id:0;activeTerr=S.terrains[0]?S.terrains[0].id:0;colors();raster();stats();panel();opts();if(!silent)toast('Map loaded')}
+  S={v:1,title:o.title||'Republic of Vennsa',provinces:o.provinces,terrains:migrate(o.terrains),lines:o.lines||[],cities:o.cities||[],labels:o.labels||[],seq:o.seq||100,updated:o.updated||Date.now()};
+  sel=null;activeProv=S.provinces[0]?S.provinces[0].id:0;activeTerr=S.terrains[0]?S.terrains[0].id:0;colors();reliefCalc();terrDirty=false;raster();stats();panel();opts();if(!silent)toast('Map loaded')}
 async function connect(){
   const cl=window.claude;if(!cl||!cl.use){setStatus('Saved in this browser — download a map file to back it up');return}
   try{downloads=await cl.use('downloads')}catch(e){}
@@ -391,7 +470,7 @@ function opts(){const a=actName(),lay=layer==='terr'?'terrain':'province';
   const ck=$('#ck');if(ck)ck.onchange=e=>{cityKind=e.target.value}}
 
 /* ---------- UI: panel ---------- */
-function setTab(t){tab=t;if(t==='prov'||t==='terr')layer=t;document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));panel();opts()}
+function setTab(t){const was=showProv();tab=t;if(showProv()!==was)rasterSoon();if(t==='prov'||t==='terr')layer=t;document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));panel();opts()}
 $('#tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;setTab(b.dataset.t);if(PAINT.includes(tool)===false&&(b.dataset.t==='prov'||b.dataset.t==='terr'))setTool('lasso')};
 const area=km=>`${fmt(km)} km²`;
 function catRow(o,on,meta,extra){return `<li class="it${on?' on':''}" data-id="${o.id}"><input type="color" value="${esc(o.color)}" aria-label="Colour"><input class="nm" value="${esc(o.name)}" aria-label="Name"><span class="meta" data-m="${o.id}">${meta}</span><button class="x" data-del="${o.id}" aria-label="Delete">×</button>${extra||''}</li>`}
@@ -401,7 +480,7 @@ function panel(){const p=$('#pane');let h='';
     h+=S.provinces.length?`<ul class="list" id="cl">${S.provinces.map(o=>{const st=stat.p[o.id]||{km:0};return catRow(o,o.id===activeProv,`${area(st.km)} · ${(st.km/TOTAL*100).toFixed(1)}%`,o.id===openProv?`<div class="more"><label class="f">Capital<input data-f="capital" value="${esc(o.capital)}"></label><label class="f">Population<input data-f="population" inputmode="numeric" value="${esc(o.population)}"></label><label class="f">Notes<textarea data-f="notes">${esc(o.notes)}</textarea></label></div>`:'')}).join('')}</ul>`:`<div class="empty">No provinces yet. Add one, then draw it onto the map — the lasso is the quickest way to block out large areas.</div>`;
     h+=`<div class="sum" id="psum"></div>`}
   else if(tab==='terr'){
-    h=`<p class="note">Paint grassland, forest, beaches and more. Tip: pick Grassland and <b>Fill</b> the whole island first, then paint the other areas on top.</p><div class="row2"><button class="btn" id="addT">+ Add terrain type</button></div><ul class="list" id="cl">${S.terrains.map(o=>catRow(o,o.id===activeTerr,area(stat.t[o.id]||0))).join('')}</ul><div class="sum" id="tsum"></div>`}
+    h=`<p class="note">Unpainted land stays blank. Paint grassland, forest, beaches and more and they render like satellite imagery. Tip: pick Grassland and <b>Fill</b> the whole island first, then paint the rest on top.</p><div class="row2"><button class="btn" id="addT">+ Add terrain type</button></div><ul class="list" id="cl">${S.terrains.map(o=>catRow(o,o.id===activeTerr,area(stat.t[o.id]||0),o.id===activeTerr?`<div class="more"><label class="f">Looks like<select data-f="tex">${SURF_OPTS.map(([v,n])=>`<option value="${v}" ${v===o.tex?'selected':''}>${n}</option>`).join('')}</select></label><span class="note" style="margin:0">The colour sets the overall tone; the surface adds the texture and relief.</span></div>`:'')).join('')}</ul><div class="sum" id="tsum"></div>`}
   else if(tab==='feat'){
     const it=findSel();
     if(it){const[t,o]=it;h+=`<div class="card"><b>${t==='city'?'Selected place':t==='label'?'Selected label':'Selected line'}</b>`;
@@ -416,12 +495,12 @@ function panel(){const p=$('#pane');let h='';
     h+=`<h3>Rivers, roads & railways</h3>`+(S.lines.length?`<ul class="list">${S.lines.map(l=>`<li class="it${sel&&sel.id===l.id?' on':''}" data-sel="line:${l.id}" style="grid-template-columns:22px minmax(0,1fr) auto"><span class="dot" style="background:${l.kind==='river'?'#3b86c6':l.kind==='road'?'#c4553a':'#26323a'};border-radius:3px"></span><span>${esc(l.name)}</span><span class="meta">${fmt(lineKm(l))} km</span></li>`).join('')}</ul>`:'<div class="empty">Use the line tool to draw rivers, roads and rail lines.</div>');
     h+=`<h3>Labels</h3>`+(S.labels.length?`<ul class="list">${S.labels.map(l=>`<li class="it${sel&&sel.id===l.id?' on':''}" data-sel="label:${l.id}" style="grid-template-columns:22px minmax(0,1fr) auto"><span style="font-weight:700">T</span><span>${esc(l.text)}</span><span class="meta">${LS[l.style]}</span></li>`).join('')}</ul>`:'<div class="empty">Add labels for bays, mountain ranges, regions or seas.</div>')}
   else{
-    h=`<h3>Map style</h3><div class="row2"><button class="btn" data-mode="pol">Political</button><button class="btn" data-mode="phy">Physical</button><button class="btn" data-mode="all">Both</button></div>`;
-    h+=[['provFill','Province colours'],['borders','Province borders'],['provLabels','Province names'],['terrain','Terrain'],['lines','Rivers, roads & rail'],['cities','Cities & places'],['labels','Labels']].map(([k,n])=>`<label class="ck"><input type="checkbox" data-v="${k}" ${V[k]?'checked':''}> ${n}</label>`).join('');
+    h=`<h3>Map style</h3><div class="row2"><button class="btn" data-mode="sat">Satellite</button><button class="btn" data-mode="pol">Political</button><button class="btn" data-mode="all">Both</button></div>`;
+    h+=[['provFill','Province colours (always shown on the Provinces tab)'],['borders','Province borders'],['provLabels','Province names'],['terrain','Terrain'],['lines','Rivers, roads & rail'],['cities','Cities & places'],['labels','Labels']].map(([k,n])=>`<label class="ck"><input type="checkbox" data-v="${k}" ${V[k]?'checked':''}> ${n}</label>`).join('');
     h+=`<label class="f" style="margin-top:6px">Province colour strength<input type="range" id="alpha" min="0.15" max="1" step="0.05" value="${V.alpha}"></label>`;
     h+=`<h3>Save & share</h3><label class="f">Title on exported image<input id="ttl" value="${esc(S.title)}"></label><div class="row2"><button class="btn pri" id="expP">Download image (.png)</button><button class="btn" id="expJ">Download map file</button></div><div class="row2"><button class="btn" id="imp">Open a map file…</button><button class="btn" id="paste">Paste map data</button></div><div id="io"></div>`;
     h+=`<h3>Start over</h3><div class="row2"><button class="btn warn" id="clrP">Clear all provinces</button><button class="btn warn" id="clrT">Clear all terrain</button></div>`;
-    h+=`<p class="note" style="margin-top:14px">Area figures use Vennsa's official sizes: 112,628 sq mi for the main island and 427 sq mi for Harper Island (shown as an inset at a larger scale).</p>`}
+    h+=`<p class="note" style="margin-top:14px">Ocean and land colours are measured from NASA MODIS Terra true-colour imagery: the open ocean from 21 October 2024 at Vennsa's coordinates, the shallows from Midway Atoll's lagoon, and each land type from a real reference site. Area figures use Vennsa's official sizes: 112,628 sq mi for the main island and 427 sq mi for Harper Island (shown as an inset at a larger scale).</p>`}
   p.innerHTML=h;statsUI();bindPanel()}
 function statsUI(){
   if(tab==='prov'){for(const o of S.provinces){const e=document.querySelector(`[data-m="${o.id}"]`),st=stat.p[o.id]||{km:0};if(e)e.textContent=`${area(st.km)} · ${(st.km/TOTAL*100).toFixed(1)}%`}
@@ -438,7 +517,7 @@ function bindPanel(){const p=$('#pane');
       if(!PAINT.includes(tool))setTool('lasso');panel();opts()};
     cl.addEventListener('focusin',e=>{if(e.target.matches('input,textarea')){focusBefore=snap();const li=e.target.closest('.it');if(li){const id=+li.dataset.id;if(tab==='terr')activeTerr=id;else activeProv=id;opts()}}});
     cl.addEventListener('input',e=>{const li=e.target.closest('.it');if(!li)return;const o=S[cats].find(x=>x.id===+li.dataset.id);if(!o)return;
-      if(e.target.type==='color'){o.color=e.target.value;colors();raster()}else if(e.target.classList.contains('nm'))o.name=e.target.value;else if(e.target.dataset.f)o[e.target.dataset.f]=e.target.value;ask();opts();if(e.target.dataset.f==='population')statsUI()});
+      if(e.target.type==='color'){o.color=e.target.value;colors();rasterSoon()}else if(e.target.dataset.f==='tex'){o.tex=e.target.value;colors();terrDirty=true;rasterSoon();statsSoon()}else if(e.target.classList.contains('nm'))o.name=e.target.value;else if(e.target.dataset.f)o[e.target.dataset.f]=e.target.value;ask();opts();if(e.target.dataset.f==='population')statsUI()});
     cl.addEventListener('change',e=>{if(focusBefore){pushJson(focusBefore);focusBefore=snap()}})}
   const ap=$('#addP');if(ap)ap.onclick=()=>{const b=snap(),id=freeId(S.provinces);if(!id)return toast('255 provinces is the limit');S.provinces.push({id,name:`Province ${S.provinces.length+1}`,color:PAL[(S.provinces.length)%PAL.length],capital:'',population:'',notes:''});activeProv=id;openProv=id;colors();pushJson(b);panel();opts();setTool('lasso');const inp=document.querySelector(`.it[data-id="${id}"] .nm`);if(inp){inp.focus();inp.select()}};
   const at=$('#addT');if(at)at.onclick=()=>{const b=snap(),id=freeId(S.terrains);if(!id)return;S.terrains.push({id,name:'New terrain',color:'#b9a27a'});activeTerr=id;colors();pushJson(b);panel();opts();const inp=document.querySelector(`.it[data-id="${id}"] .nm`);if(inp){inp.focus();inp.select()}};
@@ -451,17 +530,17 @@ function bindPanel(){const p=$('#pane');
     const sz=$('#sz');if(sz){sz.oninput=()=>{if(t==='label')o.size=+sz.value;else o.width=+sz.value;ask()};sz.onchange=()=>{pushJson(before);before=snap()}}
     $('#sdel').onclick=()=>{delSel()};$('#sdone').onclick=()=>{sel=null;panel();ask()}}
   p.querySelectorAll('[data-v]').forEach(c=>c.onchange=()=>{V[c.dataset.v]=c.checked;raster()});
-  p.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{const m=b.dataset.mode;V.provFill=m!=='phy';V.borders=m!=='phy';V.provLabels=m!=='phy';V.terrain=m!=='pol';raster();panel()});
-  const al=$('#alpha');if(al)al.oninput=()=>{V.alpha=+al.value;raster()};
+  p.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{const m=b.dataset.mode;V.provFill=m!=='sat';V.borders=true;V.provLabels=true;V.terrain=m!=='pol';raster();panel()});
+  const al=$('#alpha');if(al)al.oninput=()=>{V.alpha=+al.value;rasterSoon()};
   const tt=$('#ttl');if(tt){let b=snap();tt.oninput=()=>{S.title=tt.value};tt.onchange=()=>{pushJson(b);b=snap()}}
   const ej=$('#expJ');if(ej)ej.onclick=exportJson;const ep=$('#expP');if(ep)ep.onclick=exportPng;
   const im=$('#imp');if(im)im.onclick=()=>$('#file').click();
   const pa=$('#paste');if(pa)pa.onclick=()=>{$('#io').innerHTML=`<textarea class="io" id="pt" placeholder="Paste the contents of a Vennsa map file here"></textarea><div class="row2"><button class="btn pri" id="pgo">Load pasted map</button></div>`;$('#pgo').onclick=()=>importText($('#pt').value)};
   const cp=$('#clrP');if(cp)cp.onclick=()=>twoStep(cp,()=>{const b=JSON.stringify(serial());prov.fill(0);S.provinces=[];activeProv=0;pushAct({k:'full',b,a:JSON.stringify(serial())});after()});
-  const ct=$('#clrT');if(ct)ct.onclick=()=>twoStep(ct,()=>{const b=JSON.stringify(serial());terr.fill(0);pushAct({k:'full',b,a:JSON.stringify(serial())});after()})}
+  const ct=$('#clrT');if(ct)ct.onclick=()=>twoStep(ct,()=>{const b=JSON.stringify(serial());terr.fill(0);terrDirty=true;pushAct({k:'full',b,a:JSON.stringify(serial())});after()})}
 function twoStep(btn,fn){if(btn.dataset.sure){fn();return}btn.dataset.sure=1;const t=btn.textContent;btn.textContent='Click again to confirm';setTimeout(()=>{if(btn.isConnected){delete btn.dataset.sure;btn.textContent=t}},3000)}
 function freeId(list){for(let i=1;i<256;i++)if(!list.some(o=>o.id===i))return i;return 0}
-function removeCat(id){const L=tab==='terr'?'terr':'prov',A=L==='terr'?terr:prov,b=snap(),idx=[],old=[];
+function removeCat(id){const L=tab==='terr'?'terr':'prov';if(L==='terr')terrDirty=true;const A=L==='terr'?terr:prov,b=snap(),idx=[],old=[];
   for(let i=0;i<N;i++)if(A[i]===id){idx.push(i);old.push(id);A[i]=0}
   const list=L==='terr'?'terrains':'provinces';S[list]=S[list].filter(o=>o.id!==id);
   const acts=[];if(idx.length)acts.push({k:'px',L,idx:Int32Array.from(idx),old:Uint8Array.from(old),val:0});acts.push({k:'json',b,a:snap()});
@@ -546,9 +625,9 @@ async function exportJson(){const s=JSON.stringify(serial());
   fallback(`<p class="note">Copy this text and keep it somewhere safe; paste it back with “Paste map data”.</p><textarea class="io" readonly id="jo"></textarea><div class="row2"><button class="btn" id="cpy">Copy</button></div>`);$('#jo').value=s;$('#cpy').onclick=async()=>{try{await navigator.clipboard.writeText(s);toast('Copied')}catch(e){$('#jo').select();toast('Press Ctrl+C to copy')}}}
 function renderExport(){const s=2,c=document.createElement('canvas');c.width=W*s;c.height=H*s;const x=c.getContext('2d');x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';x.drawImage(off,0,0,W*s,H*s);
   const t={x:0,y:0,k:s};drawInset(x,t);drawVectors(x,t,false);
-  x.textAlign='left';x.textBaseline='top';x.fillStyle='#1d2b36';x.font=`700 ${42}px "Barlow Condensed",Barlow,sans-serif`;if('letterSpacing' in x)x.letterSpacing='4px';x.fillText((S.title||'').toUpperCase(),28,26);if('letterSpacing' in x)x.letterSpacing='0px';
-  x.font='500 20px Barlow,sans-serif';x.fillStyle='#4a5a66';x.fillText(V.provFill&&S.provinces.length?`${S.provinces.length} provinces`:'Physical map',30,76);
-  let sy=H*s-44;if(V.terrain){const used=S.terrains.filter(o=>(stat.t[o.id]||0)>1);if(used.length){const x0=W*s-400,y0=H*s-36-used.length*30;sy=y0-90;x.fillStyle='rgba(255,255,255,.85)';x.fillRect(x0-16,y0-46,384,used.length*30+62);x.fillStyle='#1d2b36';x.font='700 20px Barlow Condensed,Barlow,sans-serif';x.fillText('TERRAIN',x0,y0-36);used.forEach((o,i)=>{x.fillStyle=o.color;x.fillRect(x0,y0+i*30,26,20);x.fillStyle='#1d2b36';x.font='500 18px Barlow,sans-serif';x.fillText(o.name,x0+38,y0+i*30)})}}
+  x.textAlign='left';x.textBaseline='top';x.fillStyle='#fff';x.font=`700 ${42}px "Barlow Condensed",Barlow,sans-serif`;if('letterSpacing' in x)x.letterSpacing='4px';x.fillText((S.title||'').toUpperCase(),28,26);if('letterSpacing' in x)x.letterSpacing='0px';
+  x.font='500 20px Barlow,sans-serif';x.fillStyle='#b9c6d2';x.fillText(V.provFill&&S.provinces.length?`${S.provinces.length} provinces`:'Satellite view',30,76);
+  let sy=H*s-44;if(V.terrain){const used=S.terrains.filter(o=>(stat.t[o.id]||0)>1);if(used.length){const x0=W*s-400,y0=H*s-36-used.length*30;sy=y0-90;x.fillStyle='rgba(6,10,16,.66)';x.fillRect(x0-16,y0-46,384,used.length*30+62);x.fillStyle='#fff';x.font='700 20px Barlow Condensed,Barlow,sans-serif';x.fillText('TERRAIN',x0,y0-36);used.forEach((o,i)=>{x.fillStyle=o.color;x.fillRect(x0,y0+i*30,26,20);x.strokeStyle='rgba(255,255,255,.5)';x.lineWidth=1;x.strokeRect(x0+.5,y0+i*30+.5,25,19);x.fillStyle='#fff';x.font='500 18px Barlow,sans-serif';x.fillText(o.name,x0+38,y0+i*30)})}}
   scaleBar(x,t,W*s-400,sy,1.6);return c}
 function exportPng(){const c=renderExport();c.toBlob(async b=>{if(!b)return toast('Couldn’t create the image');
   if(!window.claude){saveLink('vennsa-map.png',b);return}
@@ -556,7 +635,7 @@ function exportPng(){const c=renderExport();c.toBlob(async b=>{if(!b)return toas
   const u=URL.createObjectURL(b);fallback(`<p class="note">Right-click (or long-press) the image to save it.</p><img src="${u}" alt="Exported map of Vennsa" style="width:100%;border-radius:8px;border:1px solid var(--line)">`)},'image/png')}
 
 /* ---------- start ---------- */
-colors();raster();stats();panel();setTool('lasso');btns();
+colors();reliefCalc();terrDirty=false;raster();stats();panel();setTool('lasso');btns();
 try{const l=JSON.parse(localStorage.getItem(KEY)||'null');if(l){const m=JSON.parse(l.meta);load({...m,prov:l.pr,terr:l.te},true)}}catch(e){}
 connect();
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(ask);

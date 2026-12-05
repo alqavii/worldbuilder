@@ -1,1 +1,4 @@
 tools/
+vennsa/
+.env*
+README.md

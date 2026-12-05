@@ -1,4 +1,13 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "trailingSlash": true
+  "functions": {
+    "api/db.js": { "includeFiles": "seed.json" }
+  },
+  "rewrites": [
+    { "source": "/_blob/:id", "destination": "/api/blob?id=:id" }
+  ],
+  "redirects": [
+    { "source": "/scrapbook/:path*", "destination": "/", "permanent": false },
+    { "source": "/vennsa/:path*", "destination": "/", "permanent": false }
+  ]
 }

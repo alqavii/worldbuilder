@@ -1,32 +1,56 @@
-// Shared document store for the Scrapbook.
-//   GET  ?path=a/b            one document            -> {seq, exists, data}
-//   GET  ?col=a               every document under a  -> {docs:[{id, data}]}
-//   GET  ?since=N&watch=a,b   changes to watched docs -> {seq, changes:[{path, exists, data}]}
-//   POST {path, data} | {path, del:true}             -> {seq}
+// Shared document store for the Scrapbook (Upstash Redis).
+//   GET  ?path=a/b            one document              -> {seq, exists, data}
+//   GET  ?col=a               every document under a    -> {docs:[{id, data}]}
+//   GET  ?since=N&watch=a,b   changes to watched docs   -> {seq, changes:[{path, exists, data}]}
+//   GET  ?hist=a/b            saved versions of a doc   -> {versions:[{t, words, bytes}]}
+//   GET  ?hist=a/b&t=T        one saved version         -> {t, data}
+//   POST {writes:[{path, data} | {path, del:true}, ...], since?, watch?[]}
+//                                                      -> {seq, changes}
+// Every write keeps the previous version in the doc's history when the last
+// snapshot is over 10 minutes old (always on delete, or when snap:true).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { cmd, pipe, K } from '../lib/redis.js';
+import { cmd, pipe, K, HIST_MAX, HIST_GAP } from '../lib/redis.js';
 
 const PATH_RE = /^[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*$/;
-const MAX = 1_000_000;
+const MAX_DOC = 1_000_000, MAX_WRITES = 100;
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
 });
 const split = p => { const i = p.lastIndexOf('/'); return [i < 0 ? '' : p.slice(0, i), p.slice(i + 1)]; };
 
 const WRITE = `
-local seq = redis.call('INCR', KEYS[1])
-if ARGV[1] == '' then
-  redis.call('DEL', KEYS[3]); redis.call('SREM', KEYS[4], ARGV[3])
-else
-  redis.call('SET', KEYS[3], ARGV[1]); redis.call('SADD', KEYS[4], ARGV[3])
+local now, n = tonumber(ARGV[1]), tonumber(ARGV[2])
+local seq = 0
+for i = 0, n - 1 do
+  local k, a = 3 + i * 4, 3 + i * 4
+  local doc, col, hist, hat = KEYS[k], KEYS[k + 1], KEYS[k + 2], KEYS[k + 3]
+  local val, path, id, snap = ARGV[a], ARGV[a + 1], ARGV[a + 2], ARGV[a + 3]
+  local old = redis.call('GET', doc)
+  if old and old ~= val and (snap == '1' or val == '' or now - tonumber(redis.call('GET', hat) or '0') >= ${HIST_GAP}) then
+    redis.call('LPUSH', hist, now .. '|' .. old)
+    redis.call('LTRIM', hist, 0, ${HIST_MAX - 1})
+    redis.call('SET', hat, now)
+  end
+  seq = redis.call('INCR', KEYS[1])
+  if val == '' then
+    redis.call('DEL', doc); redis.call('SREM', col, id)
+  else
+    redis.call('SET', doc, val); redis.call('SADD', col, id)
+  end
+  redis.call('ZADD', KEYS[2], seq, path)
 end
-redis.call('ZADD', KEYS[2], seq, ARGV[2])
 return seq`;
 
-async function write(path, str) {
-  const [col, id] = split(path);
-  return cmd('EVAL', WRITE, 4, K.seq, K.log, K.doc(path), K.col(col), str, path, id);
+// writes: [{path, str ('' = delete), snap}]
+async function writeMany(writes) {
+  const keys = [K.seq, K.log], args = [Date.now(), writes.length];
+  for (const w of writes) {
+    const [col, id] = split(w.path);
+    keys.push(K.doc(w.path), K.col(col), K.hist(w.path), K.histAt(w.path));
+    args.push(w.str, w.path, id, w.snap ? '1' : '0');
+  }
+  return Number(await cmd('EVAL', WRITE, keys.length, ...keys, ...args));
 }
 
 /* First visit ever: fill the main scrapbook with the Vennsa notes. */
@@ -35,15 +59,36 @@ async function seedOnce() {
   if (got !== 'OK') return null;
   const seed = JSON.parse(readFileSync(join(process.cwd(), 'seed.json'), 'utf8'));
   const v = Date.now();
-  for (const [id, p] of Object.entries(seed.pages)) {
-    if (p.blocks.length) await write('pages/' + id, JSON.stringify({ blocks: p.blocks, v, by: 'seed' }));
-  }
+  const writes = Object.entries(seed.pages).filter(([, p]) => p.blocks.length)
+    .map(([id, p]) => ({ path: 'pages/' + id, str: JSON.stringify({ blocks: p.blocks, v, by: 'seed' }) }));
   const tree = {
     items: seed.items.map(x => ({ ...x, collapsed: x.depth === 0, ...(x.depth === 0 ? { section: true } : {}) })),
     v, by: 'seed'
   };
-  await write('meta/tree', JSON.stringify(tree));
+  writes.push({ path: 'meta/tree', str: JSON.stringify(tree) });
+  for (let i = 0; i < writes.length; i += 20) await writeMany(writes.slice(i, i + 20));
   return tree;
+}
+
+async function changesSince(since, watchList) {
+  const seq = Number(await cmd('GET', K.seq) || 0);
+  if (!(since >= 0) || seq <= since) return { seq, changes: [] };
+  const watch = new Set(watchList.filter(p => PATH_RE.test(p)));
+  const changed = (await cmd('ZRANGEBYSCORE', K.log, '(' + since, seq) || []).filter(p => watch.has(p));
+  if (!changed.length) return { seq, changes: [] };
+  const vals = await cmd('MGET', ...changed.map(K.doc));
+  return { seq, changes: changed.map((path, i) => vals[i] == null ? { path, exists: false } : { path, exists: true, data: JSON.parse(vals[i]) }) };
+}
+
+function words(d) {
+  let text = '';
+  for (const b of d.blocks || []) {
+    if (b.type === 'text') text += ' ' + (b.html || '');
+    if (b.type === 'timeline') for (const e of b.events || []) text += ' ' + (e.title || '') + ' ' + (e.note || '');
+  }
+  for (const it of d.items || []) text += ' ' + (it.title || '');
+  const t = text.replace(/<[^>]+>/g, ' ').replace(/&[a-z#0-9]+;/gi, ' ').trim();
+  return t ? t.split(/\s+/).length : 0;
 }
 
 export async function GET(req) {
@@ -66,15 +111,16 @@ export async function GET(req) {
       const vals = await cmd('MGET', ...ids.map(id => K.doc(col + '/' + id)));
       return json({ docs: ids.map((id, i) => vals[i] == null ? null : { id, data: JSON.parse(vals[i]) }).filter(Boolean) });
     }
-    if (q.has('since')) {
-      const since = Number(q.get('since'));
-      const seq = Number(await cmd('GET', K.seq) || 0);
-      if (!(since >= 0) || seq <= since) return json({ seq, changes: [] });
-      const watch = new Set((q.get('watch') || '').split(',').filter(p => PATH_RE.test(p)));
-      const changed = (await cmd('ZRANGEBYSCORE', K.log, '(' + since, seq) || []).filter(p => watch.has(p));
-      if (!changed.length) return json({ seq, changes: [] });
-      const vals = await cmd('MGET', ...changed.map(K.doc));
-      return json({ seq, changes: changed.map((path, i) => vals[i] == null ? { path, exists: false } : { path, exists: true, data: JSON.parse(vals[i]) }) });
+    if (q.has('since')) return json(await changesSince(Number(q.get('since')), (q.get('watch') || '').split(',')));
+    if (q.has('hist')) {
+      const path = q.get('hist');
+      if (!PATH_RE.test(path)) return json({ error: 'bad path' }, 400);
+      const list = (await cmd('LRANGE', K.hist(path), 0, -1) || []).map(e => { const i = e.indexOf('|'); return { t: Number(e.slice(0, i)), s: e.slice(i + 1) }; });
+      if (q.has('t')) {
+        const hit = list.find(e => e.t === Number(q.get('t')));
+        return hit ? json({ t: hit.t, data: JSON.parse(hit.s) }) : json({ error: 'not found' }, 404);
+      }
+      return json({ versions: list.map(e => ({ t: e.t, bytes: e.s.length, words: words(JSON.parse(e.s)) })) });
     }
     return json({ error: 'missing query' }, 400);
   } catch (e) {
@@ -85,13 +131,21 @@ export async function GET(req) {
 
 export async function POST(req) {
   try {
-    const text = await req.text();
-    if (text.length > MAX) return json({ error: 'too large' }, 413);
-    const body = JSON.parse(text);
-    if (!body || typeof body.path !== 'string' || !PATH_RE.test(body.path)) return json({ error: 'bad path' }, 400);
-    if (body.del) return json({ seq: await write(body.path, '') });
-    if (!body.data || typeof body.data !== 'object') return json({ error: 'bad data' }, 400);
-    return json({ seq: await write(body.path, JSON.stringify(body.data)) });
+    const body = JSON.parse(await req.text());
+    const list = Array.isArray(body.writes) ? body.writes : body.path ? [body] : [];
+    if (list.length > MAX_WRITES) return json({ error: 'too many writes' }, 413);
+    const writes = [];
+    for (const w of list) {
+      if (!w || typeof w.path !== 'string' || !PATH_RE.test(w.path)) return json({ error: 'bad path', path: w && w.path }, 400);
+      if (w.del) { writes.push({ path: w.path, str: '', snap: true }); continue; }
+      if (!w.data || typeof w.data !== 'object') return json({ error: 'bad data', path: w.path }, 400);
+      const str = JSON.stringify(w.data);
+      if (str.length > MAX_DOC) return json({ error: 'too large', path: w.path }, 413);
+      writes.push({ path: w.path, str, snap: !!w.snap });
+    }
+    if (writes.length) await writeMany(writes);
+    const watch = Array.isArray(body.watch) ? body.watch.map(String) : [];
+    return json(await changesSince(typeof body.since === 'number' ? body.since : -1, watch));
   } catch (e) {
     console.error(e);
     return json({ error: 'server' }, 500);

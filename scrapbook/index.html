@@ -65,8 +65,16 @@ button{cursor:pointer}
 .railfoot{display:flex;gap:6px;padding:10px 12px;border-top:1px solid var(--line)}
 .railfoot button{flex:1;min-height:40px;border-radius:8px;border:1px solid var(--line);background:var(--bg);font-size:14px;font-weight:500;display:flex;align-items:center;justify-content:center;gap:6px}
 .railfoot button:hover{border-color:var(--mute)}
-.hit{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 10px;border-radius:7px;font-size:14px}
-.hit:hover{background:var(--hover)}.hit small{display:block;color:var(--mute);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hit{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 10px;border-radius:7px;font-size:14px;cursor:pointer}
+.hit:hover{background:var(--hover)}.hit.on{background:var(--accsoft)}
+.hit .ht{font-weight:600}.hit em{font-style:normal;font-size:12px;color:var(--mute);margin-left:6px}
+.hit small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:var(--mute);font-size:13px;line-height:1.4;margin-top:2px}
+.hit mark{background:color-mix(in srgb,var(--acc) 28%,transparent);color:inherit;border-radius:2px;padding:0 1px}
+.shead{padding:8px 10px 4px;font-size:13px;color:var(--mute)}
+.sgrp{display:flex;align-items:center;gap:8px;padding:12px 10px 4px;font-size:12.5px;font-weight:600;text-transform:none;color:var(--ink)}
+.sgrp i{width:9px;height:9px;border-radius:50%}.sgrp span{margin-left:auto;color:var(--mute);font-weight:400}
+::highlight(hit){background-color:color-mix(in srgb,var(--acc) 40%,transparent)}
+.flash{outline:3px solid color-mix(in srgb,var(--acc) 60%,transparent);outline-offset:2px;border-radius:6px}
 .menu{position:fixed;z-index:60;background:var(--bg);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.16);padding:5px;min-width:190px}
 .menu button{display:block;width:100%;text-align:left;border:0;background:none;padding:9px 12px;border-radius:6px;font-size:14px}
 .menu button:hover{background:var(--hover)}.menu button.red{color:var(--acc)}
@@ -275,7 +283,13 @@ body.md .tb{display:none!important}
 .hbt{height:14px;background:var(--card);border-radius:4px;overflow:hidden}.hbf{display:block;height:100%;border-radius:4px}
 .hbv{font-variant-numeric:tabular-nums;color:var(--mute);min-width:3.2em;text-align:right}
 .vb{display:flex;align-items:flex-end;gap:6px;height:220px;padding-top:18px}
-.vb.dec{gap:3px}
+.dch{display:flex;flex-direction:column;gap:6px}
+.dbars{display:flex;align-items:flex-end;gap:2px;height:200px;border-bottom:1px solid var(--line)}
+.dcol{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}
+.dn{font-size:11.5px;color:var(--mute);margin-bottom:3px;font-variant-numeric:tabular-nums}
+.dst{width:100%;max-width:44px;display:flex;flex-direction:column-reverse;border-radius:4px 4px 0 0;overflow:hidden}
+.dst span{display:block;min-height:2px}
+.dax{display:flex;gap:2px}.dax span{flex:1;min-width:0;font-size:11.5px;color:var(--mute);text-align:center;white-space:nowrap;overflow:visible;display:flex;justify-content:center}
 .vbc{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:0}
 .vbs{width:100%;max-width:56px;display:flex;flex-direction:column-reverse;border-radius:5px 5px 0 0;overflow:hidden;min-height:0}
 .vbs span{display:block;min-height:2px}
@@ -352,6 +366,7 @@ body.md .tb{display:none!important}
 <script>
 {
 const $ = id => document.getElementById(id);
+const dropEl = document.getElementById('drop');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const now = () => Date.now();
@@ -478,7 +493,7 @@ const svgCar = '<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>';
 const svgGrip = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/></svg>';
 const svgMore = '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>';
 function renderNav() {
-  const nav = $('nav'), drop = $('drop');
+  const nav = $('nav'), drop = dropEl;
   if ($('find').value.trim()) return runSearch();
   let html = '', hide = false;
   items().forEach((x, i) => {
@@ -1257,7 +1272,7 @@ addEventListener('pointerdown', e => { if (menuEl && !menuEl.contains(e.target) 
 addEventListener('keydown', e => { if (e.key === 'Escape') { closeMenu(); if (mobile()) openRail(false); } });
 
 $('nav').addEventListener('click', e => {
-  const row = e.target.closest('.row'); if (!row) { const h = e.target.closest('.hit'); if (h) { $('find').value = ''; renderNav(); openPage(h.dataset.id); } return; }
+  const row = e.target.closest('.row'); if (!row) { const h = e.target.closest('.hit'); if (h) openHit(h); return; }
   if (e.target.closest('.more')) { openMenu(row, e.target.closest('.more')); return; }
   if (e.target.closest('.car')) { const it = items()[idx(row.dataset.id)]; it.collapsed = !it.collapsed; treeChanged(800); renderNav(); return; }
   if (e.target.closest('.ttl') || e.target === row) openPage(row.dataset.id);
@@ -1305,7 +1320,7 @@ function dragMove(e) {
   if (next && next.depth === 1 && !blockHasKids) depth = 1;
   if (next && next.depth === 1 && blockHasKids) { let k = at; while (k < it.length && it[k].depth > 0) k++; at = k; }
   d.target = { at, depth };
-  const drop = $('drop'); const nb = nav.getBoundingClientRect();
+  const drop = dropEl; const nb = nav.getBoundingClientRect();
   let y; if (before) y = before.getBoundingClientRect().top; else if (rows.length) y = rows[rows.length - 1].getBoundingClientRect().bottom; else y = nb.top + 10;
   if (prevRow && it[at - 1] && it[at - 1].depth === 0 && it[at - 1].collapsed && (!before || before.dataset.id !== (it[at] || {}).id)) y = (before ? before.getBoundingClientRect().top : y);
   drop.style.display = 'block'; drop.style.top = (y - nb.top + nav.scrollTop - 1.5) + 'px'; drop.style.left = (12 + depth * 22) + 'px'; drop.style.right = '10px';
@@ -1329,7 +1344,7 @@ function endDrag(commit) {
   const d = drag; drag = null; if (!d) return;
   if (d.timer) clearTimeout(d.timer);
   if (!d.active) return;
-  clearInterval(d.scroll); d.ghost.remove(); $('drop').style.display = 'none';
+  clearInterval(d.scroll); d.ghost.remove(); dropEl.style.display = 'none';
   if (commit && d.target) {
     const all = items(); const i = idx(d.id); const block = all.splice(i, d.ids.length);
     block[0].depth = d.target.depth;
@@ -1348,24 +1363,54 @@ $('nav').addEventListener('contextmenu', e => { if (drag) e.preventDefault(); })
 
 /* ---------- search ---------- */
 let searchIndex = null, searchTimer;
+let searchAll = null, searchFor = '';
+function hitText(a) { return a.text.replace(/\s+/g, ' ').trim(); }
 async function runSearch() {
-  const q = $('find').value.trim().toLowerCase(); const nav = $('nav');
-  if (!q) { renderNav(); return; }
-  const text = id => { const p = getPage(id); return p.blocks.map(b => b.type === 'text' ? (b.html || '').replace(/<[^>]+>/g, ' ') : b.type === 'image' ? b.caption || '' : (b.title || '') + ' ' + (b.events || []).map(e => e.date + ' ' + e.title + ' ' + e.note).join(' ')).join(' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' '); };
-  if (db && !searchIndex) {
-    searchIndex = 'loading';
-    try { const s = await pagesCol().get(); for (const d of s.docs) { const id = d.id; if (!pending.has(PK(id))) { const v = d.data(); if (!pages[id] || (v.v || 0) > (pages[id].v || 0)) pages[id] = { blocks: v.blocks || [], v: v.v || 0 }; } } } catch (e) {}
-    searchIndex = 'done';
+  const raw = $('find').value.trim(); const q = raw.toLowerCase(); const nav = $('nav');
+  if (!q) { searchAll = null; renderNav(); return; }
+  if (!searchAll) { nav.innerHTML = '<div class="shead">Searching every scrapbook…</div>'; nav.appendChild(dropEl); searchAll = await gatherProject(); }
+  if ($('find').value.trim().toLowerCase() !== q) return;
+  // the open scrapbook is always read live, so edits made since the search started are found
+  const live = { id: BOOK, pages: items().map(it => ({ id: it.id, title: it.title || 'Untitled', a: analyse(getPage(it.id)) })) };
+  const books2 = searchAll.map(w => w.id === BOOK ? { ...w, pages: live.pages } : w);
+  const terms = q.split(/\s+/).filter(Boolean);
+  const groups = books2.map(w => ({ w, hits: w.pages.map(p => ({ p, t: hitText(p.a) })).filter(({ p, t }) => terms.every(x => (p.title + ' ' + t).toLowerCase().includes(x))) })).filter(g => g.hits.length);
+  const n = groups.reduce((a, g) => a + g.hits.length, 0);
+  const mark = s => { let h = esc(s); for (const x of terms) h = h.replace(new RegExp('(' + x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/&/g, '&amp;').replace(/</g, '&lt;') + ')', 'ig'), '<mark>$1</mark>'); return h; };
+  nav.innerHTML = `<div class="shead">${n} page${n === 1 ? '' : 's'} match “${esc(raw)}”${groups.length > 1 ? ` in ${groups.length} scrapbooks` : ''}</div>` + groups.map(g => {
+    const bk = books.list.find(b => b.id === g.w.id) || { name: g.w.name };
+    return `<div class="sgrp"><i style="background:${bookAccent(g.w.id)}"></i>${esc(bk.name)}<span>${g.hits.length}</span></div>` + g.hits.map(({ p, t }) => {
+      const lo = t.toLowerCase(); const i = lo.indexOf(terms[0]); const cnt = terms[0] ? lo.split(terms[0]).length - 1 : 0;
+      const snip = i < 0 ? t.slice(0, 90) : (i > 40 ? '…' : '') + t.slice(Math.max(0, i - 40), i + 80) + '…';
+      return `<button class="hit${g.w.id === BOOK && p.id === cur ? ' on' : ''}" data-book="${esc(g.w.id)}" data-id="${esc(p.id)}"><span class="ht">${mark(p.title)}</span>${cnt ? `<em>${cnt}×</em>` : ''}<small>${mark(snip)}</small></button>`;
+    }).join('');
+  }).join('') + (n ? '' : '<div class="shead" style="padding-top:0">Try fewer or shorter words.</div>');
+  nav.appendChild(dropEl);
+}
+function jumpToText(q) {
+  const term = q.toLowerCase().split(/\s+/).filter(Boolean)[0]; if (!term) return;
+  const root = $('page');
+  const hl = r => { try { if (window.CSS && CSS.highlights && window.Highlight) { CSS.highlights.set('hit', new Highlight(r)); clearTimeout(jumpToText.t); jumpToText.t = setTimeout(() => CSS.highlights.delete('hit'), 4000); } } catch (e) {} };
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let nd;
+  while ((nd = w.nextNode())) {
+    if (nd.parentElement.closest('.ptitle')) continue;
+    const i = nd.textContent.toLowerCase().indexOf(term);
+    if (i >= 0) { const r = document.createRange(); r.setStart(nd, i); r.setEnd(nd, i + term.length); const rect = r.getBoundingClientRect(); const main = $('main'); main.scrollTop += rect.top - main.getBoundingClientRect().top - main.clientHeight / 3; hl(r); return; }
   }
-  const terms = q.split(/\s+/);
-  const hits = items().map(x => ({ x, t: text(x.id) })).filter(({ x, t }) => terms.every(w => ((x.title || '') + ' ' + t).toLowerCase().includes(w)));
-  nav.innerHTML = `<div style="padding:6px 10px;font-size:13px;color:var(--mute)">${hits.length} match${hits.length === 1 ? '' : 'es'}</div>` + hits.map(({ x, t }) => {
-    const i = t.toLowerCase().indexOf(terms[0]); const snip = i < 0 ? '' : t.slice(Math.max(0, i - 30), i + 60);
-    return `<button class="hit" data-id="${esc(x.id)}">${esc(x.title || 'Untitled')}<small>${esc(snip)}</small></button>`;
-  }).join('');
-  nav.appendChild($('drop'));
+  for (const el of root.querySelectorAll('input:not(#ptitle),textarea:not(#ptitle)')) {
+    const i = el.value.toLowerCase().indexOf(term);
+    if (i >= 0) { el.scrollIntoView({ block: 'center' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 2500); if (el.id === 'mdsrc') { el.focus({ preventScroll: true }); el.setSelectionRange(i, i + term.length); } return; }
+  }
+}
+function openHit(h) {
+  const q = $('find').value; const bk = h.dataset.book, id = h.dataset.id;
+  if (bk !== BOOK) { const keep = searchAll; switchBook(bk); $('find').value = q; searchAll = keep; }
+  openPage(id);
+  requestAnimationFrame(() => jumpToText(q));
+  if (!mobile()) runSearch(); else $('find').value = q;
 }
 $('find').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 150); });
+$('find').addEventListener('keydown', e => { if (e.key === 'Escape') { $('find').value = ''; searchAll = null; renderNav(); } if (e.key === 'Enter') { const h = $('nav').querySelector('.hit'); if (h) { e.preventDefault(); openHit(h); } } });
 
 /* ---------- small UI bits ---------- */
 let toastEl = null, toastTimer = null, toastDone = null;
@@ -1561,10 +1606,24 @@ function renderStats(W) {
   const yrs = {}; let ymin = 9999, ymax = 0;
   for (const p of all) for (const m of p.a.text.matchAll(/\b(1[5-9]\d\d|20\d\d|21\d\d)\b/g)) { const y = +m[1]; const d = Math.floor(y / 10) * 10; ymin = Math.min(ymin, d); ymax = Math.max(ymax, d); (yrs[d] = yrs[d] || {})[p.w.id] = ((yrs[d] || {})[p.w.id] || 0) + 1; }
   if (ymax) {
-    const decs = []; for (let d = ymin; d <= ymax; d += 10) decs.push(d);
-    const dmax = Math.max(1, ...decs.map(d => Object.values(yrs[d] || {}).reduce((a, x) => a + x, 0)));
-    const peak = decs.reduce((a, d) => (Object.values(yrs[d] || {}).reduce((x, y) => x + y, 0) > Object.values(yrs[a] || {}).reduce((x, y) => x + y, 0) ? d : a), decs[0]);
-    h += `<section class="stc"><h2>Which decades your notes talk about</h2><p class="stn">Every year written in the notes (1500–2199), grouped by decade. The busiest decade is the <b>${peak}s</b>.</p><div class="vb dec">${decs.map(d => { const parts = W.map(w => ({ c: w.accent, n: (yrs[d] || {})[w.id] || 0 })); const t = parts.reduce((a, x) => a + x.n, 0); return `<div class="vbc" title="${d}s: ${t} mention${t === 1 ? '' : 's'}"><span class="vbn">${t || ''}</span><div class="vbs" style="height:${t / dmax * 100}%">${parts.map(x => x.n ? `<span style="flex:${x.n};background:${x.c}"></span>` : '').join('')}</div><span class="vbl">${decs.length > 18 && (d % 50) ? '' : "'" + String(d).slice(2)}</span></div>`; }).join('')}</div></section>`;
+    const tot = d => Object.values(yrs[d] || {}).reduce((a, x) => a + x, 0);
+    let decs = []; for (let d = ymin; d <= ymax; d += 10) decs.push(d);
+    const all = decs.reduce((a, d) => a + tot(d), 0);
+    // a few stray early years would stretch the chart into a long empty run: start where the real cluster begins
+    let early = 0, earlyFrom = null;
+    if (decs.length > 20) {
+      let acc = 0, startAt = decs[0];
+      for (const d of decs) { if (acc + tot(d) > all * 0.04) { startAt = d; break; } acc += tot(d); }
+      if (startAt > decs[0]) { early = acc; earlyFrom = decs.find(d => tot(d) > 0); decs = decs.filter(d => d >= startAt); }
+    }
+    const dmax = Math.max(1, ...decs.map(tot));
+    const peak = decs.reduce((a, d) => tot(d) > tot(a) ? d : a, decs[0]);
+    const step = decs.length <= 8 ? 1 : decs.length <= 16 ? 2 : decs.length <= 30 ? 5 : 10;
+    const showN = decs.length <= 16;
+    h += `<section class="stc"><h2>Which decades your notes talk about</h2><p class="stn">Every year written in the notes, grouped by decade. The busiest decade is the <b>${peak}s</b> with ${fmt(tot(peak))} mentions.${early ? ` Not shown: ${early} earlier mention${early === 1 ? '' : 's'}, going back to the ${earlyFrom}s.` : ''}</p>
+      <div class="dch"><div class="dbars">${decs.map(d => { const parts = W.map(w => ({ c: w.accent, n: (yrs[d] || {})[w.id] || 0, l: w.name })); const t = tot(d);
+        return `<div class="dcol" title="${d}s: ${t} mention${t === 1 ? '' : 's'}${t ? ' (' + parts.filter(x => x.n).map(x => x.l + ' ' + x.n).join(', ') + ')' : ''}">${showN && t ? `<span class="dn">${t}</span>` : ''}<div class="dst" style="height:${t / dmax * 100}%">${parts.map(x => x.n ? `<span style="flex:${x.n};background:${x.c}"></span>` : '').join('')}</div></div>`; }).join('')}</div>
+      <div class="dax">${decs.map(d => `<span>${(d / 10) % step === 0 ? d : ''}</span>`).join('')}</div></div></section>`;
   }
   // names + words
   const names = {}, freq = {}, lowerSeen = {};

@@ -7,7 +7,7 @@
     { "source": "/_blob/:id", "destination": "/api/blob?id=:id" }
   ],
   "redirects": [
-    { "source": "/scrapbook/:path*", "destination": "/", "permanent": false },
-    { "source": "/vennsa/:path*", "destination": "/", "permanent": false }
+    { "source": "/(scrapbook|vennsa)", "destination": "/", "permanent": false },
+    { "source": "/(scrapbook|vennsa)/(.*)", "destination": "/", "permanent": false }
   ]
 }

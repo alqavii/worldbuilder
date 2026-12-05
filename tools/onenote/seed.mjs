@@ -23,7 +23,10 @@ for (const line of side) {
 // timeline for Historical Timeline section from page titles
 const ht = items.find(x => x.title === 'Historical Timeline');
 const ev = items.filter(x => /^Vennsa – \d{4}:/.test(x.title)).map((x, i) => { const m = x.title.match(/(\d{4}): (.+)/); return { id: 'e' + i, date: m[1], title: m[2], note: '' }; }).sort((a, b) => a.date - b.date);
-pages[ht.id] = { blocks: [{ id: 'b0', type: 'timeline', events: ev }] };
+const tlId = 'tl-' + ht.id;
+items.splice(items.indexOf(ht) + 1, 0, { id: tlId, title: 'Timeline', depth: 1 });
+pages[ht.id] = { blocks: [] };
+pages[tlId] = { blocks: [{ id: 'b0', type: 'timeline', title: 'Vennsa through the decades', events: ev }] };
 fs.writeFileSync(process.argv[3] || '../../scrapbook/seed.json', JSON.stringify({ items, pages }));
 const sizes = Object.entries(pages).map(([k, v]) => [k, JSON.stringify(v).length]).sort((a, b) => b[1] - a[1]);
 console.log(items.length, JSON.stringify({ items, pages }).length, sizes.slice(0, 4));

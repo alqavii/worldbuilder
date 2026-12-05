@@ -12,6 +12,12 @@ vennsa + zaraya
 
 Zaraya's OneNote section had no content yet, so there's no `zaraya/` folder.
 
+## Deploying (Vercel)
+
+The repo deploys as a static site with no build step: `index.html` links to `/vennsa/` and `/scrapbook/`. `vercel.json` adds trailing slashes so relative paths resolve, and `.vercelignore` leaves `tools/` out of the deploy.
+
+The Vercel copy of the Scrapbook saves to the browser it's opened in. Sync across devices only happens in the claude.ai copy, because that's where its database lives.
+
 ## Reading and editing the Vennsa notes
 
 - **Quickest:** open `vennsa/index.html` in Chrome or Edge, click **Open folder** and pick the `vennsa` folder. You can browse, search and **Edit** (Visual or Markdown); **Save** writes straight into the `.md` file.

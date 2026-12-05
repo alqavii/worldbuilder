@@ -9,6 +9,7 @@ vennsa + zaraya
 | `index.html` | The Scrapbook web app (the whole site): tabs you can drag to reorder and nest into sections, rich text or Markdown editing, images, checklists and timelines. |
 | `seed.json`, `images/` | The Vennsa notes in Scrapbook form. The shared store is filled from `seed.json` the first time anyone opens the site. |
 | `api/`, `lib/` | The shared store: `api/db.js` (pages, the page tree and the scrapbook list, in Upstash Redis), `api/upload.js` (images, into Vercel Blob) and `api/blob.js` (serves `/_blob/<id>`). |
+| `vennsa-map/` | The Vennsa map editor: provinces, terrain, rivers, roads, rail, cities and labels on Vennsa's coastline, with Harper Island as an inset. Open it at `/vennsa-map/`. It saves in the browser it's opened in; use **Download map file** to move a map between devices. |
 | `vennsa/` | The Vennsa notes as Markdown, converted from OneNote (source material; not deployed). |
 | `tools/onenote/` | The OneNote → Markdown converter (`extract.py` and `build.py`, with a patched copy of pyOneNote in `vendor/`) and `seed.mjs`, which rebuilds `seed.json` from `vennsa/`. |
 
@@ -20,7 +21,7 @@ https://worldbuilder-zeta.vercel.app opens straight into the Scrapbook. Every ch
 
 The project needs the `KV_REST_API_URL` / `KV_REST_API_TOKEN` (Upstash for Redis, `worldbuilder-kv`) and `BLOB_READ_WRITE_TOKEN` (Blob store `worldbuilder-images`) environment variables, which the Vercel integrations set. Preview deployments use the same store as production.
 
-Pushes to `main` deploy to production. `.vercelignore` keeps `tools/` and `vennsa/` out of CLI deploys, and `/scrapbook/` and `/vennsa/` redirect to `/`.
+Pushes to `main` deploy to production. `.vercelignore` keeps `tools/` and `vennsa/` out of CLI deploys, and `/scrapbook/` and `/vennsa/` redirect to `/`. The map editor stays at `/vennsa-map/`.
 
 To start the shared store over from `seed.json`, delete every `{sb}:*` key in the Redis database. The next visit re-seeds it.
 

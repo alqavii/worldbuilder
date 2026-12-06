@@ -188,6 +188,7 @@ body.md .tb{display:none!important}
 .tl .tlh .bx button:hover{background:var(--hover);color:var(--ink)}
 .ev{display:grid;grid-template-columns:96px 22px minmax(0,1fr) 36px;align-items:start;position:relative}
 .ev .dt{border:0;background:none;font:600 14px/1.4 Inter,sans-serif;color:var(--acc);padding:7px 0;text-align:right;outline:none;width:100%}
+.ev .dt.bad{color:var(--mute);text-decoration:underline dashed;text-underline-offset:4px}
 .ev .rail2{position:relative;align-self:stretch}
 .ev .rail2::before{content:"";position:absolute;left:10px;top:0;bottom:0;width:2px;background:var(--line)}
 .ev:first-of-type .rail2::before{top:14px}.ev:last-of-type .rail2::before{bottom:calc(100% - 14px)}
@@ -238,6 +239,7 @@ body.md .tb{display:none!important}
 @media(hover:none){.evimg .x2{opacity:.9}}
 .evimg .x2 svg{width:13px;height:13px;stroke:currentColor;stroke-width:2.4;fill:none;stroke-linecap:round}
 .evaddimg{border:0;background:none;color:var(--mute);font-size:13px;padding:4px 0;min-height:30px;display:inline-flex;align-items:center;gap:5px;opacity:0}
+.tl:not(.editing) .evaddimg,.tl:not(.editing) .add{display:none}
 .ev:hover .evaddimg,.ev:focus-within .evaddimg{opacity:1}
 @media(hover:none){.evaddimg{opacity:.8}}
 .evaddimg:hover{color:var(--acc)}
@@ -617,6 +619,13 @@ function openRail(on) { $('rail').classList.toggle('open', on); $('scrim').class
 let pageUnsub = null, editorDirtyFromRemote = false;
 const svgX = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 function imgSrc(b) { return b.asset ? '/_blob/' + encodeURIComponent(b.asset) : b.local ? (LS.get('sb.img.' + b.id) || '') : (b.src || ''); }
+/* timelines show their Add image / Add event buttons only while you are editing them: from the first
+   tap into one of their fields until you tap or click somewhere outside the timeline */
+const tlEditing = new Set();
+function setTlEditing(el, on) { if (!el) return; el.classList.toggle('editing', on); if (on) tlEditing.add(el.dataset.id); else tlEditing.delete(el.dataset.id); }
+document.addEventListener('focusin', e => { const t = e.target; if (t.matches && t.matches('.tl input, .tl textarea')) setTlEditing(t.closest('.tl'), true); });
+document.addEventListener('pointerdown', e => { for (const el of document.querySelectorAll('.tl.editing')) if (!el.contains(e.target)) setTlEditing(el, false); }, true);
+document.addEventListener('focusout', e => { const tl = e.target.closest && e.target.closest('.tl.editing'); if (tl && e.relatedTarget && !tl.contains(e.relatedTarget)) setTlEditing(tl, false); });
 function blockHtml(b) {
   if (b.type === 'image') {
     const src = imgSrc(b);
@@ -629,9 +638,9 @@ function blockHtml(b) {
   }
   if (b.type === 'timeline') {
     const evs = sortEvents(b.events || []);
-    return `<section class="blk tl" data-id="${esc(b.id)}" contenteditable="false">
+    return `<section class="blk tl${tlEditing.has(b.id) ? ' editing' : ''}" data-id="${esc(b.id)}" contenteditable="false">
       <div class="tlh"><input class="tlt" value="${esc(b.title || '')}" placeholder="Timeline" aria-label="Timeline title"><div class="bx"><button data-act="up" aria-label="Move timeline up"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button><button data-act="down" aria-label="Move timeline down"><svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button><button data-act="del" aria-label="Remove timeline">${svgX}</button></div></div>
-      ${evs.map(e => `<div class="ev" data-e="${esc(e.id)}"><input class="dt" value="${esc(e.date)}" placeholder="Date" aria-label="Date"><span class="rail2"></span><div class="bd"><input class="et" value="${esc(e.title)}" placeholder="What happened" aria-label="Event"><textarea class="en" rows="1" placeholder="Notes (paste images here too)" aria-label="Notes">${esc(e.note)}</textarea>${evImgsHtml(e)}<button class="evaddimg" data-act="evimg"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-9 9"/></svg>Add image</button></div><button class="x" data-act="evdel" aria-label="Remove event">${svgX}</button></div>`).join('')}
+      ${evs.map(e => `<div class="ev" data-e="${esc(e.id)}"><input class="dt${badDate(e.date) ? ' bad' : ''}" value="${esc(e.date)}" placeholder="Date" aria-label="Date" title="${badDate(e.date) ? 'Not read as a date, so this event goes to the end' : 'For example 1.7.1889, 1 July 1889, July 1889, 1889 or 500 BC'}"><span class="rail2"></span><div class="bd"><input class="et" value="${esc(e.title)}" placeholder="What happened" aria-label="Event"><textarea class="en" rows="1" placeholder="Notes (paste images here too)" aria-label="Notes">${esc(e.note)}</textarea>${evImgsHtml(e)}<button class="evaddimg" data-act="evimg"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-9 9"/></svg>Add image</button></div><button class="x" data-act="evdel" aria-label="Remove event">${svgX}</button></div>`).join('')}
       <button class="add" data-act="evadd">+ Add event</button></section>`;
   }
   return `<div class="blk text" data-id="${esc(b.id)}" contenteditable="true" spellcheck="true" data-ph="Start writing… type - for a list, [] for a checklist">${isBlankHtml(b.html) ? '<p><br></p>' : sanitize(b.html)}</div>`;
@@ -641,14 +650,48 @@ function evImgsHtml(e) {
   return '<div class="evimgs">' + list.map(m => { const src = imgSrc(m); const safe = /^(\/_blob\/|images\/|data:image\/|blob:)/.test(src) ? src : '';
     return `<div class="evimg${m.local ? ' up' : ''}" data-img="${esc(m.id)}" tabindex="0" role="button" aria-label="View image">${safe ? `<img src="${esc(safe)}" alt="" loading="lazy">` : ''}<button class="x2" data-act="evimgdel" aria-label="Remove image"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`; }).join('') + '</div>';
 }
+/* Reads a timeline date and returns a sort key (year*10000 + month*100 + day). Undated or unreadable
+   entries return Infinity and go to the end in their original order. Numbers with the year last are
+   read day first, as in Vennsa (dd/mm/yyyy); if the middle number is over 12 it is read month first. */
+const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12, spring: 3, summer: 6, autumn: 9, fall: 9, winter: 12 };
 function dateKey(s) {
-  s = String(s || '').trim(); if (!s) return Infinity;
-  const bc = /\b(bc|bce)\b/i.test(s);
-  const m = s.match(/(-?\d{1,6})(?:[-\/.](\d{1,2}))?(?:[-\/.](\d{1,2}))?/);
+  s = String(s || '').toLowerCase().replace(/[‒-―−]/g, '-').replace(/,/g, ' ').trim();
+  if (!s) return Infinity;
+  if (/^(present|today|now|ongoing|current)\b/.test(s)) return 9e12;
+  const bc = /\b(b\.?\s?c\.?(e\.?)?|bce)(?![a-z])/.test(s);
+  s = s.replace(/\b(a\.?\s?d\.?|c\.?e\.?|b\.?\s?c\.?(e\.?)?|bce)(?![a-z])/g, ' ').replace(/^(c\.|ca\.?|circa|approx\.?|around|about|~)\s*/, '').trim();
+  const key = (y, m, d) => { if (!isFinite(y)) return Infinity; if (bc) y = -Math.abs(y); m = m >= 1 && m <= 12 ? m : 0; d = d >= 1 && d <= 31 ? d : 0; return y * 10000 + m * 100 + d; };
+  const part = /\b(early|mid|late)\b/.exec(s), off = part ? { early: 0, mid: 1, late: 2 }[part[1]] : -1;
+  let m = s.match(/(\d{1,2})(?:st|nd|rd|th)\s+century/);
+  if (m) { const c = +m[1]; return key(bc ? c * 100 - [0, 40, 70][Math.max(0, off)] : (c - 1) * 100 + [0, 40, 70][Math.max(0, off)], 0, 0); }
+  m = s.match(/(-?\d{2,5})0'?s\b/);
+  if (m) return key(+m[1] * 10 + [0, 1, 5, 8][off + 1], 0, 0);
+  const mon = s.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|spring|summer|autumn|fall|winter)[a-z]*\.?/);
+  if (mon) {
+    const nums = (s.replace(mon[0], ' ').match(/-?\d+/g) || []).map(Number);
+    let y = NaN, d = 0;
+    const yi = nums.findIndex(n => Math.abs(n) > 31); if (yi >= 0) y = nums.splice(yi, 1)[0]; else if (nums.length > 1) y = nums.pop(); else if (nums.length === 1 && !/^\s*\d{1,2}(st|nd|rd|th)?\b/.test(s)) y = nums.pop();
+    if (nums.length) d = nums[0];
+    return key(y, MONTHS[mon[1]], d);
+  }
+  m = s.match(/(-?\d+)(?:\s*[-\/.]\s*(\d+))?(?:\s*[-\/.]\s*(\d+))?/);
   if (!m) return Infinity;
-  let y = +m[1]; if (bc) y = -Math.abs(y);
-  return y * 10000 + (+m[2] || 0) * 100 + (+m[3] || 0);
+  const [a, b, c] = [m[1], m[2], m[3]];
+  const long = x => x != null && x.replace('-', '').length >= 3;
+  if (c != null) {
+    if (long(a)) return key(+a, +b, +c);                          // 1889-07-01
+    let d = +a, mo = +b; if (mo > 12 && d <= 12) [d, mo] = [mo, d]; // 1.7.1889 (or 7/31/1889)
+    return key(+c, mo, d);
+  }
+  if (b != null) {
+    if (long(a) && long(b)) return key(+a, 0, 0);                 // 1960-1965: the start
+    if (long(a)) return key(+a, +b, 0);                           // 1889-07
+    if (long(b)) return key(+b, +a, 0);                           // 7.1889
+    return Infinity;                                             // 1.7 has no year
+  }
+  return key(+a, 0, 0);                                          // 1889, -500
 }
+const badDate = s => !!String(s || '').trim() && dateKey(s) === Infinity;
 function sortEvents(evs) { return evs.map((e, i) => [e, i]).sort((a, b) => { const ka = dateKey(a[0].date), kb = dateKey(b[0].date); return ka === kb ? a[1] - b[1] : ka - kb; }).map(x => x[0]); }
 function normalize(p) {
   const out = [];
@@ -1131,7 +1174,7 @@ pageEl.addEventListener('input', e => {
   if (b.type === 'timeline') {
     if (t.classList.contains('tlt')) { b.title = t.value; pageChanged(); return; }
     const row = t.closest('.ev'); const ev = row && b.events.find(x => x.id === row.dataset.e); if (!ev) return;
-    if (t.classList.contains('dt')) ev.date = t.value;
+    if (t.classList.contains('dt')) { ev.date = t.value; const bd = badDate(t.value); t.classList.toggle('bad', bd); t.title = bd ? 'Not read as a date, so this event goes to the end' : 'For example 1.7.1889, 1 July 1889, July 1889, 1889 or 500 BC'; }
     else if (t.classList.contains('et')) ev.title = t.value;
     else if (t.classList.contains('en')) { ev.note = t.value; autosize(t); }
     pageChanged();

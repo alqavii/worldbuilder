@@ -292,6 +292,13 @@
       return hullCache;
     }
 
+    /* every coastline ring, flattened to [x0,y0,x1,y1,…] in cells (h: Harper Island, hole: a lake), for the world map */
+    let outlineCache = null;
+    function outlines() {
+      if (outlineCache) return outlineCache;
+      return outlineCache = rings.filter(r => r.pts.length >= 3).map(r => ({ h: r.isHarper, hole: r.isHole, p: r.pts.flatMap(([x, y]) => [Math.round(x * 100) / 100, Math.round(y * 100) / 100]) }));
+    }
+
     function drawCoast(ctx, t, opts = {}) {
       const lw = opts.lineWidth || Math.max(0.8, Math.min(2.4, 0.9 * Math.sqrt(t.k)));
       ctx.save();
@@ -350,7 +357,7 @@
       return JSON.stringify({ type: 'FeatureCollection', features }, null, 2);
     }
 
-    return { rings, sdf2x, coarseSdf, W, H, W2: W * 2, H2: H * 2, hulls, drawCoast, toSVG, toGeoJSON };
+    return { rings, sdf2x, coarseSdf, W, H, W2: W * 2, H2: H * 2, hulls, outlines, drawCoast, toSVG, toGeoJSON };
   }
 
   global.VMCoast = { buildCoast, chamferSdf };

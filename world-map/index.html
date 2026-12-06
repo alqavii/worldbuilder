@@ -71,6 +71,8 @@ label.ck input{width:17px;height:17px;accent-color:var(--gold);flex:none}
 .mini button{border:0;background:none;color:var(--muted);font-size:12.5px;padding:2px 0;text-decoration:underline}
 select.f{width:100%;background:#0b141c;border:1px solid var(--line);border-radius:8px;padding:7px 9px;margin-top:4px}
 #ptog{display:none}
+.rng{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:13px;color:var(--muted)}.rng input{flex:1;accent-color:var(--gold)}.rng b{min-width:40px;text-align:right;color:var(--ink);font-weight:600}
+#map.ts-picking .maplibregl-canvas{cursor:crosshair}
 
 /* Vennsa markers: cities, labels, province names (hidden at globe zooms) */
 .vm{position:absolute;width:0;height:0;pointer-events:none}
@@ -199,6 +201,7 @@ details{margin-top:12px}summary{cursor:pointer;font:600 12px/1.2 Barlow,sans-ser
       <div class="seg" id="base">
         <button data-b="satellite">Satellite</button><button data-b="streets">Streets</button><button data-b="dark">Dark</button>
       </div>
+      <div class="seg" id="proj" style="margin-top:6px" role="group" aria-label="Projection"><button data-p="globe">Globe</button><button data-p="mercator" title="Web Mercator, like most online maps: shapes get bigger away from the equator">Flat map</button></div>
       <label class="ck" style="margin-top:6px"><input type="checkbox" id="o-grid"> Latitude and longitude lines</label>
     </section>
     <section>
@@ -219,6 +222,17 @@ details{margin-top:12px}summary{cursor:pointer;font:600 12px/1.2 Barlow,sans-ser
       <label class="ck"><input type="checkbox" id="o-roads"> Streets &amp; roads</label>
       <label class="ck"><input type="checkbox" id="o-provfill"> Province colours</label>
       <p class="note" id="areaNote"></p>
+    </section>
+    <section id="s-ts">
+      <label class="sw"><input type="checkbox" id="t-ts"> True size</label>
+      <div class="sub">
+        <p class="note" style="margin-top:0">A gold copy of Vennsa at its real size. Drag it anywhere to compare it with other places; it keeps its true shape and area wherever it goes.</p>
+        <select class="f" id="tsGo" aria-label="Move Vennsa over a place"></select>
+        <div class="row" style="margin-top:8px"><button class="btn" id="tsPick">Click to place</button><button class="btn" id="tsFit">Zoom to it</button><button class="btn" id="tsHome">Back home</button></div>
+        <label class="rng">Turn <input type="range" id="tsSpin" min="-180" max="180" step="5" aria-label="Turn the copy"><b id="tsSpinV">0°</b></label>
+        <label class="ck"><input type="checkbox" id="tsHarper"> Bring Harper Island along (same distance and direction from the mainland)</label>
+        <p class="note" id="tsNote"></p>
+      </div>
     </section>
     <section id="s-fl">
       <label class="sw"><input type="checkbox" id="t-fl"> Flight paths from Kalon City</label>
@@ -324,7 +338,7 @@ const zoomFor=(r,kmpx)=>Math.log2(40075*Math.cos(rad(G[r].lat))/(512*kmpx*dprNow
 /* ---------- settings (kept in this browser) ---------- */
 const SKEY='vennsa-world-map-v1';
 const O=Object.assign({base:'satellite',grid:false,cities:true,labels:true,provnames:true,borders:true,roads:true,provfill:false,fl:false,rg:false,mr:false,
-  hubs:HUBS.map(h=>h.id),unit:'km',centre:null,from:'all',arms:ARMS.filter(a=>a.on).map(a=>a.id)},(()=>{try{return JSON.parse(localStorage.getItem(SKEY))||{}}catch(e){return{}}})());
+  hubs:HUBS.map(h=>h.id),unit:'km',centre:null,from:'all',arms:ARMS.filter(a=>a.on).map(a=>a.id),proj:'globe',ts:false,tsAt:null,tsSpin:0,tsHarper:false,tsPlace:null},(()=>{try{return JSON.parse(localStorage.getItem(SKEY))||{}}catch(e){return{}}})());
 const saveO=()=>{try{localStorage.setItem(SKEY,JSON.stringify(O))}catch(e){}};
 
 /* ---------- geometry ---------- */
@@ -340,7 +354,7 @@ function gcPath(a,b,n=160){const p1=rad(a[1]),l1=rad(a[0]),p2=rad(b[1]),l2=rad(b
 function circle(c,km,n=240){const o=[];for(let i=0;i<=n;i++)o.push(dest(c,360*i/n,km));o[0][0]=near(o[0][0],c[0]);return unwrap(o)}
 
 /* ---------- Vennsa's cells ↔ the globe (must match the editor's shader) ---------- */
-let G=null,HULL=null,ST={cities:[],labels:[],provinces:[]};
+let G=null,HULL=null,OUT=null,ST={cities:[],labels:[],provinces:[]};
 const region=(x,y)=>x<G.HX&&y>=G.HY?'harper':'main';
 function cellToGeo(r,x,y){const g=G[r],lat=g.lat+(g.cy-y)*g.km/KMDEG;return [g.lon+(x-g.cx)*g.km/(KMDEG*Math.cos(rad(lat))),lat]}
 const geoOf=(x,y)=>cellToGeo(region(x,y),x,y);
@@ -371,7 +385,7 @@ map.addControl(new maplibregl.ScaleControl({unit:'metric'}),'bottom-left');
 const pieces=new Map(); // Vennsa pictures: id -> {url, coords, kind}
 let ready=false;
 const EMPTY={type:'FeatureCollection',features:[]};
-const data={grid:EMPTY,reach:EMPTY,rings:EMPTY,routes:EMPTY,hubs:EMPTY,marks:EMPTY};
+const data={grid:EMPTY,reach:EMPTY,rings:EMPTY,routes:EMPTY,hubs:EMPTY,marks:EMPTY,ts:EMPTY};
 function firstOverlay(kind){if(kind==='base'){for(const [id,p] of pieces)if(p.kind==='detail'&&map.getLayer('vr-'+id))return 'vr-'+id}return map.getLayer('reach-fill')?'reach-fill':undefined}
 function addPiece(id,p){if(map.getSource('vs-'+id))return;map.addSource('vs-'+id,{type:'image',url:p.url,coordinates:p.coords});
   map.addLayer({id:'vr-'+id,type:'raster',source:'vs-'+id,minzoom:p.zr?p.zr[0]:0,maxzoom:p.zr?p.zr[1]:24,paint:{'raster-fade-duration':0,'raster-resampling':'linear'}},firstOverlay(p.kind))}
@@ -381,7 +395,7 @@ function setPiece(id,url,coords,kind,zr){const old=pieces.get(id);pieces.set(id,
 function dropPiece(id){const p=pieces.get(id);if(!p)return;pieces.delete(id);if(ready){if(map.getLayer('vr-'+id))map.removeLayer('vr-'+id);if(map.getSource('vs-'+id))map.removeSource('vs-'+id)}setTimeout(()=>URL.revokeObjectURL(p.url),20000)}
 
 function addOverlays(){
-  ready=false;try{map.setProjection({type:'globe'})}catch(e){}
+  ready=false;try{map.setProjection({type:O.proj==='mercator'?'mercator':'globe'})}catch(e){}
   try{map.setSky({'sky-color':'#0b1d2e','horizon-color':'#27486a','fog-color':'#0b1d2e','atmosphere-blend':['interpolate',['linear'],['zoom'],0,1,5,1,7,0]})}catch(e){}
   for(const k of Object.keys(data))if(!map.getSource(k))map.addSource(k,{type:'geojson',data:data[k]});
   const halo={'text-halo-color':'rgba(0,0,0,.85)','text-halo-width':1.4};
@@ -397,6 +411,10 @@ function addOverlays(){
   map.addLayer({id:'rings-label',type:'symbol',source:'rings',filter:['==',['geometry-type'],'Point'],layout:{'text-field':['get','label'],'text-font':FONT,'text-size':12},paint:{'text-color':'#ffffff',...halo}});
   map.addLayer({id:'routes-label',type:'symbol',source:'routes',layout:{'symbol-placement':'line-center','text-field':['get','label'],'text-font':FONT,'text-size':12,'text-offset':[0,-.8]},paint:{'text-color':'#ffe6a7',...halo}});
   map.addLayer({id:'hubs-label',type:'symbol',source:'hubs',layout:{'text-field':['get','name'],'text-font':FONT,'text-size':12.5,'text-anchor':'top','text-offset':[0,.7]},paint:{'text-color':'#fff',...halo}});
+  map.addLayer({id:'ts-fill',type:'fill',source:'ts',filter:['==',['geometry-type'],'Polygon'],paint:{'fill-color':'#ffd166','fill-opacity':.32}});
+  map.addLayer({id:'ts-line',type:'line',source:'ts',filter:['==',['geometry-type'],'Polygon'],layout:{'line-join':'round'},paint:{'line-color':'#ffd166','line-width':2}});
+  map.addLayer({id:'ts-dot',type:'circle',source:'ts',filter:['==',['get','k'],'city'],paint:{'circle-radius':4,'circle-color':'#fff','circle-stroke-color':'#d1495b','circle-stroke-width':2}});
+  map.addLayer({id:'ts-label',type:'symbol',source:'ts',filter:['==',['geometry-type'],'Point'],layout:{'text-field':['get','label'],'text-font':FONT,'text-size':['case',['==',['get','k'],'name'],14,11.5],'text-allow-overlap':true,'text-anchor':['case',['==',['get','k'],'city'],'left','center'],'text-offset':['case',['==',['get','k'],'city'],['literal',[.7,0]],['literal',[0,0]]]},paint:{'text-color':['case',['==',['get','k'],'name'],'#ffe6a7','#ffffff'],...halo}});
   for(const [id,p] of pieces)if(p.kind==='base')addPiece(id,p);
   for(const [id,p] of pieces)if(p.kind==='detail')addPiece(id,p);
   ready=true;if(window.onOverlays)onOverlays()}
@@ -413,7 +431,7 @@ addEventListener('message',e=>{if(e.origin!==location.origin||e.source!==eng.con
 eng.addEventListener('load',()=>eng.contentWindow.postMessage({type:'vennsa-hello'},location.origin));
 eng.src='/vennsa-map/?render=1';document.body.append(eng);
 
-function onState(m){const first=!G;G=m.geo;HULL=m.hulls;ST=m.state;engOk=m.ok;live=m.live;lastState=Date.now();
+function onState(m){const first=!G;G=m.geo;HULL=m.hulls;OUT=m.outlines||null;tsHomeGeo=null;ST=m.state;engOk=m.ok;live=m.live;lastState=Date.now();
   if(first)for(const k in boxCache)delete boxCache[k];
   markers();refreshVectors();status();renderBase();
   if(first&&!O.centre&&map.getZoom()<2.5)map.easeTo({center:[kalon()[0],31],zoom:2.6,duration:1200})}
@@ -534,11 +552,87 @@ function drawArms(){const on=new Set(O.arms);
 $('#arms').addEventListener('click',e=>{const li=e.target.closest('li');if(!li)return;const id=li.dataset.a,s=new Set(O.arms);s.has(id)?s.delete(id):s.add(id);O.arms=[...s];if(!O.mr){O.mr=true;sync()}saveO();drawArms()});
 $('#mrFrom').onchange=e=>{O.from=e.target.value;saveO();drawArms()};
 
+/* ---------- true size: a copy of Vennsa carried across the globe by a rotation, so its shape and area stay exact ---------- */
+const TS_PLACES=[
+  ['Europe',[['uk','United Kingdom',54.3,-2.4,242495],['ireland','Ireland',53.4,-8.0,84421],['france','France',46.6,2.4,551695],['spain','Spain',40.2,-3.6,505990],['italy','Italy',42.6,12.7,301340],['germany','Germany',51.2,10.4,357588],['poland','Poland',52.1,19.4,312696],['sweden','Sweden',62.6,16.4,450295],['iceland','Iceland',64.9,-18.6,103000],['greece','Greece',39.3,22.4,131957]]],
+  ['Asia and the Pacific',[['japan','Japan',36.6,138.4,377975],['korea','South Korea',36.4,127.9,100210],['taiwan','Taiwan',23.7,121.0,36197],['philippines','Philippines',12.6,122.4,300000],['vietnam','Vietnam',16.0,106.3,331212],['borneo','Borneo',0.6,114.0,743330],['nz','New Zealand',-41.3,173.0,268021],['hawaii','Hawaii',20.5,-157.4,28311]]],
+  ['The Americas',[['texas','Texas',31.3,-99.3,695662],['california','California',37.2,-119.5,423970],['florida','Florida',28.3,-82.4,170312],['newyork','New York State',42.9,-75.5,141297],['alaska','Alaska',64.4,-152.3,1723337],['cuba','Cuba',21.7,-79.3,109884],['ecuador','Ecuador',-1.5,-78.4,283561],['chile','Central Chile',-33.5,-71.0,null]]],
+  ['Africa and the Middle East',[['egypt','Egypt',26.6,30.0,1002450],['israel','Israel',31.3,35.0,22072],['uae','United Arab Emirates',24.0,54.3,83600],['madagascar','Madagascar',-19.2,46.7,587041],['kenya','Kenya',0.3,37.9,580367]]],
+  ['Polar',[['greenland','Greenland',72.0,-40.0,2166086],['svalbard','Svalbard',78.6,16.4,61022],['antarctica','Antarctic Peninsula',-68.5,-64.5,null]]]];
+const TS_BY=new Map(TS_PLACES.flatMap(([,l])=>l).map(([id,name,lat,lon,km2])=>[id,{id,name,lat,lon,km2}]));
+const VENNSA_KM2=292811;
+const vec=([lon,lat])=>{const p=rad(lat),l=rad(lon);return [Math.cos(p)*Math.cos(l),Math.cos(p)*Math.sin(l),Math.sin(p)]};
+const mm=(A,B)=>A.map(r=>[0,1,2].map(j=>r[0]*B[0][j]+r[1]*B[1][j]+r[2]*B[2][j]));
+const Rz=a=>{const c=Math.cos(a),s=Math.sin(a);return [[c,-s,0],[s,c,0],[0,0,1]]},Ry=a=>{const c=Math.cos(a),s=Math.sin(a);return [[c,0,s],[0,1,0],[-s,0,c]]},Rx=a=>{const c=Math.cos(a),s=Math.sin(a);return [[1,0,0],[0,c,-s],[0,s,c]]};
+/* Vennsa's coastline where the lore puts it: rings of points (as unit vectors), lakes attached to the ring around them */
+let tsHomeGeo=null;
+function tsHome(){if(tsHomeGeo||!G)return tsHomeGeo;
+  const src=OUT&&OUT.length?OUT:['main','harper'].map(r=>({h:r==='harper',hole:false,p:(HULL[r]||[]).flat()}));
+  const rings=src.map(o=>{const c=[];for(let i=0;i+1<o.p.length;i+=2)c.push([o.p[i],o.p[i+1]]);return{h:!!o.h,hole:!!o.hole,c}}).filter(r=>r.c.length>=3);
+  const inside=(c,[x,y])=>{let k=false;for(let i=0,j=c.length-1;i<c.length;j=i++){const [xi,yi]=c[i],[xj,yj]=c[j];if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)k=!k}return k};
+  const outers=rings.filter(r=>!r.hole).map(r=>({...r,holes:[]}));
+  for(const h of rings.filter(r=>r.hole)){const o=outers.find(o=>o.h===h.h&&inside(o.c,h.c[0]));if(o)o.holes.push(h)}
+  /* the anchor: the mainland's area-weighted centre */
+  let A=0,X=0,Y=0;for(const o of outers){if(o.h)continue;const c=o.c;for(let i=0;i<c.length;i++){const [x0,y0]=c[i],[x1,y1]=c[(i+1)%c.length],k=x0*y1-x1*y0;A+=k;X+=(x0+x1)*k;Y+=(y0+y1)*k}}
+  const anchor=A?cellToGeo('main',X/(3*A),Y/(3*A)):[G.main.lon,G.main.lat];
+  const toV=(r,c)=>c.map(([x,y])=>vec(cellToGeo(r.h?'harper':'main',x,y)));
+  const K=kalon();
+  return tsHomeGeo={anchor,city:vec(K),polys:outers.map(o=>({h:o.h,rings:[toV(o,o.c),...o.holes.map(hh=>toV(o,hh.c))]}))}}
+const tsAt=()=>O.tsAt||(tsHome()?tsHome().anchor:[LORE.main.lon,LORE.main.lat]);
+/* rotate the anchor to the equator at 0°, turn it about its own vertical, then up to the target: north stays up at the target */
+function tsMatrix(H,t){const [l0,p0]=H.anchor;return mm(Rz(rad(t[0])),mm(Ry(-rad(t[1])),mm(Rx(-rad(O.tsSpin||0)),mm(Ry(rad(p0)),Rz(-rad(l0))))))}
+function tsShape(){const H=tsHome();if(!H)return null;const t=tsAt(),M=tsMatrix(H,t);
+  const g=v=>{const x=M[0][0]*v[0]+M[0][1]*v[1]+M[0][2]*v[2],y=M[1][0]*v[0]+M[1][1]*v[1]+M[1][2]*v[2],z=M[2][0]*v[0]+M[2][1]*v[1]+M[2][2]*v[2];return [deg(Math.atan2(y,x)),deg(Math.asin(Math.max(-1,Math.min(1,z))))]};
+  const polys=H.polys.filter(p=>O.tsHarper||!p.h).map(p=>p.rings.map(r=>{const c=r.map(g);c[0][0]=near(c[0][0],t[0]);unwrap(c);c.push([...c[0]]);return c}));
+  return {t,polys,city:g(H.city)}}
+function drawTS(){const S=O.ts&&tsShape();$('#tsSpinV').textContent=`${O.tsSpin||0}°`;
+  $('#tsPick').classList.toggle('on',tsPicking);$('#tsGo').value=O.tsPlace&&TS_BY.has(O.tsPlace)?O.tsPlace:'';
+  if(!S){setData('ts',EMPTY);$('#tsNote').textContent=O.ts?'Waiting for the map renderer…':'';return}
+  const f=S.polys.map(rings=>({type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:rings}}));
+  f.push({type:'Feature',properties:{k:'name',label:'VENNSA'},geometry:{type:'Point',coordinates:ll(S.t)}});
+  f.push({type:'Feature',properties:{k:'city',label:'Kalon City'},geometry:{type:'Point',coordinates:ll(S.city)}});
+  setData('ts',{type:'FeatureCollection',features:f});
+  const H=tsHome(),home=distKm(H.anchor,S.t)<30,pl=O.tsPlace&&TS_BY.get(O.tsPlace),notes=[];
+  notes.push(home?'Sitting on Vennsa’s real position.':`Centred on ${fmtLL(S.t)}${O.tsSpin?`, turned ${Math.abs(O.tsSpin)}° ${O.tsSpin>0?'clockwise':'anticlockwise'}`:''}.`);
+  if(pl&&pl.km2&&distKm([pl.lon,pl.lat],S.t)<1500){const r=VENNSA_KM2/pl.km2;
+    notes.push(`Vennsa (${fmt(VENNSA_KM2)} km²) is ${r>=1.05?`${r<10?r.toFixed(1):fmt(r)}× the area of ${pl.name}`:r>.95?`about the same area as ${pl.name}`:`${Math.round(r*100)}% of the area of ${pl.name}`} (${fmt(pl.km2)} km²).`)}
+  if(!home){const m=(Math.cos(rad(H.anchor[1]))/Math.cos(rad(S.t[1])))**2,flat=O.proj==='mercator';
+    if(Math.abs(m-1)>.05)notes.push(`On a flat map it ${flat?'is':'would be'} drawn ${m>1?(m<10?m.toFixed(1):fmt(m))+'× as big here as at home':'at '+Math.round(m*100)+'% of its size at home'}, though the land is the same size: the usual web map (Mercator) stretches areas more the further they are from the equator.${flat?'':' Switch Basemap to Flat map to see it.'}`)}
+  $('#tsNote').textContent=notes.join(' ')}
+function tsFit(){const S=tsShape();if(S)fitTo(S.polys.flatMap(r=>r[0]))}
+function tsMoveTo(p,place){O.tsAt=[wrapLon(p[0]),Math.max(-84,Math.min(84,p[1]))];O.tsPlace=place||null;if(!O.ts){O.ts=true;sync()}saveO();drawTS()}
+$('#tsGo').innerHTML='<option value="">Move it over a place…</option>'+TS_PLACES.map(([g,l])=>`<optgroup label="${esc(g)}">${l.map(([id,n])=>`<option value="${id}">${esc(n)}</option>`).join('')}</optgroup>`).join('');
+$('#tsGo').onchange=e=>{const p=TS_BY.get(e.target.value);if(!p)return;tsMoveTo([p.lon,p.lat],p.id);tsFit()};
+let tsPicking=false;
+const tsSetPick=v=>{tsPicking=v;$('#map').classList.toggle('ts-picking',v);drawTS()};
+$('#tsPick').onclick=()=>tsSetPick(!tsPicking);
+$('#tsFit').onclick=()=>{if(!O.ts){O.ts=true;saveO();sync();drawTS()}tsFit()};
+$('#tsHome').onclick=()=>{O.tsAt=null;O.tsPlace=null;O.tsSpin=0;saveO();sync();drawTS();if(O.ts)tsFit()};
+$('#tsSpin').oninput=e=>{O.tsSpin=+e.target.value;saveO();drawTS()};
+$('#tsHarper').onchange=e=>{O.tsHarper=e.target.checked;saveO();drawTS()};
+$('#t-ts').onchange=e=>{O.ts=e.target.checked;
+  /* first time on: drop it in the middle of the view, unless that's Vennsa itself, then over Japan */
+  if(O.ts&&!O.tsAt&&tsHome()){const c=map.getCenter(),p=[c.lng,c.lat];if(distKm(p,tsHome().anchor)<2500){const j=TS_BY.get('japan');O.tsAt=[j.lon,j.lat];O.tsPlace='japan'}else O.tsAt=[wrapLon(p[0]),Math.max(-80,Math.min(80,p[1]))]}
+  if(!O.ts)tsSetPick(false);saveO();sync();drawTS();if(O.ts)tsFit()};
+map.on('click',e=>{if(!tsPicking)return;tsSetPick(false);tsMoveTo([e.lngLat.lng,e.lngLat.lat])});
+/* dragging the copy: it moves by as many degrees as the pointer does */
+let tsDrag=null,tsRaf=0;
+function tsDown(e){const oe=e.originalEvent;if(!O.ts||tsPicking||(oe.touches&&oe.touches.length>1)||oe.button)return;
+  e.preventDefault();tsDrag={p0:[e.lngLat.lng,e.lngLat.lat],t0:tsAt().slice()};map.getCanvas().style.cursor='grabbing';
+  map.on('mousemove',tsMove);map.on('touchmove',tsMove);addEventListener('mouseup',tsUp);addEventListener('touchend',tsUp);addEventListener('touchcancel',tsUp)}
+function tsMove(e){if(!tsDrag)return;const d=tsDrag;O.tsAt=[wrapLon(d.t0[0]+near(e.lngLat.lng-d.p0[0],0)),Math.max(-84,Math.min(84,d.t0[1]+e.lngLat.lat-d.p0[1]))];
+  if(!tsRaf)tsRaf=requestAnimationFrame(()=>{tsRaf=0;drawTS()})}
+function tsUp(){if(!tsDrag)return;tsDrag=null;map.off('mousemove',tsMove);map.off('touchmove',tsMove);removeEventListener('mouseup',tsUp);removeEventListener('touchend',tsUp);removeEventListener('touchcancel',tsUp);
+  map.getCanvas().style.cursor='';const pl=O.tsPlace&&TS_BY.get(O.tsPlace);if(pl&&distKm([pl.lon,pl.lat],O.tsAt)>1500)O.tsPlace=null;saveO();drawTS()}
+map.on('mousedown','ts-fill',tsDown);map.on('touchstart','ts-fill',tsDown);
+map.on('mouseenter','ts-fill',()=>{if(!tsDrag&&!tsPicking)map.getCanvas().style.cursor='grab'});map.on('mouseleave','ts-fill',()=>{if(!tsDrag)map.getCanvas().style.cursor=''});
+$('#proj').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;O.proj=b.dataset.p;saveO();seg();try{map.setProjection({type:O.proj})}catch(err){}drawTS()});
+
 /* ---------- panel wiring ---------- */
-function seg(){$$('#base button').forEach(b=>b.classList.toggle('on',b.dataset.b===O.base));$$('#rgUnit button').forEach(b=>b.classList.toggle('on',b.dataset.u===O.unit))}
+function seg(){$$('#base button').forEach(b=>b.classList.toggle('on',b.dataset.b===O.base));$$('#proj button').forEach(b=>b.classList.toggle('on',b.dataset.p===(O.proj==='mercator'?'mercator':'globe')));$$('#rgUnit button').forEach(b=>b.classList.toggle('on',b.dataset.u===O.unit))}
 function sync(){for(const k of ['grid','cities','labels','provnames','borders','roads','provfill'])$('#o-'+k).checked=!!O[k];
-  for(const k of ['fl','rg','mr']){$('#t-'+k).checked=!!O[k];$('#s-'+k).classList.toggle('on',!!O[k])}$('#mrFrom').value=O.from;seg()}
-function refreshVectors(){drawHubs();drawRings();drawArms();if(window.forcesRefresh)forcesRefresh()}
+  for(const k of ['fl','rg','mr','ts']){$('#t-'+k).checked=!!O[k];$('#s-'+k).classList.toggle('on',!!O[k])}$('#mrFrom').value=O.from;$('#tsHarper').checked=!!O.tsHarper;$('#tsSpin').value=O.tsSpin||0;seg()}
+function refreshVectors(){drawHubs();drawRings();drawArms();drawTS();if(window.forcesRefresh)forcesRefresh()}
 for(const k of ['cities','labels','provnames'])$('#o-'+k).onchange=e=>{O[k]=e.target.checked;saveO();applyVis()};
 $('#o-grid').onchange=e=>{O.grid=e.target.checked;saveO();drawGrid()};
 for(const k of ['borders','roads','provfill'])$('#o-'+k).onchange=e=>{O[k]=e.target.checked;saveO();renderBase()};

@@ -404,16 +404,63 @@ const K = k => pre(BOOK) + k;
 let books = LS.get('sb.books') || { list: [{ id: 'main', name: LS.get('sb.name') || 'Vennsa' }, { id: 'zaraya', name: 'Zaraya' }], v: 0 };
 let tree = LS.get(K('tree'));               // {items:[{id,title,depth,collapsed,section}], v}
 let pages = {};                              // id -> {blocks, v}  (current book)
-let pending = new Set((LS.get('sb.pending') || []).map(k => k.includes('|') ? k : k === 'tree' ? 'main|tree' : k.startsWith('del:') ? 'main|del|' + k.slice(4) : 'main|p|' + k));
+/* unsent changes are kept per tab so two open tabs can't erase each other's list */
+const TAB = uid();
+const PENDING_KEY = 'sb.pending.' + TAB;
+function loadPending() {
+  const all = new Set(), keys = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k !== 'sb.pending' && !k.startsWith('sb.pending.')) continue;
+      keys.push(k);
+      try { for (const x of JSON.parse(localStorage.getItem(k)) || []) all.add(x); } catch (e) {}
+    }
+    for (const k of keys) localStorage.removeItem(k);   // this tab now owns them
+  } catch (e) {}
+  // deletes go first so a page that is both deleted and re-saved ends up saved
+  return new Set([...all].map(k => k.includes('|') ? k : k === 'tree' ? 'main|tree' : k.startsWith('del:') ? 'main|del|' + k.slice(4) : 'main|p|' + k)
+    .sort((a, b) => (a.includes('|del|') ? 0 : 1) - (b.includes('|del|') ? 0 : 1)));
+}
+let pending = loadPending();
+const blocked = new Set();                  // writes the server refused (too large), retried after an edit
 let cur = LS.get(K('cur'));
 const getPage = id => pages[id] || (pages[id] = LS.get(K('page.' + id)) || { blocks: [], v: 0 });
-const savePending = () => LS.set('sb.pending', [...pending]);
-const markPending = k => { pending.add(k); savePending(); };
+const savePending = () => { try { if (pending.size) localStorage.setItem(PENDING_KEY, JSON.stringify([...pending])); else localStorage.removeItem(PENDING_KEY); } catch (e) {} };
+savePending();
+const markPending = k => { blocked.delete(k); pending.add(k); savePending(); };
 const clearPending = k => { pending.delete(k); savePending(); };
 const PK = id => BOOK + '|p|' + id, TK = () => BOOK + '|tree';
+/* keep the device cache under its quota: drop the oldest cached pages that have nothing unsent */
+function pendingPageKeys() {
+  const out = new Set();
+  for (const k of pending) { const [b, kind, ...rest] = k.split('|'); if (kind === 'p') out.add(pre(b) + 'page.' + rest.join('|')); }
+  return out;
+}
+function evictOldPages(keep = new Set()) {
+  const keepAll = new Set([...keep, ...pendingPageKeys()]);
+  if (cur) keepAll.add(K('page.' + cur));
+  const cand = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!/^sb\.(?:[^.]*\.)?page\./.test(k) || keepAll.has(k)) continue;
+      let v = 0; try { v = (JSON.parse(localStorage.getItem(k)) || {}).v || 0; } catch (e) {}
+      if (v && v > now() - 10 * 60 * 1000) continue;   // leave pages another tab may be editing right now
+      cand.push([v, k]);
+    }
+  } catch (e) { return; }
+  cand.sort((a, b) => a[0] - b[0]);
+  for (const [, k] of cand.slice(0, 50)) { try { localStorage.removeItem(k); } catch (e) {} }
+}
+function setLocal(k, v) {
+  if (LS.set(k, v)) return true;
+  evictOldPages(new Set([k]));
+  return LS.set(k, v);
+}
 
 /* ---------- remote store ---------- */
-let db = null, assets = null, readOnly = false, remoteTried = false, treeKnown = false;
+let db = null, assets = null, remoteTried = false, treeKnown = false;
 const inflight = {}, again = {}, timers = {};
 let lastErr = '';
 function treeRef(b = BOOK) { return b === 'main' ? db.doc('meta/tree') : db.doc('books/' + b); }
@@ -444,7 +491,7 @@ function clean(p) {
 }
 async function push(key, attempt = 0) {
   clearTimeout(timers[key]); delete firstAt[key];
-  if (!db || readOnly || !pending.has(key)) { status(); return; }
+  if (!db || blocked.has(key) || !pending.has(key)) { status(); return; }
   if (inflight[key]) { again[key] = true; return; }
   inflight[key] = true; status();
   const [b, kind, id] = key.split('|');
@@ -457,11 +504,18 @@ async function push(key, attempt = 0) {
     lastErr = '';
   } catch (e) {
     const code = e && e.code;
-    if (code === 'invalid_argument' && kind === 'p' && JSON.stringify(clean(LS.get(pre(b) + 'page.' + id) || { blocks: [] })).length > 250000) lastErr = 'Page too large to sync: split it';
-    else if (code === 'invalid_argument') { readOnly = true; lastErr = 'View only: changes stay on this device'; }
+    if (code === 'invalid_argument') {
+      blocked.add(key);
+      lastErr = kind === 'p' && JSON.stringify(clean(LS.get(pre(b) + 'page.' + id) || { blocks: [] })).length > 250000 ? 'Page too large to sync: split it' : 'Couldn’t save this item: it’s too large';
+    }
     else if (code === 'quota_exceeded') lastErr = 'Storage full';
     else if (code === 'revoked' || code === 'not_granted') { db = null; }
-    else { inflight[key] = false; setTimeout(() => push(key, attempt + 1), Math.min(30000, 1500 * 2 ** attempt)); status(); return; }
+    else {
+      lastErr = navigator.onLine === false ? 'Offline: saved on this device' : 'Couldn’t reach the server: saved on this device';
+      inflight[key] = false;
+      if (navigator.onLine !== false) setTimeout(() => push(key, attempt + 1), Math.min(30000, 1500 * 2 ** attempt));
+      status(); return;
+    }
   }
   inflight[key] = false;
   if (again[key]) { again[key] = false; if (db && db.batchDelay) schedule(key); else push(key); }
@@ -472,13 +526,13 @@ function flushAll() { for (const k of pending) push(k); }
 /* ---------- change entry points ---------- */
 function pageChanged(id = cur) {
   const p = getPage(id); p.v = now();
-  if (!LS.set(K('page.' + id), p)) lastErr = 'Device storage full';
+  if (!setLocal(K('page.' + id), p)) lastErr = 'Device storage full';
   markPending(PK(id)); schedule(PK(id));
 }
 function treeChanged(ms = 500) {
-  tree.v = now(); LS.set(K('tree'), tree); markPending(TK()); schedule(TK(), ms);
+  tree.v = now(); setLocal(K('tree'), tree); markPending(TK()); schedule(TK(), ms);
 }
-function booksChanged() { books.v = now(); LS.set('sb.books', books); markPending('main|books'); schedule('main|books', 300); renderBookName(); }
+function booksChanged() { books.v = now(); setLocal('sb.books', books); markPending('main|books'); schedule('main|books', 300); renderBookName(); }
 
 /* ---------- sanitizing pasted / stored rich text ---------- */
 const OK = { P:1, DIV:1, BR:1, B:1, STRONG:1, I:1, EM:1, U:1, S:1, STRIKE:1, DEL:1, H1:1, H2:1, H3:1, H4:1, UL:1, OL:1, LI:1, A:1, BLOCKQUOTE:1, CODE:1, PRE:1, HR:1, SPAN:1, SUB:1, SUP:1 };
@@ -810,8 +864,13 @@ function subscribePage(id) {
     if (!s.exists) { if (!s.metadata.fromCache && getPage(id).blocks.length && !pending.has(PK(id)) && getPage(id).v) { markPending(PK(id)); push(PK(id)); } return; }
     const d = s.data(); const local = getPage(id);
     if (s.metadata.hasPendingWrites || d.by === CLIENT && d.v <= local.v) return;
-    if (pending.has(PK(id))) { if (d.v <= local.v) { push(PK(id)); return; } clearPending(PK(id)); }
-    if (d.v === local.v) return;
+    if (pending.has(PK(id))) {
+      if (d.v <= local.v) { push(PK(id)); return; }
+      // another device saved while this one has unsaved edits: keep ours, keep theirs in history
+      if (db.history) db.history.snapshotNext(pageRef(id).path);
+      local.v = now(); setLocal(K('page.' + id), local); push(PK(id)); return;
+    }
+    if (d.v <= local.v) return;
     const keepLocal = local.blocks.filter(b => b.type === 'image' && b.local);
     pages[id] = { blocks: JSON.parse(JSON.stringify(d.blocks || [])).concat(keepLocal), v: d.v };
     LS.set(K('page.' + id), pages[id]);
@@ -978,7 +1037,7 @@ async function prepImage(f) {
   const data = await toDataUrl(blob);
   const m = { id: uid(), local: true };
   if (!assets) { m.local = false; m.src = data; }
-  else if (!LS.set('sb.img.' + m.id, data)) { m._blob = blob; }
+  else if (!setLocal('sb.img.' + m.id, data)) { m._blob = blob; }
   return [m, blob];
 }
 async function addEventImages(files, blkId, evId) {
@@ -1200,13 +1259,25 @@ function newItem(depth, afterId) {
 function deleteItem(id) {
   const i = idx(id); if (i < 0) return;
   const end = subtreeEnd(i); const removed = items().splice(i, end - i); const book = BOOK;
+  const saved = removed.map(x => ({ x, p: (book === BOOK ? pages[x.id] : null) || LS.get(pre(book) + 'page.' + x.id) }));
   treeChanged(200);
   const nextId = (items()[i] || items()[i - 1] || {}).id;
   if (removed.some(x => x.id === cur)) openPage(nextId); renderNav();
-  let undone = false;
+  // queued now (so closing the app still commits it), sent when the Undo toast ends
+  for (const { x } of saved) {
+    LS.del(pre(book) + 'page.' + x.id);
+    if (book === BOOK) delete pages[x.id];
+    clearPending(book + '|p|' + x.id);
+    markPending(book + '|del|' + x.id);
+  }
   toast(removed.length > 1 ? `Deleted section and ${removed.length - 1} page${removed.length > 2 ? 's' : ''}` : 'Page deleted', () => {
-    undone = true; items().splice(Math.min(i, items().length), 0, ...removed); treeChanged(200); renderNav(); openPage(removed[0].id);
-  }, () => { if (undone) return; for (const x of removed) { LS.del(pre(book) + 'page.' + x.id); if (book === BOOK) delete pages[x.id]; clearPending(book + '|p|' + x.id); markPending(book + '|del|' + x.id); push(book + '|del|' + x.id); } }, 7000);
+    items().splice(Math.min(i, items().length), 0, ...removed);
+    for (const { x, p } of saved) {
+      clearPending(book + '|del|' + x.id);
+      if (p) { setLocal(pre(book) + 'page.' + x.id, p); if (book === BOOK) pages[x.id] = p; markPending(book + '|p|' + x.id); }
+    }
+    treeChanged(200); renderNav(); flushAll(); openPage(removed[0].id);
+  }, () => { for (const { x } of saved) push(book + '|del|' + x.id); }, 7000);
 }
 function move(id, dir) {
   const it = items(); const i = idx(id); const end = subtreeEnd(i); const blockLen = end - i;
@@ -1464,7 +1535,7 @@ function flushNow() { saveFocusedNow(); if (tree) LS.set(K('tree'), tree); for (
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushNow(); else if (db) flushAll(); });
 addEventListener('pagehide', flushNow);
 addEventListener('beforeunload', flushNow);
-addEventListener('online', () => flushAll());
+addEventListener('online', () => { lastErr = ''; flushAll(); });
 
 /* ---------- import the converted notes (one tap, on an empty book) ---------- */
 async function importSeed() {
@@ -1789,9 +1860,16 @@ function subscribeTree() {
     treeHasRemote = true;
     const dta = s.data();
     if (s.metadata.hasPendingWrites || dta.by === CLIENT && tree && dta.v <= tree.v) { status(); return; }
-    if (pending.has(TK()) && tree && tree.v >= dta.v) { push(TK()); return; }
-    if (pending.has(TK())) clearPending(TK());
-    if (tree && dta.v === tree.v) { status(); return; }
+    if (pending.has(TK())) {
+      if (tree && tree.v >= dta.v) { push(TK()); return; }
+      if (tree) {
+        // keep the edits made here; the other device's version stays in history
+        if (db.history) db.history.snapshotNext(treeRef(book).path);
+        tree.v = now(); setLocal(K('tree'), tree); push(TK()); return;
+      }
+      clearPending(TK());
+    }
+    if (tree && dta.v <= tree.v) { status(); return; }
     const editingTitle = document.activeElement && (document.activeElement.id === 'ptitle' || document.activeElement.classList.contains('ren'));
     tree = { items: JSON.parse(JSON.stringify(dta.items || [])), v: dta.v };
     LS.set(K('tree'), tree);
@@ -1807,8 +1885,13 @@ function subscribeBooks() {
   booksUnsub = db.doc('meta/books').onSnapshot(s => {
     if (!s.exists) { if (!s.metadata.fromCache && !pending.has('main|books')) { markPending('main|books'); LS.set('sb.books', books); push('main|books'); } return; }
     const d = s.data();
-    if (s.metadata.hasPendingWrites || pending.has('main|books') && books.v >= d.v) return;
-    if (d.v === books.v) return;
+    if (s.metadata.hasPendingWrites) return;
+    if (pending.has('main|books')) {
+      if (books.v >= d.v) return;
+      if (db.history) db.history.snapshotNext('meta/books');
+      books.v = now(); setLocal('sb.books', books); push('main|books'); return;
+    }
+    if (d.v <= books.v) return;
     books = { list: JSON.parse(JSON.stringify(d.list || [])), v: d.v }; LS.set('sb.books', books); renderBookName();
     if (!books.list.some(b => b.id === BOOK)) switchBook('main');
   }, () => {});
@@ -1881,7 +1964,7 @@ function serverStore() {
   const subs = new Map();           // path -> Set(callback)
   const seen = {};                  // path -> last JSON delivered or written, to skip echoes
   let seq = -1, timer = null, fails = 0, active = now();
-  let queue = new Map(), qTimer = null;
+  let queue = new Map(), qTimer = null, oneAtATime = false;
   const forceSnap = new Set();
   const fail = code => Object.assign(new Error(code), { code });
   const snap = (exists, data) => ({ exists, data: () => JSON.parse(JSON.stringify(data)), metadata: { fromCache: false, hasPendingWrites: false } });
@@ -1898,7 +1981,10 @@ function serverStore() {
     seen[path] = key;
     for (const cb of only ? [only] : subs.get(path) || []) cb(snap(exists, data));
   };
-  const take = r => { if (seq >= 0 && r.seq >= seq) { for (const c of r.changes) deliver(c.path, c.exists, c.data); if (r.changes.length) active = now(); seq = r.seq; } };
+  const take = r => {
+    if (seq >= 0 && r.seq < seq) seq = r.seq;   // the store was reset/restored (or a stale response): follow the server
+    if (seq >= 0 && r.seq >= seq) { for (const c of r.changes) deliver(c.path, c.exists, c.data); if (r.changes.length) active = now(); seq = r.seq; }
+  };
   async function poll() {
     timer = null;
     if (document.visibilityState === 'hidden' || !subs.size) return;
@@ -1933,7 +2019,7 @@ function serverStore() {
     let size = 0;
     for (const [path, e] of queue) {               // stay well under the 4.5 MB request limit
       const n = e.w.del ? 100 : JSON.stringify(e.w.data).length;
-      if (batch.length && (size + n > 3e6 || batch.length >= 100)) break;
+      if (batch.length && (size + n > 3e6 || batch.length >= (oneAtATime ? 1 : 100))) break;
       batch.push([path, e]); size += n;
     }
     for (const [path] of batch) queue.delete(path);
@@ -1944,8 +2030,16 @@ function serverStore() {
       const r = await call(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: leaving === true && body.length < 60000 });
       for (const [path, e] of batch) { seen[path] = e.w.del ? '' : JSON.stringify(e.w.data); forceSnap.delete(path); }
       take(r); fails = 0; later(true);
+      if (!queue.size) oneAtATime = false;
       for (const [, e] of batch) for (const [res] of e.waiters) res();
     } catch (err) {
+      if (err.code === 'invalid_argument' && batch.length > 1) {
+        // one document is too large: put the batch back and send them one at a time to find it
+        for (const [path, e] of batch) if (!queue.has(path)) queue.set(path, e);
+        oneAtATime = true;
+        if (!qTimer) qTimer = setTimeout(flush, 50);
+        return;
+      }
       for (const [, e] of batch) for (const [, rej] of e.waiters) rej(err);
     }
   }
@@ -1955,6 +2049,7 @@ function serverStore() {
     else { wake(); later(true); poll(); }
   });
   addEventListener('pagehide', () => flush(true));
+  addEventListener('beforeunload', () => flush(true));
 
   const db = {
     batchDelay: 2000, batchMax: 10000,
@@ -1969,7 +2064,7 @@ function serverStore() {
         if (!subs.has(path)) subs.set(path, new Set());
         subs.get(path).add(fn);
         const first = (attempt = 0) => call(API + '?path=' + encodeURIComponent(path), { cache: 'no-store' })
-          .then(r => { if (seq < 0) seq = r.seq; if (live) deliver(path, r.exists, r.data, fn); })
+          .then(r => { if (seq < 0 || r.seq < seq) seq = r.seq; if (live) deliver(path, r.exists, r.data, fn); })
           .catch(() => { if (live) setTimeout(() => first(attempt + 1), Math.min(30000, 2000 * 2 ** attempt)); });
         first();
         later();
@@ -2014,6 +2109,9 @@ status();
   if (cur) subscribePage(cur);
   flushAll();
   status();
+  if (/^https?:$/.test(location.protocol)) fetch('/api/backup', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(h => {
+    if (h && h.last && h.healthy === false) toast('Backups may be paused: last successful one ' + timeAgo(h.last.at));
+  }).catch(() => {});
 })();
 }
 </script>

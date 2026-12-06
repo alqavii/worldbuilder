@@ -12,8 +12,15 @@ const root = path.join(dir, 'data');
 const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
 
 const assets = JSON.parse(fs.readFileSync(path.join(root, 'assets.json'), 'utf8'));
+// restore the id -> Blob URL mappings first: /_blob/<id> needs them after a Redis loss
+const assetEntries = Object.entries(assets);
+for (let i = 0; i < assetEntries.length; i += 200) {
+  const r = await fetch(site + '/api/asset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ assets: Object.fromEntries(assetEntries.slice(i, i + 200)) }) });
+  if (!r.ok) throw new Error('asset restore failed: ' + r.status + ' ' + await r.text());
+}
+console.log(`restored ${assetEntries.length} image mappings`);
 const remap = {};
-for (const [id, url] of Object.entries(assets)) {
+for (const [id, url] of assetEntries) {
   const ok = await fetch(url, { method: 'HEAD' }).then(r => r.ok, () => false);
   if (ok) continue;
   const file = path.join(root, 'images', url.split('/').pop());

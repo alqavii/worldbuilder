@@ -49,7 +49,7 @@ Each commit is a full snapshot of the shared store, so the branch history is the
 To load a snapshot back into the site, see "Restoring from a backup" in the README on \`main\`.
 `;
 
-export async function backup({ force = false } = {}) {
+async function runBackup({ force = false } = {}) {
   if (!process.env.GITHUB_TOKEN) return { skipped: 'GITHUB_TOKEN is not set' };
   if (!REPO) return { skipped: 'no repository (set GITHUB_REPO=owner/name)' };
   const [seq, last] = await Promise.all([cmd('GET', K.seq), cmd('GET', K.ghSeq)]);
@@ -99,6 +99,35 @@ export async function backup({ force = false } = {}) {
   else await gh('/git/refs', { method: 'POST', body: { ref: 'refs/heads/' + BRANCH, sha: commit.sha } });
   await cmd('SET', K.ghSeq, String(seq || 0));
   return { commit: commit.sha, files: tree.length };
+}
+
+// Every run records its outcome so a stopped backup is visible instead of silent.
+export async function backup(opts) {
+  const started = Date.now();
+  try {
+    const r = await runBackup(opts);
+    const ok = !r.skipped || r.skipped === 'no changes since the last backup' || r.skipped === 'store matches the last backup';
+    await cmd('SET', K.backup, JSON.stringify({ at: Date.now(), ok, ms: Date.now() - started, skipped: r.skipped || null, commit: r.commit || null, files: r.files || 0 })).catch(() => {});
+    return r;
+  } catch (e) {
+    await cmd('SET', K.backup, JSON.stringify({ at: Date.now(), ok: false, ms: Date.now() - started, error: String(e && e.message || e).slice(0, 300) })).catch(() => {});
+    throw e;
+  }
+}
+
+// GET /api/backup -> how far behind the GitHub snapshot is (used by the app to warn).
+export async function GET() {
+  try {
+    const [seq, bseq, raw] = await Promise.all([cmd('GET', K.seq), cmd('GET', K.ghSeq), cmd('GET', K.backup)]);
+    let last = null; try { last = raw ? JSON.parse(raw) : null; } catch (e) {}
+    const pending = String(seq || 0) !== String(bseq || '');
+    const age = last && last.at ? Date.now() - last.at : null;
+    const healthy = !last ? true : !!last.ok && (!pending || age < 2 * 3600 * 1000);
+    return Response.json({ seq: Number(seq || 0), backupSeq: Number(bseq || 0), pending, last, age, healthy });
+  } catch (e) {
+    console.error(e);
+    return Response.json({ healthy: false, error: 'backup status unavailable' }, { status: 500 });
+  }
 }
 
 export const POST = handleSchedule(async meta => {

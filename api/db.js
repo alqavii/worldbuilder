@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { cmd, pipe, K, HIST_MAX, HIST_GAP } from '../lib/redis.js';
 
 const PATH_RE = /^[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*$/;
-const MAX_DOC = 1_000_000, MAX_WRITES = 100;
+const MAX_DOC = 1_000_000, MAX_WRITES = 100, CHANGES_LIMIT = 200;
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
 });
@@ -57,24 +57,36 @@ async function writeMany(writes) {
 async function seedOnce() {
   const got = await cmd('SET', K.seeded, String(Date.now()), 'NX');
   if (got !== 'OK') return null;
-  const seed = JSON.parse(readFileSync(join(process.cwd(), 'seed.json'), 'utf8'));
-  const v = Date.now();
-  const writes = Object.entries(seed.pages).filter(([, p]) => p.blocks.length)
-    .map(([id, p]) => ({ path: 'pages/' + id, str: JSON.stringify({ blocks: p.blocks, v, by: 'seed' }) }));
-  const tree = {
-    items: seed.items.map(x => ({ ...x, collapsed: x.depth === 0, ...(x.depth === 0 ? { section: true } : {}) })),
-    v, by: 'seed'
-  };
-  writes.push({ path: 'meta/tree', str: JSON.stringify(tree) });
-  for (let i = 0; i < writes.length; i += 20) await writeMany(writes.slice(i, i + 20));
-  return tree;
+  try {
+    const seed = JSON.parse(readFileSync(join(process.cwd(), 'seed.json'), 'utf8'));
+    const v = Date.now();
+    const writes = Object.entries(seed.pages).filter(([, p]) => p.blocks.length)
+      .map(([id, p]) => ({ path: 'pages/' + id, str: JSON.stringify({ blocks: p.blocks, v, by: 'seed' }) }));
+    const tree = {
+      items: seed.items.map(x => ({ ...x, collapsed: x.depth === 0, ...(x.depth === 0 ? { section: true } : {}) })),
+      v, by: 'seed'
+    };
+    writes.push({ path: 'meta/tree', str: JSON.stringify(tree) });
+    for (let i = 0; i < writes.length; i += 20) await writeMany(writes.slice(i, i + 20));
+    return tree;
+  } catch (e) {
+    await cmd('DEL', K.seeded).catch(() => {});   // a half-written seed is retried next visit
+    throw e;
+  }
 }
 
 async function changesSince(since, watchList) {
-  const seq = Number(await cmd('GET', K.seq) || 0);
-  if (!(since >= 0) || seq <= since) return { seq, changes: [] };
+  if (!(since >= 0)) return { seq: since, changes: [] };
   const watch = new Set(watchList.filter(p => PATH_RE.test(p)));
-  const changed = (await cmd('ZRANGEBYSCORE', K.log, '(' + since, seq) || []).filter(p => watch.has(p));
+  // one command keeps the poll cheap; the returned seq is the highest score read, so a
+  // client with an old seq walks forward a page at a time instead of loading everything
+  const flat = await cmd('ZRANGEBYSCORE', K.log, '(' + since, '+inf', 'WITHSCORES', 'LIMIT', 0, CHANGES_LIMIT) || [];
+  let seq = since; const changed = [];
+  for (let i = 0; i < flat.length; i += 2) {
+    const path = flat[i], score = Number(flat[i + 1]);
+    if (score > seq) seq = score;
+    if (watch.has(path)) changed.push(path);
+  }
   if (!changed.length) return { seq, changes: [] };
   const vals = await cmd('MGET', ...changed.map(K.doc));
   return { seq, changes: changed.map((path, i) => vals[i] == null ? { path, exists: false } : { path, exists: true, data: JSON.parse(vals[i]) }) };

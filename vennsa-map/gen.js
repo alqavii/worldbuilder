@@ -543,18 +543,30 @@
       }
     }
 
+    const idWater = byTex['water'] || 0;
     const rawB = new Float32Array(N);
     for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
       const i = y * W + x; if (!land[i] || (scopeFull && !scopeFull[i])) continue;
       const t = terr[i];
-      if (terr[i - 1] !== t || terr[i + 1] !== t || terr[i - W] !== t || terr[i + W] !== t) rawB[i] = 190;
+      if (urbanIds.has(t)) continue;
+      if (terr[i - 1] !== t || terr[i + 1] !== t || terr[i - W] !== t || terr[i + W] !== t) rawB[i] = 255;
     }
     const tmpB = new Float32Array(N);
-    for (let pass = 0; pass < 2; pass++) {
-      for (let y = 1; y < H - 1; y++) { const o = y * W; for (let x = 1; x < W - 1; x++) tmpB[o + x] = (rawB[o + x - 1] + rawB[o + x] * 2 + rawB[o + x + 1]) * 0.25; }
-      for (let y = 1; y < H - 1; y++) { const o = y * W; for (let x = 1; x < W - 1; x++) rawB[o + x] = (tmpB[o + x - W] + tmpB[o + x] * 2 + tmpB[o + x + W]) * 0.25; }
+    for (let pass = 0; pass < 5; pass++) {
+      for (let y = 2; y < H - 2; y++) {
+        const o = y * W;
+        for (let x = 2; x < W - 2; x++) tmpB[o + x] = (rawB[o + x - 2] + rawB[o + x - 1] + rawB[o + x] + rawB[o + x + 1] + rawB[o + x + 2]) * 0.2;
+      }
+      for (let y = 2; y < H - 2; y++) {
+        const o = y * W;
+        for (let x = 2; x < W - 2; x++) rawB[o + x] = (tmpB[o + x - 2 * W] + tmpB[o + x - W] + tmpB[o + x] + tmpB[o + x + W] + tmpB[o + x + 2 * W]) * 0.2;
+      }
     }
-    for (let i = 0; i < N; i++) if (land[i] && (!scopeFull || scopeFull[i])) blendL[i] = Math.min(255, Math.round(rawB[i]));
+    for (let i = 0; i < N; i++) {
+      if (!land[i] || (scopeFull && !scopeFull[i])) continue;
+      if (terr[i] === idWater) { blendL[i] = Math.min(40, Math.round(rawB[i] * 0.2)); continue; }
+      blendL[i] = Math.min(255, Math.round(rawB[i] * 1.45));
+    }
   }
 
   function generateRivers(elevL, land, sdfArr, W, H, EW, EH, opts = {}) {

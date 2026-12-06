@@ -36,12 +36,12 @@
   const TOPO_STYLES = [['volcanic_arc','Volcanic Arc'],['alpine','Alpine Folded Ridges'],['shield','Shield Massif'],['canyon','Canyons & Mesas'],['highlands','Rolling Highlands']];
   const LK = {river:['River',.9]};
   const LS = {region:'Region',water:'Water',feature:'Feature'};
-  const defaultEnv = () => ({wind:270,rain:1.0,shadow:1.0,baseTemp:11,latGrad:14,snowSeason:0.35,sunAz:315,sunAlt:50,relief:1.0,softness:1.0,coastRough:0.28,contours:false});
+  const defaultEnv = () => ({wind:270,rain:1.0,shadow:1.0,baseTemp:11,latGrad:14,snowSeason:0.35,sunAz:315,sunAlt:50,relief:1.0,softness:1.25,coastRough:0.28,contours:false,worldScale:1.0});
 
   const blank = () => ({
     v:1, tv:4, title:'Republic of Vennsa', provinces:[],
     terrains: TERR0.map(([id,name,color,tex])=>({id,name,color,color2:DEFAULT_C2[tex]||color,variance:0.45,tex})),
-    lines:[], roads:[], parks:[], districts:[],
+    lines:[], roads:[], parks:[], districts:[], infra:[],
     cities:[{id:'c1',name:'Kalon City',kind:'capital',x:827,y:257,style:'grid',notes:''}],
     labels:[], env:defaultEnv(), seq:2, updated:0
   });
@@ -52,12 +52,12 @@
   const tempL = new Uint8Array(EN).fill(145), snowL = new Uint8Array(EN).fill(0);
   const landHalf = new Uint8Array(EN), sdfHalf = new Float32Array(EN);
 
-  const V = {mode:'sat',terrain:true,roads:true,buildings:true,coastStroke:true,overlay:0,provFill:false,borders:true,provLabels:true,lines:true,cities:true,labels:true,alpha:.45};
+  const V = {mode:'sat',terrain:true,roads:true,rail:true,buildings:true,infra:true,districtLabels:true,coastStroke:true,overlay:0,provFill:false,borders:true,provLabels:true,lines:true,cities:true,labels:true,alpha:.45};
   let tab='prov', layer='prov', tool='lasso', brush=12, protect=false;
   let brushEdge='hard'; // hard | organic
   let activeProv=0, activeTerr=1, gradTerr2=3, gradMode='linear', gradTarget='biome', gradBand=45, gradE0=128, gradE1=230, scatterDens=0.65;
   let lineKind='river', riverMode='draw', roadKind='arterial', roadMode='poly', roadSnap=true;
-  let polyMode='park', distStyle='european';
+  let polyMode='park', distStyle='midrise', infraType='airport_intl', infraRot='auto';
   let coastMode='add';
   let cityKind='city', cityMode='place', cityStyle='grid', citySize='city', labelStyle='region';
   let pending=null, sel=null, selVi=-1, openProv=0;
@@ -65,7 +65,9 @@
   let genOpts = {
     preset:'pacific_volcanic', scope:'whole', topo:'volcanic_arc', seed:101, mScale:1.15, jag:1.05,
     minFlow:180, meander:0.35, wScale:1.0, preserveUrban:true,
-    cityTarget:'c1', cityStyle:'european', citySize:'city', cityDetail:'full', paintCityTerr:true, includePiers:true, includeAirport:false
+    cityTarget:'c1', cityPreset:'us_metro', cityStyle:'grid', citySize:'city', cityDetail:'full',
+    paintCityTerr:true, includePiers:true, includeStation:true, includeMetro:true, includeAirport:false,
+    irregularity:0.48, imperfection:0.52, density:0.78, sprawl:0.68, greenery:0.35, historic:0.20, industrial:0.40, sizeScale:1.05
   };
 
   const $ = s => document.querySelector(s);
@@ -112,19 +114,27 @@
   function updateMaskDerived() {
     sdfArr = coast.coarseSdf;
     dil.fill(-1);
-    let q = []; for (let i = 0; i < N; i++) if (land[i]) { dil[i] = i; q.push(i); }
-    for (let step = 0; step < 5 && q.length; step++) {
-      const nq = [];
-      for (const i of q) {
-        const x = i % W, y = (i / W) | 0;
+    /* grow land 5 px into the sea (nearest land pixel); only coastal pixels can spread, so start from those (same result, far less work) */
+    for (let i = 0; i < N; i++) if (land[i]) dil[i] = i;
+    let q = new Int32Array(N), nq = new Int32Array(N), qn = 0;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x; if (!land[i]) continue;
+      if ((x > 0 && !land[i - 1]) || (x < W - 1 && !land[i + 1]) || (y > 0 && !land[i - W]) || (y < H - 1 && !land[i + W]) ||
+          (x > 0 && y > 0 && !land[i - W - 1]) || (x < W - 1 && y > 0 && !land[i - W + 1]) || (x > 0 && y < H - 1 && !land[i + W - 1]) || (x < W - 1 && y < H - 1 && !land[i + W + 1]) ||
+          x === 0 || y === 0 || x === W - 1 || y === H - 1) q[qn++] = i;
+    }
+    for (let step = 0; step < 5 && qn; step++) {
+      let nn = 0;
+      for (let k = 0; k < qn; k++) {
+        const i = q[k], x = i % W, y = (i / W) | 0;
         for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
           const xx = x + dx, yy = y + dy;
           if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
           const j = yy * W + xx;
-          if (dil[j] < 0) { dil[j] = dil[i]; nq.push(j); }
+          if (dil[j] < 0) { dil[j] = dil[i]; nq[nn++] = j; }
         }
       }
-      q = nq;
+      const t = q; q = nq; nq = t; qn = nn;
     }
     for (let y = 0; y < EH; y++) for (let x = 0; x < EW; x++) {
       const mi = (y * 2) * W + (x * 2);
@@ -141,7 +151,7 @@
       gl.bindTexture(gl.TEXTURE_2D, tSdf);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, coast.W2, coast.H2, gl.RED, gl.FLOAT, coast.sdf2x);
     }
-    terrDirty = true; roadDirty = true; polyDirty = true;
+    relAll(); roadDirty = true; polyDirty = true;
     raster(); stats(); postState();
   }
 
@@ -180,17 +190,42 @@
     gl.texImage2D(gl.TEXTURE_2D, 0, fmt, w, h, 0, f2, type, data);
     return t;
   }
+  /* The terrain shader is large; some drivers take many seconds to build it. Where the browser can build
+     shaders in the background (KHR_parallel_shader_compile) the page stays usable meanwhile and the map
+     appears once it is ready; elsewhere it is built just after start-up, as before. */
+  let glPending = false;
+  function startProg(vs, fs) {
+    const mk = (t, src) => { const sh = gl.createShader(t); gl.shaderSource(sh, src); gl.compileShader(sh); return sh; };
+    const p = gl.createProgram(), a = mk(gl.VERTEX_SHADER, vs), b = mk(gl.FRAGMENT_SHADER, fs);
+    gl.attachShader(p, a); gl.attachShader(p, b); gl.linkProgram(p); return {p, a, b};
+  }
+  function endProg(o) {
+    if (!gl.getProgramParameter(o.p, gl.LINK_STATUS)) {
+      const log = gl.getShaderInfoLog(o.a) || gl.getShaderInfoLog(o.b) || gl.getProgramInfoLog(o.p);
+      throw new Error(log || (gl.isContextLost() ? 'The graphics driver stopped responding while preparing the map; reload the page to retry.' : 'shader build failed'));
+    }
+    return o.p;
+  }
   if (gl) {
     try {
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-      PT = mkProg(SH.VS_FULL, SH.FS_TERRAIN);
-      PR = mkProg(SH.VS_RIVER, SH.FS_RIVER);
-      PRoad = mkProg(SH.VS_ROAD, SH.FS_ROAD);
-      PPoly = mkProg(SH.VS_POLY, SH.FS_POLY);
-      for (const n of ['uRes','uView','uScale','uMap','uSdf','uTerr','uProv','uRelA','uRelB','uPal','uFlags','uMapI','uBorderPx','uBlend','uShowBlend','uEnv','uEnv2','uViewMode','uSun','uStyle','uGeo','uGeoBox','uGeoRef','uGeoKm']) U[n] = gl.getUniformLocation(PT, n);
-      for (const n of ['uRes','uView','uScale','uMap','uSdf','uSeed','uViewMode','uCoastRough','uGeo','uGeoBox','uGeoRef','uGeoKm']) UR[n] = gl.getUniformLocation(PR, n);
-      for (const n of ['uRes','uView','uScale','uMap','uSdf','uViewMode','uPass','uCoastRough','uGeo','uGeoBox','uGeoRef','uGeoKm']) URd[n] = gl.getUniformLocation(PRoad, n);
-      for (const n of ['uRes','uView','uScale','uViewMode','uGeo','uGeoBox','uGeoRef','uGeoKm']) UP[n] = gl.getUniformLocation(PPoly, n);
+      const pext = gl.getExtension('KHR_parallel_shader_compile');
+      const jobs = [startProg(SH.VS_FULL, SH.FS_TERRAIN), startProg(SH.VS_RIVER, SH.FS_RIVER), startProg(SH.VS_ROAD, SH.FS_ROAD), startProg(SH.VS_POLY, SH.FS_POLY)];
+      glPending = true;
+      const finish = () => {
+        glPending = false;
+        try {
+          const ps = jobs.map(endProg);
+          setupPrograms(ps);
+          glReady();
+        } catch (e) { PT = null; glErr = String(e && e.message || e); askO(); postState(); }
+      };
+      const poll = () => {
+        if (gl.isContextLost()) { glPending = false; glErr = 'The graphics driver stopped responding while preparing the map; reload the page to retry.'; askO(); postState(); return; }
+        if (pext && !jobs.every(j => gl.getProgramParameter(j.p, pext.COMPLETION_STATUS_KHR))) { setTimeout(poll, 60); return; }
+        finish();
+      };
+      setTimeout(poll, 0); // after start-up, so the rest of the editor is ready either way
       tTerr = mkTex(gl.R8UI, gl.RED_INTEGER, gl.UNSIGNED_BYTE, W, H, gl.NEAREST, new Uint8Array(N));
       tProv = mkTex(gl.R8UI, gl.RED_INTEGER, gl.UNSIGNED_BYTE, W, H, gl.NEAREST, new Uint8Array(N));
       tSdf = mkTex(gl.R16F, gl.RED, gl.FLOAT, coast.W2, coast.H2, gl.LINEAR, coast.sdf2x);
@@ -202,42 +237,69 @@
       tEnv2 = mkTex(gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, EW, EH, gl.LINEAR, null);
       vao = gl.createVertexArray(); vaoRoad = gl.createVertexArray(); vaoPoly = gl.createVertexArray();
       rbuf = gl.createBuffer(); roadBuf = gl.createBuffer(); parkBuf = gl.createBuffer(); bldBuf = gl.createBuffer();
-    } catch (e) { glErr = String(e && e.message || e); }
+    } catch (e) { glPending = false; glErr = String(e && e.message || e); }
   } else glErr = 'WebGL2 is not available';
+  function setupPrograms(ps) {
+    [PT, PR, PRoad, PPoly] = ps;
+      for (const n of ['uRes','uOrigin','uView','uScale','uWorldScale','uMap','uSdf','uTerr','uProv','uRelA','uRelB','uPal','uFlags','uMapI','uBorderPx','uBlend','uShowBlend','uEnv','uEnv2','uViewMode','uSun','uStyle','uGeo','uGeoBox','uGeoRef','uGeoKm']) U[n] = gl.getUniformLocation(PT, n);
+      for (const n of ['uRes','uOrigin','uView','uScale','uWorldScale','uMap','uSdf','uSeed','uViewMode','uCoastRough','uGeo','uGeoBox','uGeoRef','uGeoKm']) UR[n] = gl.getUniformLocation(PR, n);
+      for (const n of ['uRes','uOrigin','uView','uScale','uWorldScale','uMap','uSdf','uViewMode','uPass','uCoastRough','uGeo','uGeoBox','uGeoRef','uGeoKm']) URd[n] = gl.getUniformLocation(PRoad, n);
+      for (const n of ['uRes','uOrigin','uView','uScale','uViewMode','uGeo','uGeoBox','uGeoRef','uGeoKm']) UP[n] = gl.getUniformLocation(PPoly, n);
+  }
+  /* once the shaders exist, upload everything that changed meanwhile and draw */
+  function glReady() {
+    gl.bindTexture(gl.TEXTURE_2D, tSdf); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, coast.W2, coast.H2, gl.RED, gl.FLOAT, coast.sdf2x);
+    initCopyProg(); raster(); envDirty = true; relAll(); markRoads(); askO(); postState();
+  }
 
-  let dirty = null, palDirty = true;
+  let dirty = null, palDirty = true, envRect = null, polyLast = 0, polyT = 0;
   function raster(x0 = 0, y0 = 0, x1 = W - 1, y1 = H - 1) {
     x0 = Math.max(0, (x0 | 0) - 6); y0 = Math.max(0, (y0 | 0) - 6); x1 = Math.min(W - 1, (x1 | 0) + 6); y1 = Math.min(H - 1, (y1 | 0) + 6);
-    if (x0 === 0 && y0 === 0 && x1 === W - 1 && y1 === H - 1) palDirty = true;
+    const full = x0 === 0 && y0 === 0 && x1 === W - 1 && y1 === H - 1;
+    if (full) palDirty = true;
     dirty = dirty ? {x0:Math.min(dirty.x0,x0),y0:Math.min(dirty.y0,y0),x1:Math.max(dirty.x1,x1),y1:Math.max(dirty.y1,y1)} : {x0,y0,x1,y1};
-    ask();
+    if (full) ask(); else askRect(x0, y0, x1, y1);
+  }
+  /* a brush/climate edit of the half-resolution layers: upload and redraw just that patch */
+  function envMark(ex0, ey0, ex1, ey1) {
+    ex0 = Math.max(0, Math.floor(ex0) - 1); ey0 = Math.max(0, Math.floor(ey0) - 1); ex1 = Math.min(EW - 1, Math.ceil(ex1) + 1); ey1 = Math.min(EH - 1, Math.ceil(ey1) + 1);
+    if (ex0 > ex1 || ey0 > ey1) return;
+    envRect = envRect ? {x0:Math.min(envRect.x0,ex0),y0:Math.min(envRect.y0,ey0),x1:Math.max(envRect.x1,ex1),y1:Math.max(envRect.y1,ey1)} : {x0:ex0,y0:ey0,x1:ex1,y1:ey1};
+    askRect(ex0 * 2, ey0 * 2, ex1 * 2 + 1, ey1 * 2 + 1);
   }
   function markRoads() { roadDirty = true; polyDirty = true; roadLabelsCache = null; ask(); }
+  let upBuf = new Uint8Array(0);
+  const upTmp = n => upBuf.length >= n ? upBuf : (upBuf = new Uint8Array(n));
   function upload(t, A, r) {
-    const w = r.x1 - r.x0 + 1, h = r.y1 - r.y0 + 1, b = new Uint8Array(w * h);
+    const w = r.x1 - r.x0 + 1, h = r.y1 - r.y0 + 1, b = upTmp(w * h);
     for (let y = 0; y < h; y++) { const o = (r.y0 + y) * W + r.x0; for (let x = 0; x < w; x++) { const d = dil[o + x]; b[y * w + x] = d >= 0 ? A[d] : 0; } }
     gl.bindTexture(gl.TEXTURE_2D, t); gl.texSubImage2D(gl.TEXTURE_2D, 0, r.x0, r.y0, w, h, gl.RED_INTEGER, gl.UNSIGNED_BYTE, b);
   }
+  const envBuf = new Uint8Array(EN * 4), envBuf2 = new Uint8Array(EN * 4);
+  function uploadEnv(r) {
+    for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0, i = y * EW + r.x0, o = i * 4; x <= r.x1; x++, i++, o += 4) {
+      envBuf[o] = elevL[i]; envBuf[o + 1] = moistL[i]; envBuf[o + 2] = varL[i]; envBuf[o + 3] = 255;
+      envBuf2[o] = tempL[i]; envBuf2[o + 1] = snowL[i]; envBuf2[o + 2] = 128; envBuf2[o + 3] = 255;
+    }
+    const w = r.x1 - r.x0 + 1, h = r.y1 - r.y0 + 1;
+    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, EW); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, r.x0); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, r.y0);
+    gl.bindTexture(gl.TEXTURE_2D, tEnv); gl.texSubImage2D(gl.TEXTURE_2D, 0, r.x0, r.y0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, envBuf);
+    gl.bindTexture(gl.TEXTURE_2D, tEnv2); gl.texSubImage2D(gl.TEXTURE_2D, 0, r.x0, r.y0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, envBuf2);
+    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+  }
   function flushGL() {
     if (!PT) return;
+    flushRelief();
     if (dirty) {
       upload(tTerr, terr, dirty); upload(tProv, prov, dirty);
-      const r = dirty, w = r.x1 - r.x0 + 1, h = r.y1 - r.y0 + 1, b = new Uint8Array(w * h);
-      for (let y = 0; y < h; y++) b.set(blendL.subarray((r.y0 + y) * W + r.x0, (r.y0 + y) * W + r.x0 + w), y * w);
-      gl.bindTexture(gl.TEXTURE_2D, tBlend); gl.texSubImage2D(gl.TEXTURE_2D, 0, r.x0, r.y0, w, h, gl.RED, gl.UNSIGNED_BYTE, b);
+      const r = dirty, w = r.x1 - r.x0 + 1, h = r.y1 - r.y0 + 1;
+      gl.pixelStorei(gl.UNPACK_ROW_LENGTH, W); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, r.x0); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, r.y0);
+      gl.bindTexture(gl.TEXTURE_2D, tBlend); gl.texSubImage2D(gl.TEXTURE_2D, 0, r.x0, r.y0, w, h, gl.RED, gl.UNSIGNED_BYTE, blendL);
+      gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
       dirty = null;
     }
-    if (envDirty) {
-      envDirty = false;
-      const b = new Uint8Array(EN * 4), b2 = new Uint8Array(EN * 4);
-      for (let i = 0; i < EN; i++) {
-        const o = i * 4;
-        b[o] = elevL[i]; b[o + 1] = moistL[i]; b[o + 2] = varL[i]; b[o + 3] = 255;
-        b2[o] = tempL[i]; b2[o + 1] = snowL[i]; b2[o + 2] = 128; b2[o + 3] = 255;
-      }
-      gl.bindTexture(gl.TEXTURE_2D, tEnv); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, EW, EH, gl.RGBA, gl.UNSIGNED_BYTE, b);
-      gl.bindTexture(gl.TEXTURE_2D, tEnv2); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, EW, EH, gl.RGBA, gl.UNSIGNED_BYTE, b2);
-    }
+    if (envDirty) { envDirty = false; envRect = null; uploadEnv({x0:0, y0:0, x1:EW - 1, y1:EH - 1}); }
+    else if (envRect) { uploadEnv(envRect); envRect = null; }
     if (palDirty) {
       palDirty = false;
       const b = new Uint8Array(256 * 3 * 4);
@@ -252,83 +314,212 @@
     }
     if (roadDirty) {
       roadDirty = false;
-      const data = VMStreets.buildRoadMesh(S.roads, land, S.lines, W, H);
+      const data = VMStreets.buildRoadMesh(S.roads, land, S.lines, W, H, { showRoads: V.roads, showRail: V.rail });
       roadCount = data.length / 9;
       gl.bindBuffer(gl.ARRAY_BUFFER, roadBuf); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
     }
+    /* building footprints are the slowest thing to rebuild: while a road is being dragged, at most every 150 ms */
     if (polyDirty) {
-      polyDirty = false;
-      const res = VMStreets.deriveBuildingsAndParks(S.roads, S.parks, S.cities, S.districts, land, W, H);
-      parkCount = res.parkData.length / 7; bldCount = res.bldData.length / 7;
-      gl.bindBuffer(gl.ARRAY_BUFFER, parkBuf); gl.bufferData(gl.ARRAY_BUFFER, res.parkData, gl.STATIC_DRAW);
-      gl.bindBuffer(gl.ARRAY_BUFFER, bldBuf); gl.bufferData(gl.ARRAY_BUFFER, res.bldData, gl.STATIC_DRAW);
+      const wait = mode === 'dragPt' && !exporting ? 150 - (performance.now() - polyLast) : 0;
+      if (wait > 0) { clearTimeout(polyT); polyT = setTimeout(ask, wait); }
+      else {
+        polyDirty = false; polyLast = performance.now();
+        const res = VMStreets.deriveBuildingsAndParks(S.roads, S.parks, S.cities, S.districts, land, W, H);
+        parkCount = res.parkData.length / 9; bldCount = res.bldData.length / 9;
+        gl.bindBuffer(gl.ARRAY_BUFFER, parkBuf); gl.bufferData(gl.ARRAY_BUFFER, res.parkData, gl.STATIC_DRAW);
+        gl.bindBuffer(gl.ARRAY_BUFFER, bldBuf); gl.bufferData(gl.ARRAY_BUFFER, res.bldData, gl.STATIC_DRAW);
+      }
     }
   }
 
-  let terrDirty = true;
-  function blur(a, b, r, horiz) {
+  /* ---------- relief fields: windowed, incremental, reusing its buffers ----------
+     A terrain edit only changes the relief within REL_SUP cells of it (the widest blur), so only that
+     neighbourhood is recomputed, inside a window REL_PAD wider so the window's own edges never reach it. */
+  const REL_SUP = 20, REL_PAD = 24, GL_PAD = 30;
+  const relA = new Uint8Array(N * 4), relB = new Uint8Array(N * 4);
+  let relRect = null, rs = null, rsN = 0, rsFree = 0, vstamp = null, vq = null, vsid = 0;
+  const clampR = (x0, y0, x1, y1) => ({x0:Math.max(0, Math.floor(x0)), y0:Math.max(0, Math.floor(y0)), x1:Math.min(W - 1, Math.ceil(x1)), y1:Math.min(H - 1, Math.ceil(y1))});
+  function relMark(x0, y0, x1, y1) {
+    const r = clampR(x0 - REL_SUP, y0 - REL_SUP, x1 + REL_SUP, y1 + REL_SUP);
+    if (r.x0 > r.x1 || r.y0 > r.y1) return;
+    relRect = relRect ? {x0:Math.min(relRect.x0, r.x0), y0:Math.min(relRect.y0, r.y0), x1:Math.max(relRect.x1, r.x1), y1:Math.max(relRect.y1, r.y1)} : r;
+    needGL = true;
+  }
+  function relAll() { relRect = {x0:0, y0:0, x1:W - 1, y1:H - 1}; ask(); }
+  const polyBox = pts => { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const p of pts || []) { if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; } return [x0, y0, x1, y1]; };
+  const relPoly = pts => { if (pts && pts.length) { const b = polyBox(pts); relMark(b[0], b[1], b[2], b[3]); } };
+  const relCity = (c, r) => { const rad = Math.ceil(r || c.radius || 12) + 1; relMark(c.x - rad, c.y - rad, c.x + rad, c.y + rad); };
+  /* what the relief depends on besides the painted layers: terrain kinds, city styles/extents, districts */
+  /* after the document changed from o to n: recompute the relief only around the cities / districts that differ */
+  function relDiff(o, n) {
+    const tk = x => JSON.stringify((x.terrains || []).map(t => [t.id, t.tex]));
+    if (tk(o) !== tk(n)) { relAll(); return; }
+    const by = (a, sig, mark) => {
+      const m = new Map(); for (const v of a.o) m.set(v.id, v);
+      const seen = new Set();
+      for (const v of a.n) { seen.add(v.id); const w = m.get(v.id); if (!w || sig(w) !== sig(v)) { if (w) mark(w); mark(v); } }
+      for (const w of a.o) if (!seen.has(w.id)) mark(w);
+    };
+    by({o:o.cities || [], n:n.cities || []}, c => JSON.stringify([c.x, c.y, c.radius, c.style]), c => relCity(c));
+    by({o:o.districts || [], n:n.districts || []}, d => JSON.stringify([d.style, d.pts]), d => relPoly(d.pts));
+  }
+  function flushRelief() { if (!relRect) return; const r = relRect; relRect = null; reliefCalc(r); }
+
+  function relScratch(n) {
+    clearTimeout(rsFree);
+    if (rsN < n) { rsN = n; rs = {a:new Float32Array(n), t:new Float32Array(n), s:new Float32Array(n), w:new Float32Array(n), kk:new Uint8Array(n), seen:new Uint8Array(n), st:new Int32Array(n), cs:new Float64Array(W)}; }
+    if (n > 200000) rsFree = setTimeout(() => { rs = null; rsN = 0; }, 5000); // big whole-map buffers aren't kept around
+    return rs;
+  }
+  /* sliding box blurs over a ww×wh window, clamped at the window edges */
+  function boxH(a, b, ww, wh, r) {
     const n = 2 * r + 1;
-    if (horiz) {
-      for (let y = 0; y < H; y++) { let s = 0; const o = y * W; for (let x = -r; x <= r; x++) s += a[o + Math.min(W - 1, Math.max(0, x))]; for (let x = 0; x < W; x++) { b[o + x] = s / n; s += a[o + Math.min(W - 1, x + r + 1)] - a[Math.max(0, x - r)]; } }
-    } else {
-      for (let x = 0; x < W; x++) { let s = 0; for (let y = -r; y <= r; y++) s += a[Math.min(H - 1, Math.max(0, y)) * W + x]; for (let y = 0; y < H; y++) { b[y * W + x] = s / n; s += a[Math.min(H - 1, y + r + 1) * W + x] - a[Math.max(0, y - r) * W + x]; } }
+    for (let y = 0; y < wh; y++) {
+      const o = y * ww; let s = 0;
+      for (let x = -r; x <= r; x++) s += a[o + (x < 0 ? 0 : x >= ww ? ww - 1 : x)];
+      for (let x = 0; x < ww; x++) { b[o + x] = s / n; const xa = x + r + 1, xs = x - r; s += a[o + (xa >= ww ? ww - 1 : xa)] - a[o + (xs < 0 ? 0 : xs)]; }
     }
   }
-  const styleIdOf = s => s === 'european' ? 2 : s === 'asian' ? 3 : s === 'coastal' ? 4 : s === 'industrial' ? 5 : 1;
-  function reliefCalc() {
-    if (!PT) return;
-    const kd = new Uint8Array(256); for (const t of S.terrains) kd[t.id] = KIND[t.tex] ?? 14;
-    let anyB = false; for (let i = 0; i < N; i++) if (blendL[i]) { anyB = true; break; }
-    let bw = null; if (anyB) { bw = new Float32Array(N); const b = new Float32Array(N); for (let i = 0; i < N; i++) bw[i] = blendL[i] / 255; blur(bw, b, 3, true); blur(b, bw, 3, false); }
-    const field = (get, r, passes) => {
-      const a = new Float32Array(N), b = new Float32Array(N); for (let i = 0; i < N; i++) a[i] = land[i] ? get(kd[terr[i]]) : 0;
-      let s = null; if (anyB) { s = a.slice(); for (let p = 0; p < 2; p++) { blur(s, b, 9, true); blur(b, s, 9, false); } }
-      for (let p = 0; p < passes; p++) { blur(a, b, r, true); blur(b, a, r, false); }
-      if (anyB) for (let i = 0; i < N; i++) a[i] += (s[i] - a[i]) * bw[i];
-      return a;
-    };
-    const ch = [[0,4,2],[1,3,2],[2,2,2],[3,2,2]].map(([c,r,passes]) => field(k => RP[k][c], r, passes)), cd = field(k => CITYD[k] || 0, 1, 1);
-    const vm = new Uint8Array(N); for (let i = 0; i < N; i++) vm[i] = land[i] && RP[kd[terr[i]]][4] > 0 ? 1 : 0;
-    const vd = chamferIn(vm), vc = new Float32Array(N), vs = new Float32Array(N), seen = new Uint8Array(N);
-    for (let i = 0; i < N; i++) {
-      if (!vm[i] || seen[i]) continue;
-      const comp = [i]; seen[i] = 1; let mx = 1;
-      for (let q = 0; q < comp.length; q++) {
-        const j = comp[q]; mx = Math.max(mx, vd[j]); const x = j % W;
-        for (const n of [j - 1, j + 1, j - W, j + W]) {
-          if (n < 0 || n >= N || seen[n] || !vm[n] || (n === j - 1 && x === 0) || (n === j + 1 && x === W - 1)) continue;
-          seen[n] = 1; comp.push(n);
-        }
-      }
-      for (const j of comp) { vc[j] = vd[j] / mx; vs[j] = Math.min(1, mx / 40); }
+  function boxV(a, b, ww, wh, r, cs) {
+    const n = 2 * r + 1; cs.fill(0, 0, ww);
+    for (let y = -r; y <= r; y++) { const o = (y < 0 ? 0 : y >= wh ? wh - 1 : y) * ww; for (let x = 0; x < ww; x++) cs[x] += a[o + x]; }
+    for (let y = 0; y < wh; y++) {
+      const o = y * ww, ya = y + r + 1, ys = y - r, oa = (ya >= wh ? wh - 1 : ya) * ww, os = (ys < 0 ? 0 : ys) * ww;
+      for (let x = 0; x < ww; x++) { b[o + x] = cs[x] / n; cs[x] += a[oa + x] - a[os + x]; }
     }
-    { const b = new Float32Array(N); for (let p = 0; p < 2; p++) { blur(vc, b, 3, true); blur(b, vc, 3, false); } blur(vs, b, 2, true); blur(b, vs, 2, false); }
-    const A = new Uint8Array(N * 4), B = new Uint8Array(N * 4);
-    for (let i = 0; i < N; i++) { const o = i * 4; A[o] = ch[0][i] * 255; A[o + 1] = ch[1][i] * 255; A[o + 2] = (ch[2][i] + .5) * 255; A[o + 3] = ch[3][i] * 255; B[o] = vc[i] * 255; B[o + 1] = vs[i] * 255; B[o + 2] = cd[i] * 255; B[o + 3] = 1; }
+  }
+  const styleIdOf = s => {
+    if (s === 'cbd') return 6;
+    if (s === 'historic' || s === 'european') return 2;
+    if (s === 'asian') return 3;
+    if (s === 'port' || s === 'coastal') return 4;
+    if (s === 'industrial' || s === 'transit') return 5;
+    if (s === 'residential' || s === 'suburbs') return 7;
+    if (s === 'civic') return 8;
+    if (s === 'airport') return 9;
+    if (s === 'commercial') return 10;
+    return 1;
+  };
+  function reliefCalc(R) {
+    if (!PT) return;
+    R = R || {x0:0, y0:0, x1:W - 1, y1:H - 1};
+    const kd = new Uint8Array(256), vf = new Uint8Array(256);
+    for (const t of S.terrains) kd[t.id] = KIND[t.tex] ?? 14;
+    for (let i = 0; i < 256; i++) vf[i] = RP[kd[i]][4] > 0 ? 1 : 0;
+    let x0 = Math.max(0, R.x0 - REL_PAD), y0 = Math.max(0, R.y0 - REL_PAD), x1 = Math.min(W - 1, R.x1 + REL_PAD), y1 = Math.min(H - 1, R.y1 + REL_PAD);
+    /* volcano cones are normalised per cone, so any cone reaching the window is taken in whole */
+    let anyV = false;
+    for (let pass = 0; pass < 6; pass++) {
+      let gx0 = x0, gy0 = y0, gx1 = x1, gy1 = y1;
+      for (let y = y0; y <= y1; y++) for (let x = x0, i = y * W + x0; x <= x1; x++, i++) {
+        if (!vf[terr[i]] || !land[i] || (vstamp && vstamp[i] === vsid)) continue;
+        if (!vstamp) { vstamp = new Uint32Array(N); vq = new Int32Array(N); }
+        if (!anyV) { anyV = true; vsid++; }
+        let n = 0, cx0 = x, cy0 = y, cx1 = x, cy1 = y; vq[n++] = i; vstamp[i] = vsid;
+        while (n) {
+          const j = vq[--n], jx = j % W, jy = (j / W) | 0;
+          if (jx < cx0) cx0 = jx; if (jx > cx1) cx1 = jx; if (jy < cy0) cy0 = jy; if (jy > cy1) cy1 = jy;
+          if (jx > 0) { const q = j - 1; if (vstamp[q] !== vsid && land[q] && vf[terr[q]]) { vstamp[q] = vsid; vq[n++] = q; } }
+          if (jx < W - 1) { const q = j + 1; if (vstamp[q] !== vsid && land[q] && vf[terr[q]]) { vstamp[q] = vsid; vq[n++] = q; } }
+          if (j >= W) { const q = j - W; if (vstamp[q] !== vsid && land[q] && vf[terr[q]]) { vstamp[q] = vsid; vq[n++] = q; } }
+          if (j < N - W) { const q = j + W; if (vstamp[q] !== vsid && land[q] && vf[terr[q]]) { vstamp[q] = vsid; vq[n++] = q; } }
+        }
+        gx0 = Math.min(gx0, cx0 - 8); gy0 = Math.min(gy0, cy0 - 8); gx1 = Math.max(gx1, cx1 + 8); gy1 = Math.max(gy1, cy1 + 8);
+      }
+      gx0 = Math.max(0, gx0); gy0 = Math.max(0, gy0); gx1 = Math.min(W - 1, gx1); gy1 = Math.min(H - 1, gy1);
+      if (gx0 === x0 && gy0 === y0 && gx1 === x1 && gy1 === y1) break;
+      x0 = gx0; y0 = gy0; x1 = gx1; y1 = gy1;
+    }
+    const ww = x1 - x0 + 1, wh = y1 - y0 + 1, wn = ww * wh, sc = relScratch(wn);
+    const a = sc.a, t = sc.t, s = sc.s, bw = sc.w, kk = sc.kk, cs = sc.cs;
+    let anyB = false;
+    for (let y = 0, j = 0; y < wh; y++) for (let x = 0, i = (y0 + y) * W + x0; x < ww; x++, i++, j++) {
+      kk[j] = land[i] ? kd[terr[i]] : 255; const b = blendL[i]; bw[j] = b / 255; if (b) anyB = true;
+    }
+    if (anyB) { boxH(bw, t, ww, wh, 3); boxV(t, bw, ww, wh, 3, cs); }
+    const field = (tab, r, passes) => {
+      for (let j = 0; j < wn; j++) a[j] = kk[j] === 255 ? 0 : tab[kk[j]];
+      if (anyB) { s.set(a.subarray(0, wn)); for (let p = 0; p < 2; p++) { boxH(s, t, ww, wh, 9); boxV(t, s, ww, wh, 9, cs); } }
+      for (let p = 0; p < passes; p++) { boxH(a, t, ww, wh, r); boxV(t, a, ww, wh, r, cs); }
+      if (anyB) for (let j = 0; j < wn; j++) a[j] += (s[j] - a[j]) * bw[j];
+    };
+    const ox = R.x0 - x0, oy = R.y0 - y0, rw = R.x1 - R.x0 + 1, rh = R.y1 - R.y0 + 1;
+    const pack = (dst, ch, add) => { for (let y = 0; y < rh; y++) { let j = (oy + y) * ww + ox, o = ((R.y0 + y) * W + R.x0) * 4 + ch; for (let x = 0; x < rw; x++, j++, o += 4) dst[o] = (a[j] + add) * 255; } };
+    [[0,4,2],[1,3,2],[2,2,2],[3,2,2]].forEach(([c, r, passes]) => { field(RP.map(v => v[c]), r, passes); pack(relA, c, c === 2 ? .5 : 0); });
+    field(RP.map((v, i) => CITYD[i] || 0), 1, 1); pack(relB, 2, 0);
+    /* volcano cones: distance to the cone edge, normalised per cone */
+    if (anyV) {
+      const vm = sc.seen; vm.fill(0, 0, wn);
+      for (let j = 0; j < wn; j++) { const q = kk[j]; if (q !== 255 && RP[q][4] > 0) vm[j] = 1; a[j] = vm[j] ? 1e6 : 0; }
+      for (let y = 0; y < wh; y++) for (let x = 0; x < ww; x++) {
+        const i = y * ww + x; let v = a[i]; if (!v) continue;
+        if (x) v = Math.min(v, a[i - 1] + 1);
+        if (y) { v = Math.min(v, a[i - ww] + 1); if (x) v = Math.min(v, a[i - ww - 1] + 1.414); if (x < ww - 1) v = Math.min(v, a[i - ww + 1] + 1.414); }
+        a[i] = v;
+      }
+      for (let y = wh - 1; y >= 0; y--) for (let x = ww - 1; x >= 0; x--) {
+        const i = y * ww + x; let v = a[i]; if (!v) continue;
+        if (x < ww - 1) v = Math.min(v, a[i + 1] + 1);
+        if (y < wh - 1) { v = Math.min(v, a[i + ww] + 1); if (x < ww - 1) v = Math.min(v, a[i + ww + 1] + 1.414); if (x) v = Math.min(v, a[i + ww - 1] + 1.414); }
+        a[i] = v;
+      }
+      s.fill(0, 0, wn); bw.fill(0, 0, wn);
+      const st = sc.st;
+      for (let i = 0; i < wn; i++) {
+        if (vm[i] !== 1) continue;
+        let n = 0, cnt = 0, mx = 1; st[n++] = i; vm[i] = 2;
+        /* collect the cone into the tail of st (grows downward from wn) while the stack grows up from 0 */
+        while (n) {
+          const j = st[--n]; st[wn - 1 - cnt++] = j; if (a[j] > mx) mx = a[j]; const x = j % ww;
+          if (x > 0 && vm[j - 1] === 1) { vm[j - 1] = 2; st[n++] = j - 1; }
+          if (x < ww - 1 && vm[j + 1] === 1) { vm[j + 1] = 2; st[n++] = j + 1; }
+          if (j >= ww && vm[j - ww] === 1) { vm[j - ww] = 2; st[n++] = j - ww; }
+          if (j < wn - ww && vm[j + ww] === 1) { vm[j + ww] = 2; st[n++] = j + ww; }
+        }
+        const vsv = Math.min(1, mx / 40);
+        for (let q = 0; q < cnt; q++) { const j = st[wn - 1 - q]; s[j] = a[j] / mx; bw[j] = vsv; }
+      }
+      for (let p = 0; p < 2; p++) { boxH(s, t, ww, wh, 3); boxV(t, s, ww, wh, 3, cs); }
+      boxH(bw, t, ww, wh, 2); boxV(t, bw, ww, wh, 2, cs);
+      a.set(s.subarray(0, wn)); pack(relB, 0, 0); a.set(bw.subarray(0, wn)); pack(relB, 1, 0);
+    } else for (let y = 0; y < rh; y++) for (let x = 0, o = ((R.y0 + y) * W + R.x0) * 4; x < rw; x++, o += 4) { relB[o] = 0; relB[o + 1] = 0; }
+    for (let y = 0; y < rh; y++) for (let x = 0, o = ((R.y0 + y) * W + R.x0) * 4 + 3; x < rw; x++, o += 4) relB[o] = 1;
     for (const c of S.cities) {
       const sid = styleIdOf(c.style); if (sid === 1) continue;
       const rad = Math.ceil(c.radius || 12), r2 = rad * rad;
-      const x0 = Math.max(0, Math.floor(c.x - rad)), x1 = Math.min(W - 1, Math.ceil(c.x + rad));
-      const y0 = Math.max(0, Math.floor(c.y - rad)), y1 = Math.min(H - 1, Math.ceil(c.y + rad));
-      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if ((x - c.x) ** 2 + (y - c.y) ** 2 <= r2) B[(y * W + x) * 4 + 3] = sid;
+      const cx0 = Math.max(R.x0, Math.floor(c.x - rad)), cx1 = Math.min(R.x1, Math.ceil(c.x + rad));
+      const cy0 = Math.max(R.y0, Math.floor(c.y - rad)), cy1 = Math.min(R.y1, Math.ceil(c.y + rad));
+      for (let y = cy0; y <= cy1; y++) for (let x = cx0; x <= cx1; x++) if ((x - c.x) ** 2 + (y - c.y) ** 2 <= r2) relB[(y * W + x) * 4 + 3] = sid;
     }
     for (const D of S.districts || []) {
       const pts = D.pts; if (!pts || pts.length < 3) continue;
-      const sid = styleIdOf(D.style);
-      let a = H, b = 0; for (const p of pts) { a = Math.min(a, p[1]); b = Math.max(b, p[1]); }
-      for (let y = Math.max(0, Math.floor(a)); y <= Math.min(H - 1, Math.ceil(b)); y++) {
+      const zKey = D.zone || D.style || 'midrise';
+      const sid = styleIdOf(zKey);
+      const zMeta = VMStreets.DISTRICT_ZONES[zKey];
+      const zDens = zMeta ? Math.round(zMeta.density * 255) : 0;
+      let pa = H, pb = 0; for (const p of pts) { pa = Math.min(pa, p[1]); pb = Math.max(pb, p[1]); }
+      for (let y = Math.max(R.y0, Math.floor(pa)); y <= Math.min(R.y1, Math.ceil(pb)); y++) {
         const yc = y + .5, xs = [];
         for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xa,ya] = pts[j], [xb,yb] = pts[i]; if ((ya <= yc) !== (yb <= yc)) xs.push(xa + (yc - ya) / (yb - ya) * (xb - xa)); }
         xs.sort((m,n) => m - n);
-        for (let q = 0; q + 1 < xs.length; q += 2) { const xa = Math.max(0, Math.ceil(xs[q] - .5)), xb = Math.min(W - 1, Math.floor(xs[q + 1] - .5)); for (let x = xa; x <= xb; x++) B[(y * W + x) * 4 + 3] = sid; }
+        for (let q = 0; q + 1 < xs.length; q += 2) {
+          const xa = Math.max(R.x0, Math.ceil(xs[q] - .5)), xb = Math.min(R.x1, Math.floor(xs[q + 1] - .5));
+          for (let x = xa; x <= xb; x++) {
+            const idx = (y * W + x) * 4;
+            relB[idx + 3] = sid;
+            if (zDens && relB[idx + 2] > 20) relB[idx + 2] = Math.max(relB[idx + 2], zDens);
+          }
+        }
       }
     }
-    gl.bindTexture(gl.TEXTURE_2D, tRelA); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, A);
-    gl.bindTexture(gl.TEXTURE_2D, tRelB); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, B);
-    ask();
+    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, W); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, R.x0); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, R.y0);
+    gl.bindTexture(gl.TEXTURE_2D, tRelA); gl.texSubImage2D(gl.TEXTURE_2D, 0, R.x0, R.y0, rw, rh, gl.RGBA, gl.UNSIGNED_BYTE, relA);
+    gl.bindTexture(gl.TEXTURE_2D, tRelB); gl.texSubImage2D(gl.TEXTURE_2D, 0, R.x0, R.y0, rw, rh, gl.RGBA, gl.UNSIGNED_BYTE, relB);
+    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+    askRect(R.x0, R.y0, R.x1, R.y1);
   }
 
-  const riverCache = new WeakMap();
+  const riverCache = new WeakMap(); let rivMesh = {pc:-1, gs:[]};
   function riverGeom(L) {
     let g = riverCache.get(L); if (g && g.src === L.pts && g.w === L.width) return g;
     let p = smooth(L).slice();
@@ -343,15 +534,15 @@
   function geoUni(u, g) { gl.uniform4f(u.uGeo, g ? 1 : 0, g ? g.region : 0, g ? g.pc : 0, 0); if (g) { gl.uniform4f(u.uGeoBox, ...g.box); gl.uniform4f(u.uGeoRef, ...g.ref); gl.uniform1f(u.uGeoKm, g.km); } }
   const viewModeNum = () => V.mode === 'map' ? 1 : V.mode === 'hybrid' ? 2 : V.mode === 'topo' ? 3 : V.mode === 'pol' ? 4 : 0;
 
-  function drawPolyPass(buf, count, w, h, vx, vy, vk, sc, geo, vm) {
+  function drawPolyPass(buf, count, w, h, vx, vy, vk, sc, geo, vm, ox, oy) {
     if (!PPoly || !count) return;
     gl.useProgram(PPoly); gl.bindVertexArray(vaoPoly); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    const lPos = gl.getAttribLocation(PPoly, 'aPos'), lCol = gl.getAttribLocation(PPoly, 'aCol'), lKind = gl.getAttribLocation(PPoly, 'aKind');
-    gl.enableVertexAttribArray(lPos); gl.enableVertexAttribArray(lCol); gl.enableVertexAttribArray(lKind);
-    gl.vertexAttribPointer(lPos, 2, gl.FLOAT, false, 28, 0); gl.vertexAttribPointer(lCol, 4, gl.FLOAT, false, 28, 8); gl.vertexAttribPointer(lKind, 1, gl.FLOAT, false, 28, 24);
-    gl.uniform2f(UP.uRes, w, h); gl.uniform3f(UP.uView, vx, vy, vk); gl.uniform1f(UP.uScale, sc); gl.uniform1f(UP.uViewMode, vm); geoUni(UP, geo);
+    const lPos = gl.getAttribLocation(PPoly, 'aPos'), lCol = gl.getAttribLocation(PPoly, 'aCol'), lKind = gl.getAttribLocation(PPoly, 'aKind'), lUV = gl.getAttribLocation(PPoly, 'aUV');
+    gl.enableVertexAttribArray(lPos); gl.enableVertexAttribArray(lCol); gl.enableVertexAttribArray(lKind); gl.enableVertexAttribArray(lUV);
+    gl.vertexAttribPointer(lPos, 2, gl.FLOAT, false, 36, 0); gl.vertexAttribPointer(lCol, 4, gl.FLOAT, false, 36, 8); gl.vertexAttribPointer(lKind, 1, gl.FLOAT, false, 36, 24); gl.vertexAttribPointer(lUV, 2, gl.FLOAT, false, 36, 28);
+    gl.uniform2f(UP.uRes, w, h); gl.uniform2f(UP.uOrigin, ox, oy); gl.uniform3f(UP.uView, vx, vy, vk); gl.uniform1f(UP.uScale, sc); gl.uniform1f(UP.uViewMode, vm); geoUni(UP, geo);
     gl.drawArrays(gl.TRIANGLES, 0, count);
-    gl.disableVertexAttribArray(lPos); gl.disableVertexAttribArray(lCol); gl.disableVertexAttribArray(lKind);
+    gl.disableVertexAttribArray(lPos); gl.disableVertexAttribArray(lCol); gl.disableVertexAttribArray(lKind); gl.disableVertexAttribArray(lUV);
   }
 
   function activeOverlay() {
@@ -368,12 +559,13 @@
   function drawGL(w, h, vx, vy, vk, sc, geo) {
     if (!PT) return;
     const vm = viewModeNum(), E = S.env || defaultEnv();
+    const ox = -vx / vk, oy = -vy / vk, ws = E.worldScale || 1.0;
     const az = E.sunAz * Math.PI / 180, alt = E.sunAlt * Math.PI / 180;
     const sx = Math.cos(alt) * Math.sin(az), sy = -Math.cos(alt) * Math.cos(az), sz = Math.sin(alt);
     const ov = activeOverlay();
     gl.viewport(0, 0, w, h); gl.useProgram(PT); gl.bindVertexArray(vao);
     const bind = (u, t, unit) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(u, unit); };
-    gl.uniform2f(U.uRes, w, h); gl.uniform3f(U.uView, vx, vy, vk); gl.uniform1f(U.uScale, sc); gl.uniform2f(U.uMap, W, H); gl.uniform2i(U.uMapI, W, H); gl.uniform1f(U.uBorderPx, 1.15 * sc);
+    gl.uniform2f(U.uRes, w, h); gl.uniform2f(U.uOrigin, ox, oy); gl.uniform3f(U.uView, vx, vy, vk); gl.uniform1f(U.uScale, sc); gl.uniform1f(U.uWorldScale, ws); gl.uniform2f(U.uMap, W, H); gl.uniform2i(U.uMapI, W, H); gl.uniform1f(U.uBorderPx, 1.15 * sc);
     gl.uniform4f(U.uFlags, V.terrain ? 1 : 0, showProv() ? 1 : 0, V.alpha, V.borders ? 1 : 0);
     gl.uniform1f(U.uViewMode, vm); gl.uniform4f(U.uSun, sx, sy, sz, E.relief); gl.uniform4f(U.uStyle, E.softness, E.contours ? 1 : 0, E.coastRough, ov);
     bind(U.uSdf, tSdf, 0); bind(U.uTerr, tTerr, 1); bind(U.uProv, tProv, 2); bind(U.uRelA, tRelA, 3); bind(U.uRelB, tRelB, 4); bind(U.uPal, tPal, 5); bind(U.uBlend, tBlend, 6); bind(U.uEnv, tEnv, 7); bind(U.uEnv2, tEnv2, 8);
@@ -381,39 +573,42 @@
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    if (V.roads && parkCount) drawPolyPass(parkBuf, parkCount, w, h, vx, vy, vk, sc, geo, vm);
+    if ((V.roads || V.rail) && parkCount) drawPolyPass(parkBuf, parkCount, w, h, vx, vy, vk, sc, geo, vm, ox, oy);
     if (V.lines && S.lines.length) {
-      gl.useProgram(PR); gl.uniform2f(UR.uRes, w, h); gl.uniform3f(UR.uView, vx, vy, vk); gl.uniform1f(UR.uScale, sc); gl.uniform2f(UR.uMap, W, H);
+      gl.useProgram(PR); gl.uniform2f(UR.uRes, w, h); gl.uniform2f(UR.uOrigin, ox, oy); gl.uniform3f(UR.uView, vx, vy, vk); gl.uniform1f(UR.uScale, sc); gl.uniform1f(UR.uWorldScale, ws); gl.uniform2f(UR.uMap, W, H);
       gl.uniform1f(UR.uViewMode, vm); gl.uniform1f(UR.uCoastRough, E.coastRough); bind(UR.uSdf, tSdf, 0); geoUni(UR, geo);
       gl.bindBuffer(gl.ARRAY_BUFFER, rbuf);
       const lp = gl.getAttribLocation(PR, 'aPos'), lu = gl.getAttribLocation(PR, 'aUV'), lh = gl.getAttribLocation(PR, 'aHw');
       gl.enableVertexAttribArray(lp); gl.enableVertexAttribArray(lu); gl.enableVertexAttribArray(lh);
       gl.vertexAttribPointer(lp, 2, gl.FLOAT, false, 20, 0); gl.vertexAttribPointer(lu, 2, gl.FLOAT, false, 20, 8); gl.vertexAttribPointer(lh, 1, gl.FLOAT, false, 20, 16);
       const pcell = geo ? geo.pc : 1 / (vk * sc);
-      for (const L of S.lines) {
-        if (L.kind !== 'river') continue;
-        const g = riverGeom(L); if (g.p.length < 2) continue;
-        const n = g.p.length, v = new Float32Array(n * 10);
-        for (let i = 0; i < n; i++) {
-          const hv = Math.max(g.hw[i] * 2.3, .6 * pcell), half = hv * 4.2 + 2 * pcell, [x, y] = g.p[i], [nx, ny] = g.nrm[i];
-          v.set([x + nx * half, y + ny * half, g.cum[i], half, g.hw[i], x - nx * half, y - ny * half, g.cum[i], -half, g.hw[i]], i * 10);
+      /* every river's strip in one buffer, rebuilt only when the rivers or the zoom change */
+      const gs = []; for (const L of S.lines) if (L.kind === 'river') { const g = riverGeom(L); if (g.p.length >= 2) gs.push(g); }
+      if (rivMesh.pc !== pcell || rivMesh.gs.length !== gs.length || gs.some((g, i) => g !== rivMesh.gs[i])) {
+        let tot = 0; for (const g of gs) tot += g.p.length * 10;
+        const v = new Float32Array(tot); let o = 0;
+        for (const g of gs) for (let i = 0; i < g.p.length; i++, o += 10) {
+          const hv = Math.max(g.hw[i] * 2.3, .6 * pcell), half = hv * 4.2 + 2 * pcell, x = g.p[i][0], y = g.p[i][1], nx = g.nrm[i][0], ny = g.nrm[i][1];
+          v[o] = x + nx * half; v[o + 1] = y + ny * half; v[o + 2] = g.cum[i]; v[o + 3] = half; v[o + 4] = g.hw[i];
+          v[o + 5] = x - nx * half; v[o + 6] = y - ny * half; v[o + 7] = g.cum[i]; v[o + 8] = -half; v[o + 9] = g.hw[i];
         }
-        gl.bufferData(gl.ARRAY_BUFFER, v, gl.STREAM_DRAW); gl.uniform1f(UR.uSeed, g.seed); gl.drawArrays(gl.TRIANGLE_STRIP, 0, n * 2);
+        gl.bufferData(gl.ARRAY_BUFFER, v, gl.DYNAMIC_DRAW); rivMesh = {pc:pcell, gs};
       }
+      for (let k0 = 0, i = 0; i < gs.length; k0 += gs[i].p.length * 2, i++) { gl.uniform1f(UR.uSeed, gs[i].seed); gl.drawArrays(gl.TRIANGLE_STRIP, k0, gs[i].p.length * 2); }
       gl.disableVertexAttribArray(lp); gl.disableVertexAttribArray(lu); gl.disableVertexAttribArray(lh);
     }
-    if (V.roads && roadCount && PRoad) {
+    if ((V.roads || V.rail) && roadCount && PRoad) {
       gl.useProgram(PRoad); gl.bindVertexArray(vaoRoad); gl.bindBuffer(gl.ARRAY_BUFFER, roadBuf);
       const lC = gl.getAttribLocation(PRoad, 'aCenter'), lN = gl.getAttribLocation(PRoad, 'aNormal'), lS = gl.getAttribLocation(PRoad, 'aSide'), lA = gl.getAttribLocation(PRoad, 'aAlong'), lM = gl.getAttribLocation(PRoad, 'aMeta');
       gl.enableVertexAttribArray(lC); gl.enableVertexAttribArray(lN); gl.enableVertexAttribArray(lS); gl.enableVertexAttribArray(lA); gl.enableVertexAttribArray(lM);
       gl.vertexAttribPointer(lC, 2, gl.FLOAT, false, 36, 0); gl.vertexAttribPointer(lN, 2, gl.FLOAT, false, 36, 8); gl.vertexAttribPointer(lS, 1, gl.FLOAT, false, 36, 16); gl.vertexAttribPointer(lA, 1, gl.FLOAT, false, 36, 20); gl.vertexAttribPointer(lM, 4, gl.FLOAT, false, 36, 24);
-      gl.uniform2f(URd.uRes, w, h); gl.uniform3f(URd.uView, vx, vy, vk); gl.uniform1f(URd.uScale, sc); gl.uniform2f(URd.uMap, W, H);
+      gl.uniform2f(URd.uRes, w, h); gl.uniform2f(URd.uOrigin, ox, oy); gl.uniform3f(URd.uView, vx, vy, vk); gl.uniform1f(URd.uScale, sc); gl.uniform1f(URd.uWorldScale, ws); gl.uniform2f(URd.uMap, W, H);
       gl.uniform1f(URd.uViewMode, vm); gl.uniform1f(URd.uCoastRough, E.coastRough); bind(URd.uSdf, tSdf, 0); geoUni(URd, geo);
       if (vm > .5) { gl.uniform1f(URd.uPass, 0); gl.drawArrays(gl.TRIANGLES, 0, roadCount); gl.uniform1f(URd.uPass, 1); gl.drawArrays(gl.TRIANGLES, 0, roadCount); }
       else { gl.uniform1f(URd.uPass, 1); gl.drawArrays(gl.TRIANGLES, 0, roadCount); }
       gl.disableVertexAttribArray(lC); gl.disableVertexAttribArray(lN); gl.disableVertexAttribArray(lS); gl.disableVertexAttribArray(lA); gl.disableVertexAttribArray(lM);
     }
-    if (V.roads && V.buildings && bldCount) drawPolyPass(bldBuf, bldCount, w, h, vx, vy, vk, sc, geo, vm);
+    if (V.roads && V.buildings && bldCount) drawPolyPass(bldBuf, bldCount, w, h, vx, vy, vk, sc, geo, vm, ox, oy);
     gl.disable(gl.BLEND);
   }
   const showProv = () => V.provFill || V.mode === 'pol' || tab === 'prov';
@@ -449,14 +644,94 @@
   /* ---------- view ---------- */
   const cv = $('#map'), ctx = cv.getContext('2d'), stage = $('#stage');
   let k = 1, px = 0, py = 0, cw = 0, ch = 0, dpr = 1, moved = false, need = true, needGL = true, mouse = null;
-  const ask = () => { need = true; needGL = true; }, askO = () => { need = true; };
-  function fit() { k = Math.min(cw / W, ch / H) * .94; px = (cw - W * k) / 2; py = (ch - H * k) / 2; ask(); }
+  /* redraw requests: ask = everything; askRect = only part of the terrain (map cells); askO = the label/marker
+     layer; askC = only the cursor and in-progress shapes drawn over it */
+  let glFull = true, glRects = [], baseDirty = true;
+  const ask = () => { need = true; needGL = true; glFull = true; baseDirty = true; }, askO = () => { need = true; baseDirty = true; }, askC = () => { need = true; };
+  function askRect(x0, y0, x1, y1) { needGL = true; need = true; if (!glFull) glRects.push([x0 - GL_PAD, y0 - GL_PAD, x1 + GL_PAD, y1 + GL_PAD]); }
+  const snapPx = v => Math.round(v * dpr) / dpr;
+
+  /* The finished terrain picture is kept in a texture (cache). An edit redraws only the patch it touched,
+     a pan slides the cached picture and draws only the strip that came into view; zooming draws a
+     half-resolution preview until it settles, then one full-quality frame. */
+  let PC = null, UC = {}, fbA = null, fbB = null, fbL = null, cacheOk = false, cV = {px:0, py:0, k:0};
+  function initCopyProg() {
+    try {
+      PC = mkProg('#version 300 es\nvoid main(){vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);gl_Position=vec4(p,0.,1.);}',
+        '#version 300 es\nprecision highp float;uniform sampler2D uTex;uniform vec2 uOff,uDst;out vec4 o;void main(){o=vec4(texture(uTex,(gl_FragCoord.xy-uOff)/uDst).rgb,1.);}');
+      for (const n of ['uTex','uOff','uDst']) UC[n] = gl.getUniformLocation(PC, n);
+    } catch (e) { PC = null; }
+  }
+  function mkFbo(w, h) {
+    const tex = mkTex(gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, w, h, gl.LINEAR, null), fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE; gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (!ok) { gl.deleteFramebuffer(fb); gl.deleteTexture(tex); return null; }
+    return {fb, tex, w, h};
+  }
+  const dropFbo = f => { if (f) { gl.deleteFramebuffer(f.fb); gl.deleteTexture(f.tex); } return null; };
+  function blitTex(src, dst, w, h, ox, oy) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, dst ? dst.fb : null); gl.viewport(0, 0, w, h); gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND);
+    gl.useProgram(PC); gl.bindVertexArray(vao); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, src.tex); gl.uniform1i(UC.uTex, 0);
+    gl.uniform2f(UC.uOff, ox, oy); gl.uniform2f(UC.uDst, w, h); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  /* draw the map into the bound target, limited to screen rects (top-left origin, device px), in bands so no single draw runs long */
+  function drawRects(rs, w, h, vx, vy, vk, sc) {
+    gl.enable(gl.SCISSOR_TEST);
+    for (const [x0, y0, x1, y1] of rs) for (let y = y0; y < y1; y += 256) {
+      const yb = Math.min(y1, y + 256); gl.scissor(x0, h - yb, x1 - x0, yb - y); drawGL(w, h, vx, vy, vk, sc); gl.flush();
+    }
+    gl.disable(gl.SCISSOR_TEST);
+  }
+  function renderGL() {
+    const w = Math.max(1, Math.round(cw * dpr)), h = Math.max(1, Math.round(ch * dpr));
+    if (glc.width !== w || glc.height !== h) { glc.width = w; glc.height = h; }
+    flushGL();
+    if (!PC) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); drawGL(w, h, px, py, k, dpr); return; }
+    if (!fbA || fbA.w !== w || fbA.h !== h) { fbA = dropFbo(fbA); fbB = dropFbo(fbB); fbA = mkFbo(w, h); fbB = mkFbo(w, h); cacheOk = false; }
+    if (!fbA || !fbB) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); drawGL(w, h, px, py, k, dpr); return; }
+    const full = glFull || !cacheOk, rects = glRects; glFull = false; glRects = [];
+    const toScreen = r => { const x0 = Math.max(0, Math.floor((px + r[0] * k) * dpr) - 2), y0 = Math.max(0, Math.floor((py + r[1] * k) * dpr) - 2), x1 = Math.min(w, Math.ceil((px + (r[2] + 1) * k) * dpr) + 2), y1 = Math.min(h, Math.ceil((py + (r[3] + 1) * k) * dpr) + 2); return x1 > x0 && y1 > y0 ? [x0, y0, x1, y1] : null; };
+    const dx = Math.round((px - cV.px) * dpr), dy = Math.round((py - cV.py) * dpr);
+    const same = !full && cV.k === k && cV.px === px && cV.py === py;
+    const slide = !full && !same && cV.k === k && Math.abs((px - cV.px) * dpr - dx) < 1e-3 && Math.abs((py - cV.py) * dpr - dy) < 1e-3 && Math.abs(dx) < w && Math.abs(dy) < h;
+    let scr = rects.map(toScreen).filter(Boolean), area = 0; for (const r of scr) area += (r[2] - r[0]) * (r[3] - r[1]);
+    if (scr.length > 6 || area > w * h) { let a0 = w, b0 = h, a1 = 0, b1 = 0; for (const r of scr) { a0 = Math.min(a0, r[0]); b0 = Math.min(b0, r[1]); a1 = Math.max(a1, r[2]); b1 = Math.max(b1, r[3]); } scr = [[a0, b0, a1, b1]]; area = (a1 - a0) * (b1 - b0); }
+    if (same && !(lowQ && area > w * h * .35)) {
+      if (scr.length) { gl.bindFramebuffer(gl.FRAMEBUFFER, fbA.fb); drawRects(scr, w, h, px, py, k, dpr); }
+    } else if (slide) {
+      blitTex(fbA, fbB, w, h, dx, -dy); const t = fbA; fbA = fbB; fbB = t;
+      const strips = [];
+      if (dx > 0) strips.push([0, 0, dx, h]); else if (dx < 0) strips.push([w + dx, 0, w, h]);
+      if (dy > 0) strips.push([0, 0, w, dy]); else if (dy < 0) strips.push([0, h + dy, w, h]);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbA.fb); drawRects(strips.concat(scr), w, h, px, py, k, dpr); cV = {px, py, k};
+    } else if (lowQ) {
+      /* moving fast: a quarter-cost preview; the full-quality frame follows when it settles */
+      const sl = Math.max(.5, dpr * .5), lw = Math.max(1, Math.round(cw * sl)), lh = Math.max(1, Math.round(ch * sl));
+      if (!fbL || fbL.w !== lw || fbL.h !== lh) { fbL = dropFbo(fbL); fbL = mkFbo(lw, lh); }
+      cacheOk = false;
+      if (fbL) { gl.bindFramebuffer(gl.FRAMEBUFFER, fbL.fb); drawGL(lw, lh, px, py, k, lw / cw); blitTex(fbL, null, w, h, 0, 0); return; }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null); drawGL(w, h, px, py, k, dpr); return;
+    } else {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbA.fb); drawRects([[0, 0, w, h]], w, h, px, py, k, dpr); cacheOk = true; cV = {px, py, k};
+    }
+    blitTex(fbA, null, w, h, 0, 0);
+  }
+  function updateZoomRead() { const el = $('#zread'); if (el) el.textContent = k >= 100 ? `${Math.round(k)}×` : k >= 10 ? `${k.toFixed(1)}×` : `${k.toFixed(2)}×`; }
+  function fit() { k = Math.min(cw / W, ch / H) * .94; px = snapPx((cw - W * k) / 2); py = snapPx((ch - H * k) / 2); updateZoomRead(); ask(); }
   new ResizeObserver(() => {
     const r = stage.getBoundingClientRect(); cw = r.width; ch = r.height; dpr = window.devicePixelRatio || 1;
     cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
     if (!moved && cw > 0) fit(); ask();
   }).observe(stage);
-  function zoomAt(f, sx, sy) { moved = true; interact(); const nk = Math.min(400, Math.max(.25, k * f)); px = sx - (sx - px) * nk / k; py = sy - (sy - py) * nk / k; k = nk; ask(); }
+  let panR = null; // unsnapped view offset while a drag-pan is in progress
+  function zoomAt(f, sx, sy) {
+    moved = true; interact(); const nk = Math.min(4500, Math.max(.15, k * f));
+    // zoom from the exact (unsnapped) offset when mid-pan, and keep the pan's running offset in sync so the next move doesn't jump back
+    const bx = panR ? panR[0] : px, by = panR ? panR[1] : py, nx = sx - (sx - bx) * nk / k, ny = sy - (sy - by) * nk / k;
+    if (panR) { panR[0] = nx; panR[1] = ny; }
+    px = snapPx(nx); py = snapPx(ny); k = nk; updateZoomRead(); ask();
+  }
   const toMap = (sx, sy) => [(sx - px) / k, (sy - py) / k];
 
   /* ---------- overlay: labels, markers, road shields, node handles, coast, compass ---------- */
@@ -507,7 +782,8 @@
     if (!V.roads || !S.roads.length) return;
     if (!roadLabelsCache) roadLabelsCache = VMStreets.buildRoadLabels(S.roads);
     const isLight = V.mode === 'map' || V.mode === 'topo' || V.mode === 'pol';
-    const placed = [];
+    const placed = new Map(), G = 62, near = (sx, sy) => { const gx = Math.floor(sx / G), gy = Math.floor(sy / G); for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const a = placed.get((gx + i) * 65536 + gy + j); if (a) for (const q of a) if (Math.hypot(q[0] - sx, q[1] - sy) < G) return true; } return false; };
+    const put = (sx, sy) => { const key = Math.floor(sx / G) * 65536 + Math.floor(sy / G); let a = placed.get(key); if (!a) placed.set(key, a = []); a.push([sx, sy]); };
     c.save(); c.textAlign = 'center'; c.textBaseline = 'middle';
     for (const rl of roadLabelsCache) {
       if (rl.kind === 'arterial' && t.k < 2.2) continue;
@@ -515,16 +791,16 @@
       if (rl.kind === 'local' && t.k < 18) continue;
       if (rl.kind === 'rail' && t.k < 3) continue;
       const sx = t.x + rl.x * t.k, sy = t.y + rl.y * t.k;
-      if (placed.some(([px0, py0]) => Math.hypot(px0 - sx, py0 - sy) < 62)) continue;
+      if (offView(sx, sy, 120) || near(sx, sy)) continue;
       if (rl.shield && rl.kind === 'highway') {
-        placed.push([sx, sy]);
+        put(sx, sy);
         c.font = '700 10.5px "Barlow Condensed",Barlow,sans-serif';
         const tw = Math.max(22, c.measureText(rl.shield).width + 10);
         c.fillStyle = '#d1495b'; c.strokeStyle = '#fff'; c.lineWidth = 1.4;
         c.beginPath(); c.roundRect(sx - tw / 2, sy - 8.5, tw, 17, 4); c.fill(); c.stroke();
         c.fillStyle = '#fff'; c.fillText(rl.shield, sx, sy + 0.5);
       } else if (rl.name && rl.len * t.k > 34) {
-        placed.push([sx, sy]);
+        put(sx, sy);
         c.save(); c.translate(sx, sy); c.rotate(rl.angle);
         c.font = '600 10.5px Barlow,sans-serif';
         if (isLight) { c.lineWidth = 2.8; c.strokeStyle = 'rgba(255,255,255,.88)'; c.strokeText(rl.name, 0, 0); c.fillStyle = '#2d3740'; c.fillText(rl.name, 0, 0); }
@@ -536,19 +812,74 @@
   }
   function drawCity(c, C, t, hi) {
     const [,r0,f0,wt] = CK[C.kind] || CK.city, s = fs(t), r = r0 * s, x = t.x + C.x * t.k, y = t.y + C.y * t.k;
+    if (offView(x, y, 260)) return;
+    const fadeDot = t.k > 18 ? Math.max(0.15, 1 - (t.k - 18) / 26) : 1;
+    c.save();
     if (hi) { c.fillStyle = 'rgba(255,214,102,.4)'; c.beginPath(); c.arc(x, y, r + 8, 0, 7); c.fill(); }
+    c.globalAlpha = fadeDot;
     c.lineWidth = Math.max(1.2, 1.6 * s); c.strokeStyle = '#0b1118';
     if (C.kind === 'capital') { c.beginPath(); c.arc(x, y, r + 2 * s, 0, 7); c.fillStyle = '#fff'; c.fill(); c.stroke(); c.fillStyle = '#d1495b'; star(c, x, y, r * .95, r * .42); c.fill(); }
     else if (C.kind === 'base') { c.beginPath(); c.moveTo(x, y - r * 1.2); c.lineTo(x + r * 1.1, y + r * .8); c.lineTo(x - r * 1.1, y + r * .8); c.closePath(); c.fillStyle = '#7fc48f'; c.fill(); c.stroke(); }
     else if (C.kind === 'landmark') { c.beginPath(); c.moveTo(x, y - r); c.lineTo(x + r, y); c.lineTo(x, y + r); c.lineTo(x - r, y); c.closePath(); c.fillStyle = '#f2c57c'; c.fill(); c.stroke(); }
     else { c.beginPath(); c.arc(x, y, r, 0, 7); c.fillStyle = C.kind === 'port' ? '#8fd0ff' : C.kind === 'town' ? '#e8e4dc' : '#fff'; c.fill(); c.stroke(); }
+    c.globalAlpha = t.k > 30 ? Math.max(0.45, 1 - (t.k - 30) / 40) : 1;
     c.font = `${wt} ${f0 * s}px "Barlow Condensed",Barlow,sans-serif`; c.textBaseline = 'middle'; c.textAlign = 'left';
     halo(c, C.kind === 'capital' ? C.name.toUpperCase() : C.name, x + r + 5 * s, y, '#fff', 3.4 * s);
+    c.restore();
+  }
+  function drawDistrictLabels(c, t) {
+    if (!V.districtLabels || t.k < 10 || !S.districts || !S.districts.length) return;
+    const isLight = V.mode === 'map' || V.mode === 'topo' || V.mode === 'pol';
+    const placed = [];
+    c.save(); c.textAlign = 'center'; c.textBaseline = 'middle';
+    const z = Math.min(13, Math.max(9.5, 8.5 + Math.log2(t.k) * 0.7));
+    c.font = `600 ${z}px "Barlow Condensed",Barlow,sans-serif`;
+    if ('letterSpacing' in c) c.letterSpacing = '1.4px';
+    for (const D of S.districts) {
+      if (!D.pts || D.pts.length < 3 || !D.name) continue;
+      let cx = 0, cy = 0; for (const p of D.pts) { cx += p[0]; cy += p[1]; } cx /= D.pts.length; cy /= D.pts.length;
+      const sx = t.x + cx * t.k, sy = t.y + cy * t.k;
+      if (offView(sx, sy, 140)) continue;
+      if (placed.some(q => Math.hypot(q[0] - sx, q[1] - sy) < 76)) continue;
+      placed.push([sx, sy]);
+      const txt = D.name.toUpperCase();
+      if (isLight) { c.lineWidth = 2.5; c.strokeStyle = 'rgba(255,255,255,.85)'; c.strokeText(txt, sx, sy); c.fillStyle = '#4a5562'; c.fillText(txt, sx, sy); }
+      else halo(c, txt, sx, sy, 'rgba(240,244,248,.86)', 2.4);
+    }
+    if ('letterSpacing' in c) c.letterSpacing = '0px';
+    c.restore();
+  }
+  function drawInfra(c, t, live) {
+    if (!V.infra || !S.infra || !S.infra.length) return;
+    const placed = [];
+    c.save(); c.textBaseline = 'middle';
+    for (const F of S.infra) {
+      const meta = VMStreets.INFRA_TYPES[F.kind] || { icon: 'pin', minK: 2.0, cat: 'air' };
+      if (t.k < meta.minK && !(live && sel && sel.t === 'infra' && sel.id === F.id)) continue;
+      const sx = t.x + F.x * t.k, sy = t.y + F.y * t.k;
+      if (offView(sx, sy, 120)) continue;
+      const isSel = live && sel && sel.t === 'infra' && sel.id === F.id;
+      if (!isSel && placed.some(q => Math.hypot(q[0] - sx, q[1] - sy) < 22)) continue;
+      placed.push([sx, sy]);
+      const col = meta.cat === 'air' ? '#2563eb' : meta.cat === 'rail' ? '#d1495b' : meta.cat === 'sea' ? '#0d9488' : meta.cat === 'civic' ? '#d97706' : meta.cat === 'ind' ? '#475569' : '#64748b';
+      if (isSel) { c.fillStyle = 'rgba(255,214,102,.45)'; c.beginPath(); c.arc(sx, sy, 13, 0, 7); c.fill(); }
+      c.fillStyle = col; c.strokeStyle = '#fff'; c.lineWidth = 1.6;
+      c.beginPath(); c.roundRect(sx - 8, sy - 8, 16, 16, 4); c.fill(); c.stroke();
+      c.fillStyle = '#fff'; c.font = '700 9.5px Barlow,sans-serif'; c.textAlign = 'center';
+      const glyph = meta.icon === 'plane' || meta.icon === 'jet' ? '✈' : meta.icon === 'train' || meta.icon === 'metro' || meta.icon === 'yard' ? '🚆' : meta.icon === 'anchor' || meta.icon === 'ferry' || meta.icon === 'naval' ? '⚓' : meta.icon === 'sail' ? '⛵' : meta.icon === 'mall' ? 'M' : meta.icon === 'stadium' ? 'S' : meta.icon === 'factory' ? 'W' : '◆';
+      c.fillText(glyph, sx, sy + 0.5);
+      if (t.k >= meta.minK * 1.6 && F.name) {
+        c.font = '600 10.5px Barlow,sans-serif'; c.textAlign = 'left';
+        const lbl = F.code ? F.code : F.name;
+        halo(c, lbl, sx + 11, sy, '#f4f7fa', 2.6);
+      }
+    }
+    c.restore();
   }
   function star(c, x, y, R, r) { c.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, d = i % 2 ? r : R; c.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d); } c.closePath(); }
   function labelFont(L, s) { const z = L.size * s; return L.style === 'region' ? `600 ${z}px "Barlow Condensed",Barlow,sans-serif` : `italic 500 ${z}px "Barlow Condensed",Barlow,sans-serif`; }
   function drawLabel(c, L, t, hi) {
-    const s = fs(t), x = t.x + L.x * t.k, y = t.y + L.y * t.k; c.font = labelFont(L, s); c.textAlign = 'center'; c.textBaseline = 'middle';
+    const s = fs(t), x = t.x + L.x * t.k, y = t.y + L.y * t.k; if (offView(x, y, 40 + L.size * s * Math.max(4, L.text.length * .8))) return; c.font = labelFont(L, s); c.textAlign = 'center'; c.textBaseline = 'middle';
     const txt = L.style === 'region' ? L.text.toUpperCase() : L.text;
     if ('letterSpacing' in c) c.letterSpacing = L.style === 'region' ? `${.18 * L.size * s}px` : '0px';
     if (hi) { const m = c.measureText(txt).width; c.fillStyle = 'rgba(255,214,102,.3)'; c.fillRect(x - m / 2 - 6, y - L.size * s * .75, m + 12, L.size * s * 1.5); }
@@ -563,7 +894,8 @@
       const z = Math.min(24, Math.max(10, 8 + Math.sqrt(st.km) / 14)) * s * .8;
       c.font = `700 ${z}px "Barlow Condensed",Barlow,sans-serif`;
       if ('letterSpacing' in c) c.letterSpacing = `${z * .12}px`;
-      halo(c, p.name.toUpperCase(), t.x + st.lx * t.k, t.y + st.ly * t.k, '#fff', 3 * s);
+      const lx = t.x + st.lx * t.k, ly = t.y + st.ly * t.k; if (offView(lx, ly, 40 + z * p.name.length)) continue;
+      halo(c, p.name.toUpperCase(), lx, ly, '#fff', 3 * s);
     }
     if ('letterSpacing' in c) c.letterSpacing = '0px';
   }
@@ -576,7 +908,11 @@
     c.font = `700 ${10 * s}px "Barlow Condensed",Barlow,sans-serif`; halo(c, 'HARPER ISLAND', lx, ly, '#fff', 2.6 * s);
     c.font = `500 ${8.5 * s}px "Barlow Condensed",Barlow,sans-serif`; halo(c, 'inset, larger scale', lx, ly + 12 * s, '#d5dde4', 2.4 * s);
   }
+  /* labels and markers well outside the visible area are skipped (never in exports) */
+  let cullView = null;
+  const offView = (x, y, m) => !!cullView && (x < -m || y < -m || x > cullView[0] + m || y > cullView[1] + m);
   function drawVectors(c, t, live) {
+    cullView = live ? [cw, ch] : null;
     if (V.coastStroke && V.mode !== 'sat' && V.mode !== 'hybrid') coast.drawCoast(c, t, {color:V.mode === 'pol' ? '#4f6d7e' : '#5c7f91'});
     if (live && sel) {
       const it = findSel();
@@ -596,8 +932,10 @@
       c.restore();
     }
     drawRoadLabels(c, t);
+    drawDistrictLabels(c, t);
     if (V.provLabels) drawProvLabels(c, t);
     if (V.labels) for (const L of S.labels) drawLabel(c, L, t, live && sel && sel.t === 'label' && sel.id === L.id);
+    drawInfra(c, t, live);
     if (V.cities) for (const C of S.cities) drawCity(c, C, t, live && sel && sel.t === 'city' && sel.id === C.id);
   }
   function drawWindCompass(c) {
@@ -640,8 +978,8 @@
     c.restore();
   }
   function scaleBar(c, t, x, y, z = 1) {
-    const kmpx = KMM / t.k; let best = 10;
-    for (const v of [.01,.02,.05,.1,.2,.5,1,2,5,10,20,25,50,100,200,250]) { if (v / kmpx >= 60 * z && v / kmpx <= 170 * z) { best = v; break; } if (v / kmpx < 60 * z) best = v; }
+    const kmpx = (KMM * ((S.env && S.env.worldScale) || 1.0)) / t.k; let best = 10;
+    for (const v of [.002,.005,.01,.02,.05,.1,.2,.5,1,2,5,10,20,25,50,100,200,250,500]) { if (v / kmpx >= 60 * z && v / kmpx <= 170 * z) { best = v; break; } if (v / kmpx < 60 * z) best = v; }
     const L = best / kmpx, lab = best < 1 ? `${Math.round(best * 1000)} m (${Math.round(best * 3281)} ft)` : `${best} km (${Math.round(best * .621)} mi)`;
     c.fillStyle = 'rgba(6,10,16,.62)'; c.fillRect(x - 8 * z, y - 22 * z, L + 16 * z, 34 * z); c.fillStyle = '#fff'; c.fillRect(x, y, L, 4 * z); c.fillRect(x, y - 5 * z, 2 * z, 9 * z); c.fillRect(x + L - 2 * z, y - 5 * z, 2 * z, 9 * z);
     c.font = `600 ${12 * z}px Barlow,sans-serif`; c.textAlign = 'center'; c.textBaseline = 'bottom'; c.fillText(lab, x + L / 2, y - 3 * z); return L;
@@ -650,16 +988,26 @@
   let lasso=null, drawing=null, roadDraw=null, polyDraw=null, ridgeDraw=null, gradDrag=null, snapPt=null;
   function frame() {
     requestAnimationFrame(frame);
-    if (needGL && PT) {
-      needGL = false; const sc = lowQ ? Math.max(.5, dpr * .5) : dpr, w = Math.max(1, Math.round(cw * sc)), h = Math.max(1, Math.round(ch * sc));
-      if (glc.width !== w || glc.height !== h) { glc.width = w; glc.height = h; }
-      flushGL(); drawGL(w, h, px, py, k, w / cw);
-    }
+    if (RENDER) return; // the hidden renderer for the world map only draws pictures on request
+    if (needGL && PT) { needGL = false; renderGL(); }
     if (!need) return; need = false;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, cw, ch);
-    if (!PT) { ctx.fillStyle = '#fff'; ctx.font = '600 16px Barlow,sans-serif'; ctx.textAlign = 'center'; ctx.fillText('This browser can’t run the map renderer (WebGL2 is needed). ' + glErr, cw / 2, ch / 2); return; }
-    const t = {x:px, y:py, k}; drawInset(ctx, t); drawVectors(ctx, t, true);
-    if (tab === 'gen' || tool === 'climate') drawWindCompass(ctx);
+    const t = {x:px, y:py, k};
+    /* labels, markers and map furniture go to their own layer, redrawn only when they change;
+       the cursor and shapes being drawn are painted over it every time */
+    if (ovc.width !== cv.width || ovc.height !== cv.height) { ovc.width = cv.width; ovc.height = cv.height; baseDirty = true; }
+    if (baseDirty) {
+      baseDirty = false;
+      octx.setTransform(1, 0, 0, 1, 0, 0); octx.clearRect(0, 0, ovc.width, ovc.height); octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (!PT) { octx.fillStyle = '#fff'; octx.font = '600 16px Barlow,sans-serif'; octx.textAlign = 'center'; octx.fillText(glPending ? 'Preparing the map renderer…' : 'This browser can’t run the map renderer (WebGL2 is needed). ' + glErr, cw / 2, ch / 2); }
+      else {
+        drawInset(octx, t); drawVectors(octx, t, true);
+        if (tab === 'gen' || tool === 'climate') drawWindCompass(octx);
+        if (cw < 600) scaleBar(octx, t, 16, 34); else { drawOverlayLegend(octx); scaleBar(octx, t, cw - 210, ch - 26); }
+      }
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height); ctx.drawImage(ovc, 0, 0);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (!PT) return;
     if (lasso && lasso.length > 1) {
       ctx.beginPath(); lasso.forEach(([x,y], i) => { const sx = px + x * k, sy = py + y * k; i ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); });
       ctx.closePath(); const col = (actName() || {}).color || '#d1495b'; ctx.fillStyle = col + '66'; ctx.fill();
@@ -704,58 +1052,109 @@
       ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.stroke();
       ctx.lineWidth = 1.2; ctx.strokeStyle = '#fff'; ctx.stroke();
     }
-    if (cw < 600) scaleBar(ctx, t, 16, 34); else { drawOverlayLegend(ctx); scaleBar(ctx, t, cw - 210, ch - 26); }
   }
+  const ovc = document.createElement('canvas'), octx = ovc.getContext('2d');
   requestAnimationFrame(frame);
 
-  /* ---------- synchronous history ---------- */
-  let undo = [], redo = [];
+  /* ---------- synchronous history ----------
+     Steps keep only what changed: the pixels a stroke touched, or for whole-map tools a sparse
+     (or, when most of a layer changed, packed) before/after of just the layers that changed.
+     The whole history is held under a memory budget as well as a step count. */
+  let undo = [], redo = [], undoBytes = 0, jsonTail = '';
+  const HIST_MAX = 80, HIST_BYTES = 160e6;
   const snap = () => JSON.stringify(S);
-  const snapBuf = () => ({
-    s: snap(), terr: terr.slice(), prov: prov.slice(), blend: blendL.slice(),
-    elev: elevL.slice(), moist: moistL.slice(), var: varL.slice(),
-    temp: tempL.slice(), snow: snowL.slice(),
-    land: coastEdited ? land.slice() : null, coastEdited
-  });
-  function applyBuf(b) {
-    S = JSON.parse(b.s);
-    terr.set(b.terr); prov.set(b.prov); blendL.set(b.blend);
-    elevL.set(b.elev); moistL.set(b.moist); varL.set(b.var);
-    if (b.temp) tempL.set(b.temp); if (b.snow) snowL.set(b.snow);
-    if (b.land) { land.set(b.land); coastEdited = true; rebuildCoast(); }
-    else if (coastEdited) { land.set(CANON_LAND); coastEdited = false; rebuildCoast(); }
-    envDirty = true; terrDirty = true; colors(); markRoads(); raster(); stats();
+  const LAYER_LIST = ['terr','prov','blend','elev','moist','var','temp','snow','land'];
+  const HALF = {elev:1, moist:1, var:1, temp:1, snow:1};
+  /* the "before" of a whole-map tool: a copy of every layer, compared against afterwards */
+  const snapBuf = () => { const o = {s:snap(), coastEdited}; for (const L of LAYER_LIST) o[L] = LAYERS[L].slice(); return o; };
+  function idxBox(idx, w) {
+    let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
+    for (let j = 0; j < idx.length; j++) { const i = idx[j], x = i % w, y = (i / w) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    return x1 < 0 ? null : [x0, y0, x1, y1];
   }
-  function pushAct(a) { undo.push(a); if (undo.length > 80) undo.shift(); redo = []; btns(); changed(); }
+  function diffLayers(b) {
+    const parts = [];
+    for (const L of LAYER_LIST) {
+      const A = LAYERS[L], B0 = b[L], n = A.length, w = HALF[L] ? EW : W, h = n / w;
+      let cnt = 0, x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
+      for (let y = 0, i = 0; y < h; y++) {
+        let c0 = cnt;
+        for (let x = 0; x < w; x++, i++) if (A[i] !== B0[i]) { cnt++; if (x < x0) x0 = x; if (x > x1) x1 = x; }
+        if (cnt !== c0) { if (y < y0) y0 = y; y1 = y; }
+      }
+      if (!cnt) continue;
+      const box = [x0, y0, x1, y1];
+      if (cnt * 3 < n) {
+        const idx = new Int32Array(cnt), old = new Uint8Array(cnt), val = new Uint8Array(cnt);
+        for (let i = 0, j = 0; i < n; i++) if (A[i] !== B0[i]) { idx[j] = i; old[j] = B0[i]; val[j] = A[i]; j++; }
+        parts.push({L, idx, old, val, box});
+      } else parts.push({L, b:B0, a:A.slice(), box});
+    }
+    return parts;
+  }
+  /* what a restored layer needs redrawn / recomputed */
+  function touched(L, box) {
+    if (!box) return;
+    if (L === 'land') return;
+    if (HALF[L]) { if (box[2] - box[0] > EW * .6 && box[3] - box[1] > EH * .6) envDirty = true; else envMark(box[0], box[1], box[2], box[3]); return; }
+    raster(box[0], box[1], box[2], box[3]);
+    if (L === 'terr' || L === 'blend') relMark(box[0], box[1], box[2], box[3]);
+  }
+  const actBytes = a => a.k === 'multi' ? a.list.reduce((s, x) => s + actBytes(x), 0)
+    : (a.idx ? a.idx.byteLength + a.old.byteLength + (a.val && a.val.byteLength || 0) : 0)
+    + (a.parts ? a.parts.reduce((s, p) => s + (p.idx ? p.idx.byteLength * 1.5 : p.a.byteLength * 2), 0) : 0)
+    + 2 * ((a.b && a.b.length || 0) + (a.a && a.a.length || 0) + (a.s ? a.s[0].length + a.s[1].length : 0));
+  function pushAct(a) {
+    /* consecutive steps share their JSON snapshots instead of each keeping a copy */
+    if (a.k === 'json') { if (a.b === jsonTail) a.b = jsonTail; jsonTail = a.a; }
+    if (a.k === 'diff' && a.s) { if (a.s[0] === jsonTail) a.s[0] = jsonTail; jsonTail = a.s[1]; }
+    a.bytes = actBytes(a); undo.push(a); undoBytes += a.bytes;
+    while (undo.length > HIST_MAX || (undoBytes > HIST_BYTES && undo.length > 1)) undoBytes -= undo.shift().bytes;
+    redo = []; btns(); changed();
+  }
   function pushJson(before) { const after = snap(); if (after !== before) pushAct({k:'json', b:before, a:after}); }
-  function pushFullBuf(before) { pushAct({k:'fullBuf', b:before, a:snapBuf()}); }
+  function pushFullBuf(before) {
+    const parts = diffLayers(before), after = snap();
+    if (!parts.length && after === before.s) return;
+    pushAct({k:'diff', parts, s:after !== before.s ? [before.s, after] : null, ce:[before.coastEdited, coastEdited]});
+  }
+  let histJson = false;
+  function setJson(str) {
+    const o = S; S = JSON.parse(str); histJson = true;
+    relDiff(o, S);
+  }
   function apply(a, fwd) {
     if (a.k === 'multi') { (fwd ? a.list : [...a.list].reverse()).forEach(x => apply(x, fwd)); return; }
-    if (a.k === 'px') {
+    if (a.k === 'px' || a.k === 'pxv') {
       const A = LAYERS[a.L];
-      if (a.L === 'terr' || a.L === 'blend') terrDirty = true;
-      if (a.L === 'elev' || a.L === 'moist' || a.L === 'var' || a.L === 'temp' || a.L === 'snow') envDirty = true;
-      for (let j = 0; j < a.idx.length; j++) A[a.idx[j]] = fwd ? a.val : a.old[j];
+      for (let j = 0; j < a.idx.length; j++) A[a.idx[j]] = fwd ? (a.k === 'px' ? a.val : a.val[j]) : a.old[j];
       if (a.L === 'land') { coastEdited = true; rebuildCoast(); }
+      else touched(a.L, a.box || (a.box = idxBox(a.idx, HALF[a.L] ? EW : W)));
     }
-    if (a.k === 'pxv') {
-      const A = LAYERS[a.L];
-      if (a.L === 'terr' || a.L === 'blend') terrDirty = true;
-      if (a.L === 'elev' || a.L === 'moist' || a.L === 'var' || a.L === 'temp' || a.L === 'snow') envDirty = true;
-      for (let j = 0; j < a.idx.length; j++) A[a.idx[j]] = fwd ? a.val[j] : a.old[j];
+    if (a.k === 'diff') {
+      if (a.s) setJson(fwd ? a.s[1] : a.s[0]);
+      let landCh = false;
+      for (const p of a.parts) {
+        const A = LAYERS[p.L];
+        if (p.idx) { const v = fwd ? p.val : p.old; for (let j = 0; j < p.idx.length; j++) A[p.idx[j]] = v[j]; }
+        else A.set(fwd ? p.a : p.b);
+        if (p.L === 'land') landCh = true; else touched(p.L, p.box);
+      }
+      coastEdited = fwd ? a.ce[1] : a.ce[0];
+      if (landCh) rebuildCoast();
     }
-    if (a.k === 'json') { S = JSON.parse(fwd ? a.a : a.b); colors(); markRoads(); }
-    if (a.k === 'fullBuf') { applyBuf(fwd ? a.a : a.b); }
-    if (a.k === 'full') { load(JSON.parse(fwd ? a.a : a.b), true); }
+    if (a.k === 'json') setJson(fwd ? a.a : a.b);
+    if (a.k === 'full') { load(JSON.parse(fwd ? a.a : a.b), true); histJson = true; }
   }
-  function doUndo() { const a = undo.pop(); if (!a) return; apply(a, false); redo.push(a); after(); }
-  function doRedo() { const a = redo.pop(); if (!a) return; apply(a, true); undo.push(a); after(); }
-  function after() { if (sel && !findSel()) sel = null; colors(); markRoads(); raster(); btns(); changed(); panel(); }
+  function doUndo() { const a = undo.pop(); if (!a) return; undoBytes -= a.bytes || 0; histJson = false; apply(a, false); redo.push(a); after(); }
+  function doRedo() { const a = redo.pop(); if (!a) return; histJson = false; apply(a, true); a.bytes = a.bytes || actBytes(a); undo.push(a); undoBytes += a.bytes; after(); }
+  function after() { if (sel && !findSel()) sel = null; if (histJson) { colors(); markRoads(); raster(); } btns(); changed(); panel(); }
   function btns() { $('#undo').disabled = !undo.length; $('#redo').disabled = !redo.length; }
 
   /* ---------- painting, sculpting, smudge, gradient, coast ---------- */
-  const stamp = new Uint32Array(N); let sid = 0, stroke = null;
-  function begin(val, L) { sid++; L = L || layer; stroke = {id:sid, L, A:LAYERS[L], val, idx:[], old:[]}; }
+  const stamp = new Uint32Array(N); let sid = 0, stroke = null, sbox = null;
+  const growBox = (x0, y0, x1, y1) => { sbox = sbox ? [Math.min(sbox[0], x0), Math.min(sbox[1], y0), Math.max(sbox[2], x1), Math.max(sbox[3], y1)] : [x0, y0, x1, y1]; };
+  function begin(val, L) { sbox = null; sid++; L = L || layer; stroke = {id:sid, L, A:LAYERS[L], val, idx:[], old:[]}; }
   function setPx(i, force) {
     const s = stroke; if (stamp[i] === s.id) return;
     if (s.L !== 'land' && !land[i]) return;
@@ -778,17 +1177,17 @@
       }
       setPx(y * W + x);
     }
-    interact(); raster(x0, y0, x1, y1);
+    growBox(x0, y0, x1, y1); interact(); raster(x0, y0, x1, y1);
   }
   function end() {
     const s = stroke; stroke = null; if (!s || !s.idx.length) return;
     if (s.L === 'land') { coastEdited = true; rebuildCoast(); }
-    else if (s.L !== 'prov') terrDirty = true;
+    else if (s.L !== 'prov' && sbox) relMark(sbox[0], sbox[1], sbox[2], sbox[3]);
     pushAct({k:'px', L:s.L, idx:Int32Array.from(s.idx), old:Uint8Array.from(s.old), val:s.val});
   }
 
   let varStroke = null;
-  function beginVar(L) { sid++; varStroke = {id:sid, L, A:LAYERS[L], map:new Map()}; }
+  function beginVar(L) { sbox = null; sid++; varStroke = {id:sid, L, A:LAYERS[L], map:new Map()}; }
   function setVarPx(i, newVal) {
     const s = varStroke; if (!s) return;
     newVal = Math.max(0, Math.min(255, newVal | 0));
@@ -800,7 +1199,7 @@
     const s = varStroke; varStroke = null; if (!s || !s.map.size) return;
     const n = s.map.size, idx = new Int32Array(n), old = new Uint8Array(n), val = new Uint8Array(n);
     let k = 0; for (const [i, ov] of s.map.entries()) { idx[k] = i; old[k] = ov; val[k] = s.A[i]; k++; }
-    if (s.L === 'terr' || s.L === 'blend') terrDirty = true; else envDirty = true;
+    if ((s.L === 'terr' || s.L === 'blend') && sbox) relMark(sbox[0], sbox[1], sbox[2], sbox[3]);
     pushAct({k:'pxv', L:s.L, idx, old, val});
   }
 
@@ -818,7 +1217,7 @@
       const qi = qy * W + qx;
       if (land[qi] && terr[qi]) { setVarPx(i, terr[qi]); blendL[i] = Math.max(blendL[i], 150); }
     }
-    interact(); raster(x0, y0, x1, y1);
+    growBox(x0, y0, x1, y1); interact(); raster(x0, y0, x1, y1);
   }
 
   function scatterDisc(cx, cy, r) {
@@ -835,7 +1234,7 @@
         setVarPx(i, val);
       }
     }
-    interact(); raster(x0, y0, x1, y1);
+    growBox(x0, y0, x1, y1); interact(); raster(x0, y0, x1, y1);
   }
 
   function applyGradient(x0, y0, x1, y1) {
@@ -862,6 +1261,7 @@
     }
 
     const tA = activeTerr, tB = gradTerr2;
+    const smoothstep = (e0, e1, v) => { const u = Math.max(0, Math.min(1, (v - e0) / (e1 - e0))); return u * u * (3 - 2 * u); };
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const i = y * W + x; if (!land[i]) continue;
       let t;
@@ -871,12 +1271,15 @@
         if (perp > gradBand) continue;
         t = Math.max(0, Math.min(1, ((x - x0) * vx + (y - y0) * vy) / len2));
       }
-      const jit = (Math.sin(x * .23 + y * .17) * 0.5 + Math.cos(x * .11 - y * .29) * 0.5) * 0.14;
-      const chosen = (t + jit) < 0.5 ? tA : tB;
+      const nMacro = (Math.sin(x * .07 + y * .05) * 0.5 + Math.cos(x * .04 - y * .08) * 0.5) * 0.14;
+      const nMed = (Math.sin(x * .23 + y * .17) * 0.5 + Math.cos(x * .19 - y * .29) * 0.5) * 0.10;
+      const nFine = ((Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1 + 1) % 1;
+      const pB = smoothstep(0.05, 0.95, t + nMacro + nMed);
+      const chosen = nFine < pB ? tB : tA;
       if (!protect || terr[i] === 0) terr[i] = chosen;
-      if (t > 0.12 && t < 0.88) blendL[i] = Math.max(blendL[i], Math.round((1 - Math.abs(t - 0.5) * 2.6) * 230));
+      blendL[i] = Math.max(blendL[i], Math.round(Math.sin(t * Math.PI) * 255));
     }
-    terrDirty = true; raster(); stats(); pushFullBuf(before);
+    relAll(); raster(); stats(); pushFullBuf(before);
   }
 
   let flatTarget = 128;
@@ -898,7 +1301,7 @@
       else if (sculptMode === 'roughen') { const n = Math.sin(x * 12.98 + y * 78.23) * 0.5; nv = cur + n * sculptStr * f; }
       setVarPx(ei, Math.round(nv));
     }
-    interact(); envDirty = true; ask();
+    interact(); envMark(ex0, ey0, ex1, ey1);
   }
 
   function climateDisc(cx, cy, r) {
@@ -918,7 +1321,7 @@
       else nv = 128 + Math.sin(x * 0.31 + y * 0.27) * 90;
       setVarPx(ei, Math.round(nv));
     }
-    interact(); envDirty = true; ask();
+    interact(); envMark(ex0, ey0, ex1, ey1);
   }
 
   function fillPoly(pts) {
@@ -945,7 +1348,6 @@
   /* ---------- stats ---------- */
   let stat = {p:{}, t:{}, assigned:0}, statT = 0;
   function stats() {
-    if (terrDirty) { terrDirty = false; reliefCalc(); }
     const cm = new Float64Array(256), chh = new Float64Array(256), sx = new Float64Array(256), sy = new Float64Array(256), tm = new Float64Array(256);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const i = y * W + x; if (!land[i]) continue;
@@ -969,7 +1371,19 @@
   function changed() { S.updated = Date.now(); statsSoon(); clearTimeout(saveT); setStatus('Unsaved changes'); saveT = setTimeout(saveAll, 1500); lastAct = Date.now(); bcastSoon(); }
 
   let envCv = null;
-  function packEnvPng() {
+  /* Saving and live sync re-encode only layers whose content changed since the last encode. */
+  function hashArr(A) {
+    const q = A.length >> 2, u = new Uint32Array(A.buffer, A.byteOffset, q); let h1 = 0x811c9dc5 | 0, h2 = 0x9e3779b9 | 0;
+    for (let i = 0; i < q; i++) { const v = u[i]; h1 = Math.imul(h1 ^ v, 16777619); h2 = Math.imul(h2 + v | 0, 0x85ebca6b) ^ (h2 >>> 13); }
+    for (let i = q * 4; i < A.length; i++) h1 = Math.imul(h1 ^ A[i], 16777619);
+    return (h1 >>> 0).toString(36) + (h2 >>> 0).toString(36) + A.length;
+  }
+  const encC = {};
+  function cached(name, key, make) { const c = encC[name]; if (c && c.key === key) return c.v; const v = make(); encC[name] = {key, v}; return v; }
+  const rleC = (name, A) => cached(name, hashArr(A), () => rle(A));
+  const envKey = () => hashArr(elevL) + hashArr(moistL) + hashArr(varL), env2Key = () => hashArr(tempL) + hashArr(snowL);
+  const packEnvPng = () => cached('envPng', envKey(), packEnvPngRaw), packEnv2Png = () => cached('env2Png', env2Key(), packEnv2PngRaw);
+  function packEnvPngRaw() {
     if (!envCv) { envCv = document.createElement('canvas'); envCv.width = EW; envCv.height = EH; }
     const x = envCv.getContext('2d'), id = x.createImageData(EW, EH), d = id.data;
     for (let i = 0; i < EN; i++) { const o = i * 4; d[o] = elevL[i]; d[o + 1] = moistL[i]; d[o + 2] = varL[i]; d[o + 3] = 255; }
@@ -977,17 +1391,18 @@
   }
   function unpackEnvPng(url) {
     if (!url) { elevL.fill(128); moistL.fill(128); varL.fill(128); envDirty = true; return; }
+    if (encC.envPng && encC.envPng.v === url && encC.envPng.key === envKey()) return; // already showing exactly this
     const img = new Image();
     img.onload = () => {
       if (!envCv) { envCv = document.createElement('canvas'); envCv.width = EW; envCv.height = EH; }
       const x = envCv.getContext('2d'); x.clearRect(0, 0, EW, EH); x.drawImage(img, 0, 0, EW, EH);
       const d = x.getImageData(0, 0, EW, EH).data;
       for (let i = 0; i < EN; i++) { const o = i * 4; elevL[i] = d[o]; moistL[i] = d[o + 1]; varL[i] = d[o + 2]; }
-      envDirty = true; ask();
+      encC.envPng = {key:envKey(), v:url}; envDirty = true; ask();
     };
     img.src = url;
   }
-  function packEnv2Png() {
+  function packEnv2PngRaw() {
     if (!envCv) { envCv = document.createElement('canvas'); envCv.width = EW; envCv.height = EH; }
     const x = envCv.getContext('2d'), id = x.createImageData(EW, EH), d = id.data;
     for (let i = 0; i < EN; i++) { const o = i * 4; d[o] = tempL[i]; d[o + 1] = snowL[i]; d[o + 2] = 128; d[o + 3] = 255; }
@@ -995,21 +1410,28 @@
   }
   function unpackEnv2Png(url) {
     if (!url) { tempL.fill(145); snowL.fill(0); envDirty = true; return; }
+    if (encC.env2Png && encC.env2Png.v === url && encC.env2Png.key === env2Key()) return;
     const img = new Image();
     img.onload = () => {
       if (!envCv) { envCv = document.createElement('canvas'); envCv.width = EW; envCv.height = EH; }
       const x = envCv.getContext('2d'); x.clearRect(0, 0, EW, EH); x.drawImage(img, 0, 0, EW, EH);
       const d = x.getImageData(0, 0, EW, EH).data;
       for (let i = 0; i < EN; i++) { const o = i * 4; tempL[i] = d[o]; snowL[i] = d[o + 1]; }
-      envDirty = true; ask();
+      encC.env2Png = {key:env2Key(), v:url}; envDirty = true; ask();
     };
     img.src = url;
   }
 
-  const bc = typeof BroadcastChannel === 'function' ? new BroadcastChannel('vennsa-map') : null; let bcT = 0;
+  const bc = typeof BroadcastChannel === 'function' ? new BroadcastChannel('vennsa-map') : null; let bcT = 0, lastB = null;
   function bcastSoon() {
     if (!bc || RENDER) return; clearTimeout(bcT);
-    bcT = setTimeout(() => { try { bc.postMessage({type:'state', meta:snap(), pr:rle(prov), te:rle(terr), bl:rle(blendL), ln:coastEdited ? rle(land) : '', envPng:packEnvPng(), env2Png:packEnv2Png()}); } catch (e) {} }, 250);
+    bcT = setTimeout(() => {
+      try {
+        const m = {type:'state', meta:snap(), pr:rleC('prov', prov), te:rleC('terr', terr), bl:rleC('blend', blendL), ln:coastEdited ? rleC('land', land) : '', envPng:packEnvPng(), env2Png:packEnv2Png()};
+        if (lastB && Object.keys(m).every(k => m[k] === lastB[k])) return; // nothing new for the other windows
+        lastB = m; bc.postMessage(m);
+      } catch (e) {}
+    }, 250);
   }
   function httpDb() {
     const api = '/api/db';
@@ -1064,20 +1486,20 @@
     if (P(a)) activeProv = a; if (T(b)) activeTerr = b;
     if (!RENDER) { undo = []; redo = []; btns(); panel(); opts(); toast('Updated with someone else’s changes'); }
   }
-  function flushLocal() { if (!saveT) return; try { localStorage.setItem(KEY, JSON.stringify({meta:snap(), pr:rle(prov), te:rle(terr), bl:rle(blendL), ln:coastEdited ? rle(land) : '', envPng:packEnvPng(), env2Png:packEnv2Png()})); } catch (e) {} }
+  function flushLocal() { if (!saveT) return; try { localStorage.setItem(KEY, JSON.stringify({meta:snap(), pr:rleC('prov', prov), te:rleC('terr', terr), bl:rleC('blend', blendL), ln:coastEdited ? rleC('land', land) : '', envPng:packEnvPng(), env2Png:packEnv2Png()})); } catch (e) {} }
   addEventListener('pagehide', flushLocal);
   document.addEventListener('visibilitychange', () => { if (document.hidden) { flushLocal(); if (saveT) { clearTimeout(saveT); saveAll(); } } });
   function rle(A) { const o = []; let v = A[0], n = 0; for (let i = 0; i < N; i++) { if (A[i] === v) n++; else { o.push(v.toString(36) + '.' + n.toString(36)); v = A[i]; n = 1; } } o.push(v.toString(36) + '.' + n.toString(36)); return o.join(','); }
   function unrle(s, A) { let p = 0; for (const t of String(s || '').split(',')) { if (!t) continue; const [v,n] = t.split('.').map(z => parseInt(z, 36)); if (!(n > 0) || p + n > N) throw new Error('bad layer'); A.fill(v & 255, p, p + n); p += n; } if (p !== N) throw new Error('bad layer'); }
-  const serial = () => ({...S, prov:rle(prov), terr:rle(terr), blend:rle(blendL), land:coastEdited ? rle(land) : undefined, envPng:packEnvPng(), env2Png:packEnv2Png()});
+  const serial = () => ({...S, prov:rleC('prov', prov), terr:rleC('terr', terr), blend:rleC('blend', blendL), land:coastEdited ? rleC('land', land) : undefined, envPng:packEnvPng(), env2Png:packEnv2Png()});
   const CHUNK = 200000, parts = s => { const o = []; for (let i = 0; i < s.length; i += CHUNK) o.push(s.slice(i, i + CHUNK)); return o; };
   async function putLayer(name, s) { const ps = parts(s), prev = last[name] || []; for (let i = 0; i < ps.length; i++) if (ps[i] !== prev[i]) await db.doc(`maps/vennsa-${name}-${i}`).set({rle:ps[i]}); last[name] = ps; return ps.length; }
   async function getLayer(name, n) { const docs = await Promise.all(Array.from({length:n}, (_,i) => db.doc(`maps/vennsa-${name}-${i}`).get())); const ps = docs.map(d => d.exists ? String(d.data().rle || '') : ''); last[name] = ps; return ps.join(''); }
   async function saveAll() {
     saveT = 0; if (RENDER) return;
-    const vecStr = JSON.stringify({roads:S.roads, parks:S.parks, districts:S.districts});
-    const metaCore = {...S, roads:undefined, parks:undefined, districts:undefined};
-    const meta = JSON.stringify(metaCore), pr = rle(prov), te = rle(terr), bs = rle(blendL), ln = coastEdited ? rle(land) : '', ep = packEnvPng(), ep2 = packEnv2Png();
+    const vecStr = JSON.stringify({roads:S.roads, parks:S.parks, districts:S.districts, infra:S.infra});
+    const metaCore = {...S, roads:undefined, parks:undefined, districts:undefined, infra:undefined};
+    const meta = JSON.stringify(metaCore), pr = rleC('prov', prov), te = rleC('terr', terr), bs = rleC('blend', blendL), ln = coastEdited ? rleC('land', land) : '', ep = packEnvPng(), ep2 = packEnv2Png();
     let local = false;
     try { localStorage.setItem(KEY, JSON.stringify({meta:snap(), pr, te, bl:bs, ln, envPng:ep, env2Png:ep2})); local = true; } catch (e) {}
     if (!db || cloudOff) { setStatus(local ? 'Saved in this browser — download a map file to back it up' : 'Not saved — download a map file to keep it'); return; }
@@ -1103,19 +1525,27 @@
     if (!o || !Array.isArray(o.provinces) || !Array.isArray(o.terrains)) throw new Error('Not a Vennsa map file');
     const np = new Uint8Array(N), nt = new Uint8Array(N), nb = new Uint8Array(N);
     unrle(o.prov, np); unrle(o.terr, nt); if (o.blend) unrle(o.blend, nb);
-    if (o.land) { const nl = new Uint8Array(N); unrle(o.land, nl); land.set(nl); coastEdited = true; rebuildCoast(); }
-    else if (coastEdited) { land.set(CANON_LAND); coastEdited = false; rebuildCoast(); }
+    /* the coastline is only rebuilt (slow) when the land actually differs */
+    const sameArr = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
+    if (o.land) { const nl = new Uint8Array(N); unrle(o.land, nl); coastEdited = true; if (!sameArr(nl, land)) { land.set(nl); rebuildCoast(); } }
+    else if (coastEdited) { coastEdited = false; if (!sameArr(land, CANON_LAND)) { land.set(CANON_LAND); rebuildCoast(); } }
+    /* the relief is recomputed only around terrain / blend pixels that differ from what is loaded now */
+    let bx0 = W, by0 = H, bx1 = -1, by1 = -1;
+    for (let i = 0; i < N; i++) if (nt[i] !== terr[i] || nb[i] !== blendL[i]) { const x = i % W, y = (i / W) | 0; if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y; }
+    const S0 = S;
     prov.set(np); terr.set(nt); blendL.set(nb);
     unpackEnvPng(o.envPng || '');
     unpackEnv2Png(o.env2Png || '');
     S = {
       v:1, tv:4, title:o.title || 'Republic of Vennsa', provinces:o.provinces, terrains:migrate(o.terrains, o.tv),
-      lines:(o.lines || []).filter(l => l.kind === 'river'), roads:o.roads || [], parks:o.parks || [], districts:o.districts || [],
+      lines:(o.lines || []).filter(l => l.kind === 'river'), roads:o.roads || [], parks:o.parks || [], districts:o.districts || [], infra:o.infra || [],
       cities:o.cities || [], labels:o.labels || [], env:{...defaultEnv(), ...(o.env || {})},
       seq:o.seq || 100, updated:o.updated || Date.now()
     };
     sel = null; selVi = -1; activeProv = S.provinces[0] ? S.provinces[0].id : 0; activeTerr = S.terrains[0] ? S.terrains[0].id : 0;
-    colors(); markRoads(); reliefCalc(); terrDirty = false; raster(); stats(); panel(); opts();
+    if (S0) relDiff(S0, S); else relAll();
+    if (bx1 >= 0) relMark(bx0, by0, bx1, by1);
+    colors(); markRoads(); raster(); stats(); panel(); opts();
     if (!silent) toast('Map loaded'); postState();
   }
   async function connect() {
@@ -1167,7 +1597,7 @@
   function postState() {
     if (!RENDER || parent === window) return;
     const provs = S.provinces.map(p => { const st = stat.p[p.id] || {}; return {id:p.id, name:p.name, color:p.color, km:st.km || 0, lx:st.lx, ly:st.ly}; });
-    parent.postMessage({type:'vennsa-state', ok:!!PT, err:glErr, live:!!(db && db.http), state:{title:S.title, cities:S.cities, labels:S.labels, provinces:provs, updated:S.updated}, geo:geoRef(), hulls:coast.hulls(), outlines:coast.outlines()}, location.origin);
+    parent.postMessage({type:'vennsa-state', ok:PT ? true : glPending ? null : false, err:glErr, live:!!(db && db.http), state:{title:S.title, cities:S.cities, labels:S.labels, provinces:provs, updated:S.updated}, geo:geoRef(), hulls:coast.hulls(), outlines:coast.outlines()}, location.origin);
   }
   if (RENDER) {
     let q = Promise.resolve();
@@ -1242,7 +1672,7 @@
     else if (tool === 'coast') h = `<b>Coastline</b> <span class="seg" id="cmod"><button data-k="add" class="${coastMode==='add'?'on':''}">Add Land</button><button data-k="carve" class="${coastMode==='carve'?'on':''}">Carve Sea</button></span> ${size} Vector outline updates on release`;
     else if (tool === 'line') h = `<b>River</b> <span class="seg" id="rmd"><button data-k="draw" class="${riverMode==='draw'?'on':''}">Draw</button><button data-k="auto" class="${riverMode==='auto'?'on':''}">Auto-flow downhill</button></span> ${riverMode === 'auto' ? 'Click high ground to trace river to sea' : 'Drag from source toward sea'}`;
     else if (tool === 'road') h = `<b>Street / Road</b> <select id="rkd">${Object.entries(VMStreets.ROAD_CLASSES).map(([k,v])=>`<option value="${k}" ${k===roadKind?'selected':''}>${v.label}</option>`).join('')}</select> <span class="seg" id="rdm"><button data-k="poly" class="${roadMode==='poly'?'on':''}">Polyline</button><button data-k="free" class="${roadMode==='free'?'on':''}">Freehand</button></span> <label class="ck" style="min-height:0"><input type="checkbox" id="rsnp" ${roadSnap?'checked':''}> Snap</label>`;
-    else if (tool === 'poly') h = `<b>Zone</b> <span class="seg" id="pmd"><button data-k="park" class="${polyMode==='park'?'on':''}">Park / Plaza</button><button data-k="district" class="${polyMode==='district'?'on':''}">Urban District</button><button data-k="airport" class="${polyMode==='airport'?'on':''}">Place Airport</button></span> ${polyMode==='district'?`<select id="dsty">${CITY_STYLES.map(([k,n])=>`<option value="${k}" ${k===distStyle?'selected':''}>${n}</option>`).join('')}</select>`:''} ${polyMode==='airport'?'Click map to place runway':'Click corners, double-click/Enter to close'}`;
+    else if (tool === 'poly') h = `<b>Zone &amp; Infra</b> <span class="seg" id="pmd"><button data-k="park" class="${polyMode==='park'?'on':''}">Park / Plaza</button><button data-k="district" class="${polyMode==='district'?'on':''}">Urban District</button><button data-k="infra" class="${polyMode==='infra'?'on':''}">Infrastructure</button></span> ${polyMode==='district'?`<select id="dsty">${Object.entries(VMStreets.DISTRICT_ZONES).map(([k,v])=>`<option value="${k}" ${k===distStyle?'selected':''}>${v.label}</option>`).join('')}</select>`:''} ${polyMode==='infra'?`<select id="ityp">${Object.entries(VMStreets.INFRA_TYPES).map(([k,v])=>`<option value="${k}" ${k===infraType?'selected':''}>${v.label}</option>`).join('')}</select> <label>Rot <select id="irot"><option value="auto" ${infraRot==='auto'?'selected':''}>Auto</option>${[0,30,45,60,90,120,135,150].map(a=>`<option value="${a}" ${String(infraRot)===String(a)?'selected':''}>${a}°</option>`).join('')}</select></label>`:''} ${polyMode==='infra'?'Click map to place facility':'Click corners, double-click/Enter to close'}`;
     else if (tool === 'city') h = pending ? `<b>Place</b> Click the map to place <span class="chipc">${esc(pending[0])}</span>` : `<b>City</b> <span class="seg" id="cmd"><button data-k="place" class="${cityMode==='place'?'on':''}">Marker</button><button data-k="grow" class="${cityMode==='grow'?'on':''}">Place & Grow Streets</button></span> <select id="ck">${Object.entries(CK).map(([k,v])=>`<option value="${k}" ${k===cityKind?'selected':''}>${v[0]}</option>`).join('')}</select> ${cityMode==='grow'?`<select id="cst">${CITY_STYLES.map(([k,n])=>`<option value="${k}" ${k===cityStyle?'selected':''}>${n}</option>`).join('')}</select>`:''}`;
     else if (tool === 'label') h = `<b>Label</b> <span class="seg" id="ls">${Object.entries(LS).map(([k,v])=>`<button data-k="${k}" class="${k===labelStyle?'on':''}">${v}</button>`).join('')}</span> Click to add text`;
     else if (tool === 'select') h = `<b>Select</b> Drag vertices, click `+` midpoints to add nodes, Alt/Right-click vertex to delete.`;
@@ -1273,6 +1703,8 @@
     const rsnp = $('#rsnp'); if (rsnp) rsnp.onchange = e => { roadSnap = e.target.checked; };
     const pmd = $('#pmd'); if (pmd) pmd.onclick = e => { const b = e.target.closest('button'); if (b) { polyMode = b.dataset.k; polyDraw = null; opts(); ask(); } };
     const dsty = $('#dsty'); if (dsty) dsty.onchange = e => { distStyle = e.target.value; };
+    const ityp = $('#ityp'); if (ityp) ityp.onchange = e => { infraType = e.target.value; };
+    const irot = $('#irot'); if (irot) irot.onchange = e => { infraRot = e.target.value; };
     const cmd = $('#cmd'); if (cmd) cmd.onclick = e => { const b = e.target.closest('button'); if (b) { cityMode = b.dataset.k; opts(); } };
     const ck = $('#ck'); if (ck) ck.onchange = e => { cityKind = e.target.value; };
     const cst = $('#cst'); if (cst) cst.onchange = e => { cityStyle = e.target.value; };
@@ -1319,25 +1751,46 @@
       }).join('')}</ul>` : `<div class="empty">No provinces yet. Add one, then draw it onto the map.</div>`;
       h += `<div class="sum" id="psum"></div>`;
     } else if (tab === 'terr') {
-      h = `<div class="card"><b>Biome blending &amp; overlays</b><label class="f">Biome edge softness: <span id="softV">${E.softness.toFixed(2)}</span><input type="range" id="soft" min="0" max="2" step="0.05" value="${E.softness}"></label><label class="f">Data overlay<select id="ovSel">${[['0','None'],['1','Elevation'],['2','Moisture / Rainfall'],['3','Intra-biome Variance'],['4','Temperature Map'],['5','Snowfall / Snowpack']].map(([v,n])=>`<option value="${v}" ${+v===V.overlay?'selected':''}>${n}</option>`).join('')}</select></label></div>`;
+      h = `<div class="card"><b>Biome blending &amp; overlays</b><label class="f">Biome edge softness: <span id="softV">${E.softness.toFixed(2)}</span><input type="range" id="soft" min="0" max="3" step="0.05" value="${E.softness}"></label><button class="btn" id="softAll">Soften All Biome Edges</button><label class="f">Data overlay<select id="ovSel">${[['0','None'],['1','Elevation'],['2','Moisture / Rainfall'],['3','Intra-biome Variance'],['4','Temperature Map'],['5','Snowfall / Snowpack']].map(([v,n])=>`<option value="${v}" ${+v===V.overlay?'selected':''}>${n}</option>`).join('')}</select></label></div>`;
       h += `<div class="row2"><button class="btn" id="addT">+ Add terrain type</button></div><ul class="list" id="cl">${S.terrains.map(o => catRow(o, o.id === activeTerr, area(stat.t[o.id] || 0), o.id === activeTerr ? `<div class="more"><label class="f">Looks like<select data-f="tex">${SURF_OPTS.map(([v,n])=>`<option value="${v}" ${v===o.tex?'selected':''}>${n}</option>`).join('')}</select></label><div class="row2" style="margin:2px 0;align-items:center"><label class="f" style="flex:1">Variance tone<input type="color" data-f="color2" value="${esc(o.color2||DEFAULT_C2[o.tex]||o.color)}" style="width:100%;height:32px"></label><label class="f" style="flex:2">Variance amount<input type="range" data-f="variance" min="0" max="1" step="0.05" value="${o.variance??0.45}"></label></div></div>` : '')).join('')}</ul><div class="sum" id="tsum"></div>`;
     } else if (tab === 'gen') {
       h = `<div class="card"><b>Quick Start: 1-Click Island Base</b><label class="f">Preset<select id="gPreset">${Object.entries(VMGen.BASE_PRESETS).map(([k,v])=>`<option value="${k}" ${k===genOpts.preset?'selected':''}>${v.label}</option>`).join('')}</select></label><button class="btn pri" id="gAll">Build Full Realistic Base</button><label class="f">Generation scope<select id="gScope">${[['whole','Whole island'],['unpainted','Unpainted land only'],['prov','Active province only']].map(([k,n])=>`<option value="${k}" ${k===genOpts.scope?'selected':''}>${n}</option>`).join('')}</select></label></div>`;
       h += `<div class="card"><b>1. Topology &amp; Erosion</b><label class="f">Seed<input type="number" id="gSeed" value="${genOpts.seed}"></label><label class="f">Topology style<select id="gTopo">${TOPO_STYLES.map(([k,n])=>`<option value="${k}" ${k===genOpts.topo?'selected':''}>${n}</option>`).join('')}</select></label><label class="f">Mountain height: ${genOpts.mScale.toFixed(2)}<input type="range" id="gMsc" min="0.3" max="2" step="0.05" value="${genOpts.mScale}"></label><label class="f">Jaggedness: ${genOpts.jag.toFixed(2)}<input type="range" id="gJag" min="0.4" max="2" step="0.05" value="${genOpts.jag}"></label><div class="row2"><button class="btn pri" id="gRel">Generate Relief</button><button class="btn" id="gErode">Hydraulic Erosion</button><button class="btn" id="gTherm">Thermal Erosion</button></div></div>`;
       h += `<div class="card"><b>2. Wind, Climate, Temperature &amp; Snowfall</b><label class="f">Wind direction: <span id="gWindV">${E.wind}°</span><input type="range" id="gWind" min="0" max="360" step="5" value="${E.wind}"></label><label class="f">Raininess: <span id="gRainV">${E.rain.toFixed(2)}</span><input type="range" id="gRain" min="0.3" max="2" step="0.05" value="${E.rain}"></label><label class="f">Rain shadow: <span id="gShadV">${E.shadow.toFixed(2)}</span><input type="range" id="gShad" min="0.2" max="2" step="0.05" value="${E.shadow}"></label><label class="f">Base temperature: <span id="gTempV">${(E.baseTemp??11)}°C</span><input type="range" id="gTemp" min="-12" max="28" step="1" value="${E.baseTemp??11}"></label><label class="f">North–South gradient: <span id="gLatV">${(E.latGrad??14)}°C</span><input type="range" id="gLat" min="0" max="30" step="1" value="${E.latGrad??14}"></label><label class="f">Snowfall / Winter: <span id="gSnowV">${Math.round((E.snowSeason??0.35)*100)}%</span><input type="range" id="gSnow" min="0" max="1" step="0.05" value="${E.snowSeason??0.35}"></label><label class="ck"><input type="checkbox" id="gPresU" ${genOpts.preserveUrban?'checked':''}> Preserve existing cities</label><div class="row2"><button class="btn" id="gClim">Simulate Climate &amp; Snow</button><button class="btn pri" id="gBio">Auto-Paint Biomes</button></div></div>`;
       h += `<div class="card"><b>3. Hydrology Rivers</b><label class="f">Min watershed flow: ${genOpts.minFlow}<input type="range" id="gFlow" min="60" max="450" step="10" value="${genOpts.minFlow}"></label><label class="f">Meander: ${genOpts.meander.toFixed(2)}<input type="range" id="gMean" min="0" max="1" step="0.05" value="${genOpts.meander}"></label><div class="row2"><button class="btn pri" id="gRiv">Generate Rivers</button></div></div>`;
-      h += `<div class="card"><b>4. Cities &amp; Street Networks</b><label class="f">Target city<select id="gCtgt">${S.cities.map(c=>`<option value="${c.id}" ${c.id===genOpts.cityTarget?'selected':''}>${esc(c.name)}</option>`).join('')}<option value="click" ${genOpts.cityTarget==='click'?'selected':''}>Click map to place new…</option></select></label><label class="f">Layout style<select id="gCsty">${CITY_STYLES.map(([k,n])=>`<option value="${k}" ${k===genOpts.cityStyle?'selected':''}>${n}</option>`).join('')}</select></label><label class="f">City size<select id="gCsiz">${[['town','Town'],['small','Small City'],['city','Major City'],['metro','Metropolis']].map(([k,n])=>`<option value="${k}" ${k===genOpts.citySize?'selected':''}>${n}</option>`).join('')}</select></label><label class="f">Street detail<select id="gCdet"><option value="full" ${genOpts.cityDetail==='full'?'selected':''}>Full street grid + buildings</option><option value="major" ${genOpts.cityDetail==='major'?'selected':''}>Major arterials only</option></select></label><label class="ck"><input type="checkbox" id="gPTerr" ${genOpts.paintCityTerr?'checked':''}> Paint urban terrain</label><label class="ck"><input type="checkbox" id="gPiers" ${genOpts.includePiers?'checked':''}> Include harbor piers</label><label class="ck"><input type="checkbox" id="gAir" ${genOpts.includeAirport?'checked':''}> Include airport</label><div class="row2"><button class="btn pri" id="gCityGo">Generate / Regenerate City</button><button class="btn warn" id="gCityClr">Clear City Streets</button></div><div class="row2"><button class="btn" id="gNetH">Connect Cities (Highways)</button><button class="btn" id="gNetR">Connect (Rail)</button></div><div class="row2"><button class="btn" id="gSug">Suggest Settlements</button></div></div>`;
+      h += `<div class="card"><b>4. Cities, Districts &amp; Infrastructure</b>
+        <label class="f">Target city<select id="gCtgt">${S.cities.map(c=>`<option value="${c.id}" ${c.id===genOpts.cityTarget?'selected':''}>${esc(c.name)}</option>`).join('')}<option value="click" ${genOpts.cityTarget==='click'?'selected':''}>Click map to place new…</option></select></label>
+        <label class="f">City preset<select id="gCpre">${Object.entries(VMStreets.CITY_PRESETS).map(([k,v])=>`<option value="${k}" ${k===genOpts.cityPreset?'selected':''}>${v.label}</option>`).join('')}</select></label>
+        <div class="row2" style="margin:0"><label class="f" style="flex:1">City size<select id="gCsiz">${[['hamlet','Hamlet'],['town','Town'],['small','Small City'],['city','Major City'],['metro','Metropolis'],['megacity','Megacity']].map(([k,n])=>`<option value="${k}" ${k===genOpts.citySize?'selected':''}>${n}</option>`).join('')}</select></label>
+        <label class="f" style="flex:1">Street detail<select id="gCdet"><option value="full" ${genOpts.cityDetail==='full'?'selected':''}>Full + Buildings</option><option value="major" ${genOpts.cityDetail==='major'?'selected':''}>Arterials only</option></select></label></div>
+        <label class="f">Footprint irregularity: <span id="gIrrV">${Math.round(genOpts.irregularity*100)}%</span><input type="range" id="gIrr" min="0" max="1" step="0.05" value="${genOpts.irregularity}"></label>
+        <label class="f">Grid imperfection / breaks: <span id="gImpV">${Math.round(genOpts.imperfection*100)}%</span><input type="range" id="gImp" min="0" max="1" step="0.05" value="${genOpts.imperfection}"></label>
+        <label class="f">Core density: <span id="gDenV">${Math.round(genOpts.density*100)}%</span><input type="range" id="gDen" min="0.2" max="1" step="0.05" value="${genOpts.density}"></label>
+        <label class="f">Suburban sprawl: <span id="gSprV">${Math.round(genOpts.sprawl*100)}%</span><input type="range" id="gSpr" min="0" max="1" step="0.05" value="${genOpts.sprawl}"></label>
+        <label class="f">Parks &amp; greenery: <span id="gGrnV">${Math.round(genOpts.greenery*100)}%</span><input type="range" id="gGrn" min="0" max="1" step="0.05" value="${genOpts.greenery}"></label>
+        <label class="f">Historic quarter: <span id="gHisV">${Math.round(genOpts.historic*100)}%</span><input type="range" id="gHis" min="0" max="1" step="0.05" value="${genOpts.historic}"></label>
+        <label class="f">Industrial / port share: <span id="gIndV">${Math.round(genOpts.industrial*100)}%</span><input type="range" id="gInd" min="0" max="1" step="0.05" value="${genOpts.industrial}"></label>
+        <label class="f">City scale multiplier: <span id="gSszV">${genOpts.sizeScale.toFixed(2)}×</span><input type="range" id="gSsz" min="0.5" max="2" step="0.05" value="${genOpts.sizeScale}"></label>
+        <label class="ck"><input type="checkbox" id="gPTerr" ${genOpts.paintCityTerr?'checked':''}> Paint irregular urban terrain</label>
+        <label class="ck"><input type="checkbox" id="gStat" ${genOpts.includeStation?'checked':''}> Train station &amp; rail yard</label>
+        <label class="ck"><input type="checkbox" id="gMetr" ${genOpts.includeMetro?'checked':''}> Urban metro / light rail</label>
+        <label class="ck"><input type="checkbox" id="gPiers" ${genOpts.includePiers?'checked':''}> Port / marina (if coastal)</label>
+        <label class="ck"><input type="checkbox" id="gAir" ${genOpts.includeAirport?'checked':''}> Airport complex</label>
+        <div class="row2"><button class="btn pri" id="gCityGo">Generate / Regenerate City</button><button class="btn warn" id="gCityClr">Clear City</button></div>
+        <div class="row2"><button class="btn" id="gNetH">Highways</button><button class="btn" id="gNetR">Mainline Rail</button><button class="btn" id="gNetHsr">High-Speed Rail</button><button class="btn" id="gNetF">Ferry Routes</button></div>
+        <div class="row2"><button class="btn" id="gSug">Suggest Settlements</button></div></div>`;
     } else if (tab === 'feat') {
       const it = findSel();
       if (it) {
         const [t, o] = it;
-        h += `<div class="card"><b>${t==='city'?'Selected place':t==='label'?'Selected label':t==='road'?'Selected road':t==='park'?'Selected park/feature':t==='district'?'Selected district':'Selected river'}</b>`;
-        if (t === 'city') h += `<label class="f">Name<input id="sn" value="${esc(o.name)}"></label><label class="f">Type<select id="sk">${Object.entries(CK).map(([k,v])=>`<option value="${k}" ${k===o.kind?'selected':''}>${v[0]}</option>`).join('')}</select></label><label class="f">Urban style<select id="scsSel">${CITY_STYLES.map(([k,n])=>`<option value="${k}" ${k===(o.style||'grid')?'selected':''}>${n}</option>`).join('')}</select></label><label class="f">Notes<textarea id="so">${esc(o.notes)}</textarea></label><div class="note" style="margin:0">${geo(o.x, o.y)}</div><div class="row2"><button class="btn pri" id="growHere">Regenerate Streets</button><button class="btn" id="addAir">Add Airport</button><button class="btn warn" id="clrHere">Clear Streets</button></div>`;
+        h += `<div class="card"><b>${t==='city'?'Selected place':t==='label'?'Selected label':t==='road'?'Selected road':t==='park'?'Selected park/feature':t==='district'?'Selected district':t==='infra'?'Selected infrastructure':'Selected river'}</b>`;
+        if (t === 'city') h += `<label class="f">Name<input id="sn" value="${esc(o.name)}"></label><label class="f">Type<select id="sk">${Object.entries(CK).map(([k,v])=>`<option value="${k}" ${k===o.kind?'selected':''}>${v[0]}</option>`).join('')}</select></label><label class="f">Urban style<select id="scsSel">${CITY_STYLES.map(([k,n])=>`<option value="${k}" ${k===(o.style||'grid')?'selected':''}>${n}</option>`).join('')}</select></label><label class="f">Notes<textarea id="so">${esc(o.notes)}</textarea></label><div class="note" style="margin:0">${geo(o.x, o.y)}</div><div class="row2"><button class="btn pri" id="growHere">Regenerate City</button><button class="btn" id="addAir">+ Airport</button><button class="btn" id="addStn">+ Train Station</button><button class="btn" id="addPrt">+ Port</button><button class="btn warn" id="clrHere">Clear City</button></div>`;
+        if (t === 'infra') h += `<label class="f">Name<input id="sn" value="${esc(o.name)}"></label><label class="f">Type<select id="isk">${Object.entries(VMStreets.INFRA_TYPES).map(([k,v])=>`<option value="${k}" ${k===o.kind?'selected':''}>${v.label}</option>`).join('')}</select></label>${o.code!==undefined?`<label class="f">Code<input id="icd" value="${esc(o.code||'')}"></label>`:''}<div class="note" style="margin:0">${geo(o.x, o.y)}</div>`;
         if (t === 'label') h += `<label class="f">Text<input id="sn" value="${esc(o.text)}"></label><label class="f">Style<select id="sk">${Object.entries(LS).map(([k,v])=>`<option value="${k}" ${k===o.style?'selected':''}>${v}</option>`).join('')}</select></label><label class="f">Size<input id="sz" type="range" min="8" max="44" value="${o.size}"></label>`;
         if (t === 'line') h += `<label class="f">Name<input id="sn" value="${esc(o.name)}"></label><label class="f">Width at mouth: <span id="szv">${fmt(o.width * KMM * 1000)} m</span><input id="sz" type="range" min="0.15" max="4" step="0.05" value="${o.width}"></label><div class="note" style="margin:0">Length about ${fmt(lineKm(o))} km</div>${selVi>0&&selVi<o.pts.length-1?`<button class="btn" id="splitBtn">Split river at vertex #${selVi}</button>`:''}`;
         if (t === 'road') h += `<label class="f">Name<input id="sn" value="${esc(o.name)}"></label><label class="f">Shield (e.g. V-1)<input id="rsh" value="${esc(o.shield||'')}"></label><label class="f">Class<select id="sk">${Object.entries(VMStreets.ROAD_CLASSES).map(([k,v])=>`<option value="${k}" ${k===o.kind?'selected':''}>${v.label}</option>`).join('')}</select></label><div class="note" style="margin:0">Length about ${fmt(lineKm(o))} km</div>${selVi>0&&selVi<o.pts.length-1?`<button class="btn" id="splitBtn">Split road at vertex #${selVi}</button>`:''}`;
         if (t === 'park') h += `<label class="f">Name<input id="sn" value="${esc(o.name||'Park')}"></label>`;
-        if (t === 'district') h += `<label class="f">Name<input id="sn" value="${esc(o.name||'District')}"></label><label class="f">Style<select id="dSt">${CITY_STYLES.map(([k,n])=>`<option value="${k}" ${k===(o.style||'grid')?'selected':''}>${n}</option>`).join('')}</select></label>`;
+        if (t === 'district') h += `<label class="f">Name<input id="sn" value="${esc(o.name||'District')}"></label><label class="f">Zone<select id="dSt">${Object.entries(VMStreets.DISTRICT_ZONES).map(([k,v])=>`<option value="${k}" ${k===(o.zone||o.style||'midrise')?'selected':''}>${v.label}</option>`).join('')}</select></label>`;
         h += `<div class="row2" style="margin:0"><button class="btn warn" id="sdel">Delete</button><button class="btn" id="sdone">Done</button></div></div>`;
       }
       h += `<h3>Cities &amp; places</h3>`;
@@ -1352,13 +1805,17 @@
       if (S.parks.length || (S.districts||[]).length) {
         h += `<ul class="list" style="max-height:130px;overflow:auto">${S.parks.slice(0, 30).map(pk => `<li class="it${sel && sel.id === pk.id ? ' on' : ''}" data-sel="park:${pk.id}" style="grid-template-columns:22px minmax(0,1fr) auto"><span class="dot" style="background:#5fa878;border-radius:3px"></span><span>${esc(pk.name||'Park')}</span><span class="meta">${pk.kind||'park'}</span></li>`).join('')}${(S.districts||[]).map(d => `<li class="it${sel && sel.id === d.id ? ' on' : ''}" data-sel="district:${d.id}" style="grid-template-columns:22px minmax(0,1fr) auto"><span class="dot" style="background:#9c6ade;border-radius:3px"></span><span>${esc(d.name||'District')}</span><span class="meta">${d.style}</span></li>`).join('')}</ul>`;
       } else h += '<div class="empty">Use Zone tool (P) to draw parks or urban style districts.</div>';
+      h += `<h3>Infrastructure (${(S.infra||[]).length})</h3>`;
+      if ((S.infra||[]).length) {
+        h += `<ul class="list" style="max-height:140px;overflow:auto">${S.infra.slice(0, 60).map(f => `<li class="it${sel && sel.id === f.id ? ' on' : ''}" data-sel="infra:${f.id}" style="grid-template-columns:22px minmax(0,1fr) auto"><span class="dot" style="background:#2563eb;border-radius:3px"></span><span>${esc(f.name)}</span><span class="meta">${(VMStreets.INFRA_TYPES[f.kind]||{}).cat||f.kind}</span></li>`).join('')}</ul>`;
+      } else h += '<div class="empty">Use Zone &amp; Infra tool (P) to place airports, stations, or ports.</div>';
       h += `<h3>Rivers</h3>` + (S.lines.length ? `<ul class="list">${S.lines.map(l => `<li class="it${sel && sel.id === l.id ? ' on' : ''}" data-sel="line:${l.id}" style="grid-template-columns:22px minmax(0,1fr) auto"><span class="dot" style="background:#3b86c6;border-radius:3px"></span><span>${esc(l.name)}</span><span class="meta">${fmt(lineKm(l))} km</span></li>`).join('')}</ul>` : '<div class="empty">No rivers yet.</div>');
       h += `<h3>Labels</h3>` + (S.labels.length ? `<ul class="list">${S.labels.map(l => `<li class="it${sel && sel.id === l.id ? ' on' : ''}" data-sel="label:${l.id}" style="grid-template-columns:22px minmax(0,1fr) auto"><span style="font-weight:700">T</span><span>${esc(l.text)}</span><span class="meta">${LS[l.style]}</span></li>`).join('')}</ul>` : '<div class="empty">No labels yet.</div>');
     } else {
       h = `<h3>Map style</h3><div class="row2">${[['sat','Satellite'],['map','Map'],['hybrid','Hybrid'],['topo','Topo'],['pol','Political']].map(([m,n])=>`<button class="btn${V.mode===m?' pri':''}" data-mode="${m}">${n}</button>`).join('')}</div>`;
-      h += [['terrain','Terrain'],['roads','Streets & roads'],['buildings','Building footprints'],['coastStroke','Vector coastline (Map/Topo)'],['lines','Rivers'],['provFill','Province colours'],['borders','Province borders'],['provLabels','Province names'],['cities','Cities & places'],['labels','Labels']].map(([k,n]) => `<label class="ck"><input type="checkbox" data-v="${k}" ${V[k] ? 'checked' : ''}> ${n}</label>`).join('');
+      h += [['terrain','Terrain'],['roads','Streets & roads'],['rail','Rail & transit lines'],['buildings','Building footprints'],['infra','Infrastructure icons'],['districtLabels','District labels'],['coastStroke','Vector coastline (Map/Topo)'],['lines','Rivers'],['provFill','Province colours'],['borders','Province borders'],['provLabels','Province names'],['cities','Cities & places'],['labels','Labels']].map(([k,n]) => `<label class="ck"><input type="checkbox" data-v="${k}" ${V[k] ? 'checked' : ''}> ${n}</label>`).join('');
       h += `<label class="f" style="margin-top:6px">Province colour strength<input type="range" id="alpha" min="0.15" max="1" step="0.05" value="${V.alpha}"></label>`;
-      h += `<h3>Lighting &amp; Relief</h3><div class="card"><label class="f">Sun direction: ${E.sunAz}°<input type="range" id="sAz" min="0" max="360" step="5" value="${E.sunAz}"></label><label class="f">Sun altitude: ${E.sunAlt}°<input type="range" id="sAlt" min="12" max="85" step="1" value="${E.sunAlt}"></label><label class="f">Relief height: ${E.relief.toFixed(2)}<input type="range" id="sRel" min="0.2" max="2.5" step="0.05" value="${E.relief}"></label><label class="f">Coastline detail: ${E.coastRough.toFixed(2)}<input type="range" id="sCst" min="0" max="0.8" step="0.02" value="${E.coastRough}"></label><label class="ck"><input type="checkbox" id="sCnt" ${E.contours?'checked':''}> Elevation contour lines</label></div>`;
+      h += `<h3>Lighting, Relief &amp; Scale</h3><div class="card"><label class="f">Map scale multiplier: <span id="sWscV">${(E.worldScale||1).toFixed(2)}×</span><input type="range" id="sWsc" min="0.5" max="3" step="0.05" value="${E.worldScale||1}"></label><label class="f">Sun direction: ${E.sunAz}°<input type="range" id="sAz" min="0" max="360" step="5" value="${E.sunAz}"></label><label class="f">Sun altitude: ${E.sunAlt}°<input type="range" id="sAlt" min="12" max="85" step="1" value="${E.sunAlt}"></label><label class="f">Relief height: ${E.relief.toFixed(2)}<input type="range" id="sRel" min="0.2" max="2.5" step="0.05" value="${E.relief}"></label><label class="f">Coastline detail: ${E.coastRough.toFixed(2)}<input type="range" id="sCst" min="0" max="0.8" step="0.02" value="${E.coastRough}"></label><label class="ck"><input type="checkbox" id="sCnt" ${E.contours?'checked':''}> Elevation contour lines</label></div>`;
       h += `<h3>Save &amp; share</h3><label class="f">Title on exported image<input id="ttl" value="${esc(S.title)}"></label><div class="row2"><button class="btn pri" id="expP">Download image (.png)</button><button class="btn" id="expJ">Download map file</button></div><div class="row2"><button class="btn" id="expSvg">Coastline .svg</button><button class="btn" id="expGeo">Coastline .geojson</button></div><div class="row2"><button class="btn" id="imp">Open a map file…</button><button class="btn" id="paste">Paste map data</button></div><div id="io"></div>`;
       h += `<h3>Start over</h3><div class="row2"><button class="btn warn" id="clrP">Clear provinces</button><button class="btn warn" id="clrT">Clear terrain</button><button class="btn warn" id="clrR">Clear roads</button><button class="btn warn" id="clrE">Reset elevation/climate</button><button class="btn warn" id="rstCst">Reset coastline</button></div>`;
     }
@@ -1375,40 +1832,83 @@
     }
   }
   let focusBefore = null;
-  function paintCityFootprint(cx, cy, radius, seed) {
+  function paintCityFootprint(districts, cx, cy, radius, seed) {
     const byTex = {}; for (const t of S.terrains) if (!byTex[t.tex]) byTex[t.tex] = t.id;
     const idDown = byTex.downtown || byTex.urban, idUrb = byTex.urban || byTex.downtown, idSub = byTex.suburbs || byTex.urban;
     if (!idDown) return;
-    const x0 = Math.max(0, Math.floor(cx - radius - 2)), x1 = Math.min(W - 1, Math.ceil(cx + radius + 2));
-    const y0 = Math.max(0, Math.floor(cy - radius - 2)), y1 = Math.min(H - 1, Math.ceil(cy + radius + 2));
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-      const i = y * W + x; if (!land[i]) continue;
-      const d = Math.hypot(x - cx, y - cy) / radius + Math.sin(x * .4 + y * .3 + seed) * 0.14;
-      if (d < 0.35) terr[i] = idDown;
-      else if (d < 0.72) terr[i] = idUrb;
-      else if (d < 1.0) { terr[i] = idSub; blendL[i] = Math.max(blendL[i], 140); }
+    const pad = radius * 1.6 + 3;
+    const x0 = Math.max(0, Math.floor(cx - pad)), x1 = Math.min(W - 1, Math.ceil(cx + pad));
+    const y0 = Math.max(0, Math.floor(cy - pad)), y1 = Math.min(H - 1, Math.ceil(cy + pad));
+    const fillZone = (pts, tid, feather) => {
+      if (!pts || pts.length < 3) return;
+      let pa = H, pb = 0; for (const p of pts) { pa = Math.min(pa, p[1]); pb = Math.max(pb, p[1]); }
+      for (let y = Math.max(y0, Math.floor(pa)); y <= Math.min(y1, Math.ceil(pb)); y++) {
+        const yc = y + .5, xs = [];
+        for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xa,ya] = pts[j], [xb,yb] = pts[i]; if ((ya <= yc) !== (yb <= yc)) xs.push(xa + (yc - ya) / (yb - ya) * (xb - xa)); }
+        xs.sort((m,n) => m - n);
+        for (let q = 0; q + 1 < xs.length; q += 2) {
+          const xa = Math.max(x0, Math.ceil(xs[q] - .5)), xb = Math.min(x1, Math.floor(xs[q + 1] - .5));
+          for (let x = xa; x <= xb; x++) {
+            const i = y * W + x; if (!land[i]) continue;
+            terr[i] = tid;
+            if (feather) blendL[i] = Math.max(blendL[i], 145);
+          }
+        }
+      }
+    };
+    if (districts && districts.length) {
+      for (const D of districts) {
+        if (D.zone === 'airport') continue;
+        const tid = (D.zone === 'cbd' || D.zone === 'historic') ? idDown : (D.zone === 'residential' || D.zone === 'civic') ? idSub : idUrb;
+        fillZone(D.pts, tid, D.zone === 'residential' || D.zone === 'civic' || D.zone === 'commercial');
+      }
+    } else {
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+        const i = y * W + x; if (!land[i]) continue;
+        const d = Math.hypot(x - cx, y - cy) / radius + Math.sin(x * .4 + y * .3 + seed) * 0.14;
+        if (d < 0.35) terr[i] = idDown;
+        else if (d < 0.72) terr[i] = idUrb;
+        else if (d < 1.0) { terr[i] = idSub; blendL[i] = Math.max(blendL[i], 140); }
+      }
     }
-    terrDirty = true; raster(x0, y0, x1, y1);
+    relMark(x0, y0, x1, y1); raster(x0, y0, x1, y1);
   }
   function clearCityStreets(cityId) {
     if (!cityId) return;
+    for (const d of (S.districts || [])) if (d.cityId === cityId) relPoly(d.pts);
     S.roads = S.roads.filter(r => r.cityId !== cityId);
     S.parks = S.parks.filter(p => p.cityId !== cityId);
+    S.districts = (S.districts || []).filter(d => d.cityId !== cityId);
+    S.infra = (S.infra || []).filter(f => f.cityId !== cityId);
   }
   function runGrowCity(cx, cy, name, style, size, detail, paintTerr, targetCity) {
-    const before = snapBuf();
+    const before = snapBuf(), oldR = targetCity && targetCity.radius || 8;
     const cid = targetCity ? targetCity.id : ('c' + S.seq);
     if (targetCity) clearCityStreets(cid);
     const res = VMStreets.generateCity({
-      cx, cy, cityId: cid, style, size, detail, seed: genOpts.seed + S.seq, paintTerrain: paintTerr,
-      includePiers: genOpts.includePiers, includeAirport: genOpts.includeAirport,
+      cx, cy, cityId: cid, preset: genOpts.cityPreset, style, size, detail, seed: genOpts.seed + S.seq, paintTerrain: paintTerr,
+      includePiers: genOpts.includePiers, includePort: genOpts.includePiers,
+      includeStation: genOpts.includeStation, includeMetro: genOpts.includeMetro, includeAirport: genOpts.includeAirport,
+      irregularity: genOpts.irregularity, imperfection: genOpts.imperfection, density: genOpts.density,
+      sprawl: genOpts.sprawl, greenery: genOpts.greenery, historic: genOpts.historic, industrial: genOpts.industrial, sizeScale: genOpts.sizeScale,
+      windDeg: (S.env && S.env.wind) ?? 270,
       land, sdfBil, elevL, EW, EH, W, H, rivers: S.lines, cityName: name || 'City'
     });
     S.roads.push(...res.roads); S.parks.push(...res.parks);
-    if (targetCity) { targetCity.style = style; targetCity.radius = res.radius; }
-    if (paintTerr) paintCityFootprint(cx, cy, res.radius, genOpts.seed);
-    markRoads(); reliefCalc(); pushFullBuf(before);
-    toast(`Generated ${res.roads.length} streets (${style})`);
+    if (res.districts) { S.districts = S.districts || []; S.districts.push(...res.districts); }
+    if (res.infra) { S.infra = S.infra || []; S.infra.push(...res.infra); }
+    if (targetCity) {
+      targetCity.style = style; targetCity.radius = res.radius;
+      targetCity.subCenters = res.subCenters || [];
+      targetCity.cfg = {
+        cityPreset: genOpts.cityPreset, cityStyle: style, citySize: size, cityDetail: detail,
+        irregularity: genOpts.irregularity, imperfection: genOpts.imperfection, density: genOpts.density,
+        sprawl: genOpts.sprawl, greenery: genOpts.greenery, historic: genOpts.historic, industrial: genOpts.industrial, sizeScale: genOpts.sizeScale
+      };
+    }
+    if (paintTerr) paintCityFootprint(res.districts, cx, cy, res.radius, genOpts.seed);
+    relCity({x:cx, y:cy}, Math.max(oldR, res.radius) * 1.6 + 3); markRoads(); pushFullBuf(before);
+    toast(`Generated ${res.districts ? res.districts.length : 0} districts, ${res.roads.length} connected streets & ${res.infra ? res.infra.length : 0} landmarks`);
   }
 
   function bindPanel() {
@@ -1428,7 +1928,7 @@
         if (e.target.type === 'color' && !e.target.dataset.f) { o.color = e.target.value; colors(); }
         else if (e.target.dataset.f === 'color2') { o.color2 = e.target.value; colors(); }
         else if (e.target.dataset.f === 'variance') { o.variance = +e.target.value; colors(); }
-        else if (e.target.dataset.f === 'tex') { o.tex = e.target.value; colors(); terrDirty = true; statsSoon(); }
+        else if (e.target.dataset.f === 'tex') { o.tex = e.target.value; colors(); relAll(); statsSoon(); }
         else if (e.target.classList.contains('nm')) o.name = e.target.value;
         else if (e.target.dataset.f) o[e.target.dataset.f] = e.target.value;
         ask(); opts(); if (e.target.dataset.f === 'population') statsUI();
@@ -1436,6 +1936,20 @@
       cl.addEventListener('change', () => { if (focusBefore) { pushJson(focusBefore); focusBefore = snap(); } });
     }
     const soft = $('#soft'); if (soft) soft.oninput = e => { S.env.softness = +e.target.value; $('#softV').textContent = S.env.softness.toFixed(2); ask(); };
+    const softAll = $('#softAll'); if (softAll) softAll.onclick = () => {
+      const b = snapBuf();
+      const rawB = new Float32Array(N), tmpB = new Float32Array(N);
+      for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+        const i = y * W + x; if (!land[i]) continue;
+        const t = terr[i]; if (terr[i - 1] !== t || terr[i + 1] !== t || terr[i - W] !== t || terr[i + W] !== t) rawB[i] = 255;
+      }
+      for (let pass = 0; pass < 5; pass++) {
+        for (let y = 2; y < H - 2; y++) { const o = y * W; for (let x = 2; x < W - 2; x++) tmpB[o + x] = (rawB[o + x - 2] + rawB[o + x - 1] + rawB[o + x] + rawB[o + x + 1] + rawB[o + x + 2]) * 0.2; }
+        for (let y = 2; y < H - 2; y++) { const o = y * W; for (let x = 2; x < W - 2; x++) rawB[o + x] = (tmpB[o + x - 2 * W] + tmpB[o + x - W] + tmpB[o + x] + tmpB[o + x + W] + tmpB[o + x + 2 * W]) * 0.2; }
+      }
+      for (let i = 0; i < N; i++) if (land[i]) blendL[i] = Math.max(blendL[i], Math.min(255, Math.round(rawB[i] * 1.45)));
+      relAll(); raster(); pushFullBuf(b); toast('Softened all biome transitions');
+    };
     const ovSel = $('#ovSel'); if (ovSel) ovSel.onchange = e => { V.overlay = +e.target.value; ask(); };
     const ap = $('#addP'); if (ap) ap.onclick = () => { const b = snap(), id = freeId(S.provinces); if (!id) return toast('255 provinces is the limit'); S.provinces.push({id,name:`Province ${S.provinces.length+1}`,color:PAL[(S.provinces.length)%PAL.length],capital:'',population:'',notes:''}); activeProv = id; openProv = id; colors(); pushJson(b); panel(); opts(); setTool('lasso'); const inp = document.querySelector(`.it[data-id="${id}"] .nm`); if (inp) { inp.focus(); inp.select(); } };
     const at = $('#addT'); if (at) at.onclick = () => { const b = snap(), id = freeId(S.terrains); if (!id) return; S.terrains.push({id,name:'New terrain',color:'#b9a27a',color2:'#8a7452',variance:0.45,tex:'generic'}); activeTerr = id; colors(); pushJson(b); panel(); opts(); const inp = document.querySelector(`.it[data-id="${id}"] .nm`); if (inp) { inp.focus(); inp.select(); } };
@@ -1460,11 +1974,37 @@
     const gPresU = $('#gPresU'); if (gPresU) gPresU.onchange = e => { genOpts.preserveUrban = e.target.checked; };
     const gFlow = $('#gFlow'); if (gFlow) gFlow.oninput = e => { genOpts.minFlow = +e.target.value; };
     const gMean = $('#gMean'); if (gMean) gMean.oninput = e => { genOpts.meander = +e.target.value; };
-    const gCtgt = $('#gCtgt'); if (gCtgt) gCtgt.onchange = e => { genOpts.cityTarget = e.target.value; };
-    const gCsty = $('#gCsty'); if (gCsty) gCsty.onchange = e => { genOpts.cityStyle = e.target.value; cityStyle = e.target.value; };
+    const gCtgt = $('#gCtgt'); if (gCtgt) gCtgt.onchange = e => {
+      genOpts.cityTarget = e.target.value;
+      const tgt = S.cities.find(c => c.id === genOpts.cityTarget);
+      if (tgt && tgt.cfg) { Object.assign(genOpts, tgt.cfg); panel(); }
+    };
+    const gCpre = $('#gCpre'); if (gCpre) gCpre.onchange = e => {
+      genOpts.cityPreset = e.target.value;
+      const cp = VMStreets.CITY_PRESETS[genOpts.cityPreset];
+      if (cp) {
+        Object.assign(genOpts, {
+          cityStyle: cp.style, irregularity: cp.irregularity, imperfection: cp.imperfection,
+          density: cp.density, sprawl: cp.sprawl, greenery: cp.greenery, historic: cp.historic,
+          industrial: cp.industrial, sizeScale: cp.sizeScale
+        });
+        cityStyle = cp.style; panel();
+      }
+    };
+    const bindRng = (id, key, vid, fmtFn) => { const el = $(id); if (el) el.oninput = e => { genOpts[key] = +e.target.value; const v = $(vid); if (v) v.textContent = fmtFn(genOpts[key]); }; };
+    bindRng('#gIrr', 'irregularity', '#gIrrV', v => Math.round(v * 100) + '%');
+    bindRng('#gImp', 'imperfection', '#gImpV', v => Math.round(v * 100) + '%');
+    bindRng('#gDen', 'density', '#gDenV', v => Math.round(v * 100) + '%');
+    bindRng('#gSpr', 'sprawl', '#gSprV', v => Math.round(v * 100) + '%');
+    bindRng('#gGrn', 'greenery', '#gGrnV', v => Math.round(v * 100) + '%');
+    bindRng('#gHis', 'historic', '#gHisV', v => Math.round(v * 100) + '%');
+    bindRng('#gInd', 'industrial', '#gIndV', v => Math.round(v * 100) + '%');
+    bindRng('#gSsz', 'sizeScale', '#gSszV', v => v.toFixed(2) + '×');
     const gCsiz = $('#gCsiz'); if (gCsiz) gCsiz.onchange = e => { genOpts.citySize = e.target.value; citySize = e.target.value; };
     const gCdet = $('#gCdet'); if (gCdet) gCdet.onchange = e => { genOpts.cityDetail = e.target.value; };
     const gPTerr = $('#gPTerr'); if (gPTerr) gPTerr.onchange = e => { genOpts.paintCityTerr = e.target.checked; };
+    const gStat = $('#gStat'); if (gStat) gStat.onchange = e => { genOpts.includeStation = e.target.checked; };
+    const gMetr = $('#gMetr'); if (gMetr) gMetr.onchange = e => { genOpts.includeMetro = e.target.checked; };
     const gPiers = $('#gPiers'); if (gPiers) gPiers.onchange = e => { genOpts.includePiers = e.target.checked; };
     const gAir = $('#gAir'); if (gAir) gAir.onchange = e => { genOpts.includeAirport = e.target.checked; };
 
@@ -1484,7 +2024,7 @@
       for (const c of sug) S.cities.push({id:'c' + S.seq++, ...c});
       S.roads = S.roads.filter(r => !String(r.id || '').startsWith('net_h_'));
       S.roads.push(...VMStreets.generateIntercityNetwork({cities:S.cities, mode:'highway', land, elevL, EW, EH, W, H, HX, HY, seed:genOpts.seed}));
-      envDirty = true; terrDirty = true; markRoads(); raster(); stats(); pushFullBuf(before);
+      envDirty = true; relAll(); markRoads(); raster(); stats(); pushFullBuf(before);
       toast(`Built ${P0.label || 'island'} base`);
     };
     const gRel = $('#gRel'); if (gRel) gRel.onclick = () => {
@@ -1512,7 +2052,7 @@
     const gBio = $('#gBio'); if (gBio) gBio.onclick = () => {
       const b = snapBuf(), { scopeFull } = getScopes();
       VMGen.autoPaintBiomes(terr, blendL, elevL, moistL, varL, land, sdfArr, S.terrains, W, H, EW, EH, {seed:genOpts.seed, preserveUrban:genOpts.preserveUrban, tempL, snowL, scopeFull});
-      envDirty = true; terrDirty = true; raster(); stats(); pushFullBuf(b); toast('Biomes auto-painted');
+      envDirty = true; relAll(); raster(); stats(); pushFullBuf(b); toast('Biomes auto-painted');
     };
     const gRiv = $('#gRiv'); if (gRiv) gRiv.onclick = () => {
       const b = snap(), { scopeHalf } = getScopes();
@@ -1537,9 +2077,21 @@
     };
     const gNetR = $('#gNetR'); if (gNetR) gNetR.onclick = () => {
       if (S.cities.length < 2) return toast('Place at least 2 cities first');
-      const b = snap(), net = VMStreets.generateIntercityNetwork({cities:S.cities, mode:'rail', land, elevL, EW, EH, W, H, HX, HY, seed:genOpts.seed});
+      const b = snap(), net = VMStreets.generateIntercityNetwork({cities:S.cities, infra:S.infra||[], mode:'rail', land, elevL, EW, EH, W, H, HX, HY, seed:genOpts.seed});
       S.roads = S.roads.filter(r => !String(r.id || '').startsWith('net_r_'));
-      S.roads.push(...net); markRoads(); pushJson(b); toast(`Connected ${net.length} rail lines`);
+      S.roads.push(...net); markRoads(); pushJson(b); toast(`Connected ${net.length} mainline rail links`);
+    };
+    const gNetHsr = $('#gNetHsr'); if (gNetHsr) gNetHsr.onclick = () => {
+      if (S.cities.length < 2) return toast('Place at least 2 cities first');
+      const b = snap(), net = VMStreets.generateIntercityNetwork({cities:S.cities, infra:S.infra||[], mode:'hsr', land, elevL, EW, EH, W, H, HX, HY, seed:genOpts.seed});
+      S.roads = S.roads.filter(r => !String(r.id || '').startsWith('net_hsr_'));
+      S.roads.push(...net); markRoads(); pushJson(b); toast(`Connected ${net.length} high-speed rail lines`);
+    };
+    const gNetF = $('#gNetF'); if (gNetF) gNetF.onclick = () => {
+      if (S.cities.length < 2) return toast('Place at least 2 cities first');
+      const b = snap(), net = VMStreets.generateIntercityNetwork({cities:S.cities, infra:S.infra||[], mode:'ferry', land, elevL, EW, EH, W, H, HX, HY, seed:genOpts.seed});
+      S.roads = S.roads.filter(r => !String(r.id || '').startsWith('net_f_'));
+      S.roads.push(...net); markRoads(); pushJson(b); toast(`Connected ${net.length} ferry routes`);
     };
     const gSug = $('#gSug'); if (gSug) gSug.onclick = () => {
       const b = snap(), sug = VMGen.suggestCities(elevL, moistL, land, sdfArr, S.lines, S.cities, W, H, EW, EH, {count:5, defaultStyle:genOpts.cityStyle});
@@ -1550,7 +2102,7 @@
 
     p.querySelectorAll('[data-sel]').forEach(li => li.onclick = () => {
       const [t, id] = li.dataset.sel.split(':'); sel = {t, id}; selVi = -1; const o = findSel();
-      if (o) { const x = o[1].x ?? o[1].pts[0][0], y = o[1].y ?? o[1].pts[0][1]; if (k < 2) zoomAt(2 / k, px + x * k, py + y * k); px = cw / 2 - x * k; py = ch / 2 - y * k; }
+      if (o) { const x = o[1].x ?? o[1].pts[0][0], y = o[1].y ?? o[1].pts[0][1]; if (k < 2) zoomAt(2 / k, px + x * k, py + y * k); px = snapPx(cw / 2 - x * k); py = snapPx(ch / 2 - y * k); ask(); }
       setTool('select'); panel();
     });
     p.querySelectorAll('[data-place]').forEach(b => b.onclick = () => { setTool('city'); pending = [b.dataset.place, b.dataset.kind]; opts(); toast(`Click the map to place ${b.dataset.place}`); });
@@ -1560,11 +2112,15 @@
       const sn = $('#sn'); if (sn) { sn.oninput = () => { if (t === 'label') o.text = sn.value; else o.name = sn.value; roadLabelsCache = null; ask(); }; sn.onchange = () => { pushJson(before); before = snap(); panel(); }; }
       const rsh = $('#rsh'); if (rsh) { rsh.oninput = () => { o.shield = rsh.value; roadLabelsCache = null; ask(); }; rsh.onchange = () => { pushJson(before); before = snap(); panel(); }; }
       const sk = $('#sk'); if (sk) sk.onchange = () => { if (t === 'city') o.kind = sk.value; else if (t === 'label') o.style = sk.value; else if (t === 'road') { o.kind = sk.value; markRoads(); } else o.kind = sk.value; pushJson(before); before = snap(); ask(); panel(); };
-      const dSt = $('#dSt'); if (dSt) dSt.onchange = () => { o.style = dSt.value; reliefCalc(); markRoads(); pushJson(before); before = snap(); };
-      const scsSel = $('#scsSel'); if (scsSel) scsSel.onchange = () => { o.style = scsSel.value; reliefCalc(); markRoads(); pushJson(before); before = snap(); };
+      const dSt = $('#dSt'); if (dSt) dSt.onchange = () => { o.zone = dSt.value; o.style = dSt.value; relPoly(o.pts); markRoads(); pushJson(before); before = snap(); };
+      const isk = $('#isk'); if (isk) isk.onchange = () => { o.kind = isk.value; pushJson(before); before = snap(); askO(); panel(); };
+      const icd = $('#icd'); if (icd) { icd.oninput = () => { o.code = icd.value; askO(); }; icd.onchange = () => { pushJson(before); before = snap(); panel(); }; }
+      const scsSel = $('#scsSel'); if (scsSel) scsSel.onchange = () => { o.style = scsSel.value; relCity(o); markRoads(); pushJson(before); before = snap(); };
       const growHere = $('#growHere'); if (growHere) growHere.onclick = () => runGrowCity(o.x, o.y, o.name, o.style || genOpts.cityStyle, genOpts.citySize, genOpts.cityDetail, genOpts.paintCityTerr, o);
-      const clrHere = $('#clrHere'); if (clrHere) clrHere.onclick = () => { const b = snap(); clearCityStreets(o.id); markRoads(); pushJson(b); panel(); toast(`Cleared ${o.name}’s streets`); };
-      const addAir = $('#addAir'); if (addAir) addAir.onclick = () => { const b = snap(), ap = VMStreets.generateAirport({cx:o.x, cy:o.y, radius:o.radius||10, cityId:o.id, cityName:o.name, land, sdfBil, elevL, EW, EH, W, H, seed:genOpts.seed, findSite:true}); S.parks.push(...ap.parks); S.roads.push(...ap.roads); markRoads(); pushJson(b); panel(); toast(`Added airport near ${o.name}`); };
+      const clrHere = $('#clrHere'); if (clrHere) clrHere.onclick = () => { const b = snap(); clearCityStreets(o.id); markRoads(); pushJson(b); panel(); toast(`Cleared ${o.name}’s streets & infra`); };
+      const addAir = $('#addAir'); if (addAir) addAir.onclick = () => { const b = snap(), ap = VMStreets.generateAirport({cx:o.x, cy:o.y, radius:o.radius||5, cityId:o.id, cityName:o.name, tier:'intl', windDeg:(S.env&&S.env.wind)??270, land, sdfBil, elevL, EW, EH, W, H, seed:genOpts.seed, findSite:true}); S.parks.push(...ap.parks); S.roads.push(...ap.roads); S.districts.push(...ap.districts); (S.infra=S.infra||[]).push(...ap.infra); relCity(o, (o.radius||5)*2.5); markRoads(); pushJson(b); panel(); toast(`Added airport near ${o.name}`); };
+      const addStn = $('#addStn'); if (addStn) addStn.onclick = () => { const b = snap(), st = VMStreets.generateTrainStation({cx:o.x + 0.5, cy:o.y + 0.3, cityId:o.id, cityName:o.name, tier:'main', seed:genOpts.seed}); S.parks.push(...st.parks); S.roads.push(...st.roads); (S.infra=S.infra||[]).push(...st.infra); markRoads(); pushJson(b); panel(); toast(`Added train station in ${o.name}`); };
+      const addPrt = $('#addPrt'); if (addPrt) addPrt.onclick = () => { const b = snap(), pt = VMStreets.generatePort({cx:o.x, cy:o.y, radius:o.radius||5, cityId:o.id, cityName:o.name, tier:'port_major', land, sdfBil, seed:genOpts.seed}); if (!pt.infra.length) return toast('No coastline nearby'); S.parks.push(...pt.parks); S.roads.push(...pt.roads); (S.infra=S.infra||[]).push(...pt.infra); markRoads(); pushJson(b); panel(); toast(`Added port for ${o.name}`); };
       const splitBtn = $('#splitBtn'); if (splitBtn) splitBtn.onclick = () => {
         const sp = VMStreets.splitPolylineAt(o.pts, selVi); if (!sp) return;
         const b = snap(); o.pts = sp[0];
@@ -1577,13 +2133,18 @@
       $('#sdel').onclick = () => { delSel(); }; $('#sdone').onclick = () => { sel = null; selVi = -1; panel(); ask(); };
     }
 
-    p.querySelectorAll('[data-v]').forEach(c => c.onchange = () => { V[c.dataset.v] = c.checked; raster(); });
+    p.querySelectorAll('[data-v]').forEach(c => c.onchange = () => {
+      V[c.dataset.v] = c.checked;
+      if (c.dataset.v === 'roads' || c.dataset.v === 'rail') roadDirty = true;
+      raster();
+    });
     p.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => {
       const m = b.dataset.mode; V.mode = m;
       if (m === 'pol') V.provFill = true; else if (m === 'sat') V.provFill = false;
       raster(); panel();
     });
     const al = $('#alpha'); if (al) al.oninput = () => { V.alpha = +al.value; ask(); };
+    const sWsc = $('#sWsc'); if (sWsc) sWsc.oninput = e => { S.env.worldScale = +e.target.value; const el = $('#sWscV'); if (el) el.textContent = S.env.worldScale.toFixed(2) + '×'; ask(); };
     const sAz = $('#sAz'); if (sAz) sAz.oninput = e => { S.env.sunAz = +e.target.value; ask(); };
     const sAlt = $('#sAlt'); if (sAlt) sAlt.oninput = e => { S.env.sunAlt = +e.target.value; ask(); };
     const sRel = $('#sRel'); if (sRel) sRel.oninput = e => { S.env.relief = +e.target.value; ask(); };
@@ -1597,15 +2158,15 @@
     const im = $('#imp'); if (im) im.onclick = () => $('#file').click();
     const pa = $('#paste'); if (pa) pa.onclick = () => { $('#io').innerHTML = `<textarea class="io" id="pt" placeholder="Paste the contents of a Vennsa map file here"></textarea><div class="row2"><button class="btn pri" id="pgo">Load pasted map</button></div>`; $('#pgo').onclick = () => importText($('#pt').value); };
     const cp = $('#clrP'); if (cp) cp.onclick = () => twoStep(cp, () => { const b = snapBuf(); prov.fill(0); S.provinces = []; activeProv = 0; pushFullBuf(b); after(); });
-    const ct = $('#clrT'); if (ct) ct.onclick = () => twoStep(ct, () => { const b = snapBuf(); terr.fill(0); blendL.fill(0); terrDirty = true; pushFullBuf(b); after(); });
-    const cr = $('#clrR'); if (cr) cr.onclick = () => twoStep(cr, () => { const b = snap(); S.roads = []; S.parks = []; S.districts = []; markRoads(); pushJson(b); after(); });
+    const ct = $('#clrT'); if (ct) ct.onclick = () => twoStep(ct, () => { const b = snapBuf(); terr.fill(0); blendL.fill(0); relAll(); raster(); pushFullBuf(b); after(); });
+    const cr = $('#clrR'); if (cr) cr.onclick = () => twoStep(cr, () => { const b = snap(); S.roads = []; S.parks = []; S.districts = []; S.infra = []; relAll(); markRoads(); pushJson(b); after(); });
     const ce = $('#clrE'); if (ce) ce.onclick = () => twoStep(ce, () => { const b = snapBuf(); elevL.fill(128); moistL.fill(128); varL.fill(128); tempL.fill(145); snowL.fill(0); envDirty = true; pushFullBuf(b); after(); });
     const rcst = $('#rstCst'); if (rcst) rcst.onclick = () => twoStep(rcst, () => { const b = snapBuf(); land.set(CANON_LAND); coastEdited = false; rebuildCoast(); pushFullBuf(b); toast('Coastline reset'); });
   }
   function twoStep(btn, fn) { if (btn.dataset.sure) { fn(); return; } btn.dataset.sure = 1; const t = btn.textContent; btn.textContent = 'Click again to confirm'; setTimeout(() => { if (btn.isConnected) { delete btn.dataset.sure; btn.textContent = t; } }, 3000); }
   function freeId(list) { for (let i = 1; i < 256; i++) if (!list.some(o => o.id === i)) return i; return 0; }
   function removeCat(id) {
-    const L = tab === 'terr' ? 'terr' : 'prov'; if (L === 'terr') terrDirty = true;
+    const L = tab === 'terr' ? 'terr' : 'prov'; if (L === 'terr') relAll();
     const A = L === 'terr' ? terr : prov, b = snap(), idx = [], old = [];
     for (let i = 0; i < N; i++) if (A[i] === id) { idx.push(i); old.push(id); A[i] = 0; }
     const list = L === 'terr' ? 'terrains' : 'provinces'; S[list] = S[list].filter(o => o.id !== id);
@@ -1617,14 +2178,15 @@
   /* ---------- features ---------- */
   function findSel() {
     if (!sel) return null;
-    const L = sel.t === 'city' ? S.cities : sel.t === 'label' ? S.labels : sel.t === 'road' ? S.roads : sel.t === 'park' ? S.parks : sel.t === 'district' ? (S.districts || []) : S.lines;
+    const L = sel.t === 'city' ? S.cities : sel.t === 'label' ? S.labels : sel.t === 'road' ? S.roads : sel.t === 'park' ? S.parks : sel.t === 'district' ? (S.districts || []) : sel.t === 'infra' ? (S.infra || []) : S.lines;
     const o = L.find(x => x.id === sel.id); return o ? [sel.t, o] : null;
   }
   function delSel() {
     const it = findSel(); if (!it) return;
-    const b = snap(), key = it[0] === 'city' ? 'cities' : it[0] === 'label' ? 'labels' : it[0] === 'road' ? 'roads' : it[0] === 'park' ? 'parks' : it[0] === 'district' ? 'districts' : 'lines';
+    const b = snap(), key = it[0] === 'city' ? 'cities' : it[0] === 'label' ? 'labels' : it[0] === 'road' ? 'roads' : it[0] === 'park' ? 'parks' : it[0] === 'district' ? 'districts' : it[0] === 'infra' ? 'infra' : 'lines';
     S[key] = S[key].filter(o => o.id !== sel.id); sel = null; selVi = -1;
-    if (key === 'roads' || key === 'parks' || key === 'districts') { if (key === 'districts') reliefCalc(); markRoads(); }
+    if (key === 'roads' || key === 'parks' || key === 'districts' || key === 'infra') { if (key === 'districts') relPoly(it[1].pts); markRoads(); }
+    if (key === 'cities') relCity(it[1]);
     pushJson(b); panel(); ask();
   }
   function lineKm(L) { let d = 0; for (let i = 1; i < L.pts.length; i++) { const [a,b] = L.pts[i - 1], [c,e] = L.pts[i]; d += Math.hypot(c - a, e - b) * (inH(a, b) ? KMH : KMM); } return d; }
@@ -1637,6 +2199,7 @@
   }
   function hit(sx, sy) {
     if (V.cities) for (let i = S.cities.length - 1; i >= 0; i--) { const C = S.cities[i], x = px + C.x * k, y = py + C.y * k; if (Math.hypot(sx - x, sy - y) < 12) return {t:'city', id:C.id}; }
+    if (V.infra) for (let i = (S.infra||[]).length - 1; i >= 0; i--) { const F = S.infra[i], x = px + F.x * k, y = py + F.y * k; if (Math.hypot(sx - x, sy - y) < 12) return {t:'infra', id:F.id}; }
     if (V.labels) for (let i = S.labels.length - 1; i >= 0; i--) { const L = S.labels[i], s = fs({k}); ctx.font = labelFont(L, s); const w = ctx.measureText(L.text).width * (L.style === 'region' ? 1.4 : 1) / 2 + 6, hh = L.size * s * .7, x = px + L.x * k, y = py + L.y * k; if (Math.abs(sx - x) < w && Math.abs(sy - y) < hh) return {t:'label', id:L.id}; }
     if (V.roads) for (let i = S.roads.length - 1; i >= 0; i--) { const pts = S.roads[i].pts; for (let j = 1; j < pts.length; j++) { const ax = px + pts[j - 1][0] * k, ay = py + pts[j - 1][1] * k, bx = px + pts[j][0] * k, by = py + pts[j][1] * k, dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1; let t = ((sx - ax) * dx + (sy - ay) * dy) / l2; t = Math.max(0, Math.min(1, t)); if (Math.hypot(sx - ax - t * dx, sy - ay - t * dy) < 8) return {t:'road', id:S.roads[i].id}; } }
     if (V.lines) for (let i = S.lines.length - 1; i >= 0; i--) { const pts = smooth(S.lines[i]); for (let j = 1; j < pts.length; j++) { const ax = px + pts[j - 1][0] * k, ay = py + pts[j - 1][1] * k, bx = px + pts[j][0] * k, by = py + pts[j][1] * k, dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1; let t = ((sx - ax) * dx + (sy - ay) * dy) / l2; t = Math.max(0, Math.min(1, t)); if (Math.hypot(sx - ax - t * dx, sy - ay - t * dy) < 8) return {t:'line', id:S.lines[i].id}; } }
@@ -1663,8 +2226,8 @@
     if (!polyDraw || polyDraw.pts.length < 3) { polyDraw = null; askO(); return; }
     const b = snap(), ptsClean = polyDraw.pts.map(([x,y]) => [+x.toFixed(2), +y.toFixed(2)]);
     if (polyMode === 'district') {
-      const id = 'd' + S.seq++; S.districts.push({id, name:`District ${S.districts.length+1}`, style:distStyle, pts:ptsClean});
-      sel = {t:'district', id}; reliefCalc();
+      const id = 'd' + S.seq++; S.districts.push({id, name:`District ${S.districts.length+1}`, zone:distStyle, style:distStyle, pts:ptsClean});
+      sel = {t:'district', id}; relPoly(ptsClean);
     } else {
       const id = 'pk' + S.seq++; S.parks.push({id, kind:'park', name:`Park ${S.parks.length+1}`, pts:ptsClean});
       sel = {t:'park', id};
@@ -1673,7 +2236,7 @@
   }
 
   cv.addEventListener('pointerdown', e => {
-    cv.setPointerCapture(e.pointerId); const p = rel(e); pts.set(e.pointerId, p);
+    cv.setPointerCapture(e.pointerId); const p = rel(e); pts.set(e.pointerId, p); panR = null;
     if (pts.size === 2) { if (stroke) end(); if (varStroke) endVar(); lasso = null; drawing = null; ridgeDraw = null; gradDrag = null; drag = null; const [a,b] = [...pts.values()]; pinch = {d:Math.hypot(a[0] - b[0], a[1] - b[1]), m:[(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]}; mode = 'pinch'; return; }
     if (pts.size > 2) return;
     const [mxp, myp] = toMap(...p), xi = Math.floor(mxp), yi = Math.floor(myp), inside = xi >= 0 && yi >= 0 && xi < W && yi < H;
@@ -1711,10 +2274,41 @@
       askO(); return;
     }
     if (tool === 'poly') {
-      if (polyMode === 'airport') {
-        if (!inside || !land[yi * W + xi]) return toast('Click on land to place an airport');
-        const b = snap(), ap = VMStreets.generateAirport({cx:mxp, cy:myp, cityName:'Vennsa', land, sdfBil, elevL, EW, EH, W, H, seed:genOpts.seed, findSite:false});
-        S.parks.push(...ap.parks); markRoads(); pushJson(b); panel(); toast('Airport placed'); return;
+      if (polyMode === 'infra') {
+        if (!inside) return;
+        const b = snap();
+        const ang = infraRot === 'auto' ? null : (+infraRot * Math.PI) / 180;
+        let res = { parks: [], roads: [], districts: [], infra: [] };
+        if (infraType === 'airport_intl' || infraType === 'airport_reg' || infraType === 'airbase') {
+          if (!land[yi * W + xi]) return toast('Click on land to place an airport');
+          const tier = infraType === 'airport_intl' ? 'intl' : infraType === 'airbase' ? 'airbase' : 'reg';
+          res = VMStreets.generateAirport({cx:mxp, cy:myp, cityName:'Vennsa', tier, angle:ang, windDeg:(S.env&&S.env.wind)??270, land, sdfBil, elevL, EW, EH, W, H, seed:genOpts.seed + S.seq, findSite:false});
+        } else if (infraType === 'station_main' || infraType === 'station_local' || infraType === 'railyard') {
+          if (!land[yi * W + xi]) return toast('Click on land to place a station');
+          const tier = infraType === 'station_main' ? 'main' : infraType === 'railyard' ? 'railyard' : 'local';
+          res = VMStreets.generateTrainStation({cx:mxp, cy:myp, cityName:'Vennsa', tier, angle:ang ?? 0, seed:genOpts.seed + S.seq});
+        } else if (infraType === 'port_major' || infraType === 'marina' || infraType === 'ferry_term' || infraType === 'naval_base') {
+          res = VMStreets.generatePort({cx:mxp, cy:myp, cityName:'Vennsa', tier:infraType, angle:ang, land, sdfBil, seed:genOpts.seed + S.seq});
+        } else if (infraType === 'dam') {
+          res = VMStreets.generateDam({cx:mxp, cy:myp, angle:ang ?? 0, rivers:S.lines, seed:genOpts.seed + S.seq});
+        } else if (infraType === 'lighthouse') {
+          res = VMStreets.generateLighthouse({cx:mxp, cy:myp, sdfBil, seed:genOpts.seed + S.seq});
+        } else if (infraType === 'mall') {
+          if (!land[yi * W + xi]) return toast('Click on land to place a mall');
+          res = VMStreets.generateMall({cx:mxp, cy:myp, cityName:'Vennsa', angle:ang ?? 0, seed:genOpts.seed + S.seq});
+        } else if (infraType === 'stadium') {
+          if (!land[yi * W + xi]) return toast('Click on land to place a stadium');
+          res = VMStreets.generateStadium({cx:mxp, cy:myp, cityName:'Vennsa', angle:ang ?? 0, seed:genOpts.seed + S.seq});
+        } else if (infraType === 'ind_park') {
+          if (!land[yi * W + xi]) return toast('Click on land to place a logistics park');
+          res = VMStreets.generateIndustrialPark({cx:mxp, cy:myp, cityName:'Vennsa', angle:ang ?? 0, seed:genOpts.seed + S.seq});
+        }
+        S.parks.push(...(res.parks || [])); S.roads.push(...(res.roads || []));
+        S.districts = (S.districts || []).concat(res.districts || []);
+        S.infra = (S.infra || []).concat(res.infra || []);
+        for (const D of (res.districts || [])) relPoly(D.pts);
+        if (res.infra && res.infra[0]) sel = {t:'infra', id:res.infra[0].id};
+        markRoads(); pushJson(b); panel(); toast(`Placed ${(VMStreets.INFRA_TYPES[infraType]||{}).label || 'facility'}`); return;
       }
       if (!polyDraw) polyDraw = {pts:[[mxp, myp]]}; else polyDraw.pts.push([mxp, myp]);
       askO(); return;
@@ -1735,8 +2329,8 @@
         for (let i = 0; i < ptsA.length; i++) {
           if (Math.hypot(p[0] - (px + ptsA[i][0] * k), p[1] - (py + ptsA[i][1] * k)) < 9) {
             if ((e.altKey || e.button === 2) && ptsA.length > minPts) {
-              const b = snap(); ptsA.splice(i, 1); selVi = -1;
-              if (st === 'road' || st === 'park' || st === 'district') { if (st === 'district') reliefCalc(); markRoads(); }
+              const b = snap(); if (st === 'district') relPoly(ptsA); ptsA.splice(i, 1); selVi = -1;
+              if (st === 'road' || st === 'park' || st === 'district') markRoads();
               pushJson(b); panel(); ask(); return;
             }
             selVi = i; drag = {st, obj, vi:i, b:snap(), moved:false}; mode = 'dragPt'; panel(); askO(); return;
@@ -1754,7 +2348,7 @@
       }
       if (e.button === 2) { mode = 'pan'; last2 = p; stage.style.cursor = 'grabbing'; return; }
       const h = hit(...p); sel = h; selVi = -1; panel(); ask();
-      if (h && (h.t === 'city' || h.t === 'label')) { const o = findSel()[1]; drag = {o, b:snap(), dx:mxp - o.x, dy:myp - o.y, moved:false}; mode = 'drag'; }
+      if (h && (h.t === 'city' || h.t === 'label' || h.t === 'infra')) { const o = findSel()[1]; drag = {o, b:snap(), dx:mxp - o.x, dy:myp - o.y, ox:o.x, oy:o.y, city:h.t === 'city', moved:false}; mode = 'drag'; }
       else if (!h) { mode = 'pan'; last2 = p; }
     }
   });
@@ -1768,28 +2362,30 @@
     const p = rel(e); mouse = p; if (pts.has(e.pointerId)) pts.set(e.pointerId, p);
     const [mxp, myp] = toMap(...p); readout(mxp, myp);
     if (mode === 'pinch' && pts.size === 2) { const [a,b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; px += m[0] - pinch.m[0]; py += m[1] - pinch.m[1]; zoomAt(d / pinch.d, m[0], m[1]); pinch = {d, m}; return; }
-    if (mode === 'pan') { moved = true; interact(); px += p[0] - last2[0]; py += p[1] - last2[1]; last2 = p; ask(); return; }
+    if (mode === 'pan') { moved = true; interact(); if (!panR) panR = [px, py]; panR[0] += p[0] - last2[0]; panR[1] += p[1] - last2[1]; px = snapPx(panR[0]); py = snapPx(panR[1]); last2 = p; ask(); return; }
     if (mode === 'paint') { const [lx,ly] = last2, dist = Math.hypot(mxp - lx, myp - ly), step = Math.max(.5, brush * .35), n = Math.ceil(dist / step); for (let i = 1; i <= n; i++) disc(lx + (mxp - lx) * i / n, ly + (myp - ly) * i / n, brush); last2 = [mxp, myp]; return; }
     if (mode === 'smudge') { smudgeDisc(mxp, myp, brush, mxp - last2[0], myp - last2[1]); last2 = [mxp, myp]; return; }
     if (mode === 'scatter') { const [lx,ly] = last2, dist = Math.hypot(mxp - lx, myp - ly), step = Math.max(1, brush * .45), n = Math.ceil(dist / step); for (let i = 1; i <= n; i++) scatterDisc(lx + (mxp - lx) * i / n, ly + (myp - ly) * i / n, brush); last2 = [mxp, myp]; return; }
     if (mode === 'sculpt') { const [lx,ly] = last2, dist = Math.hypot(mxp - lx, myp - ly), step = Math.max(1, brush * .4), n = Math.ceil(dist / step); for (let i = 1; i <= n; i++) sculptDisc(lx + (mxp - lx) * i / n, ly + (myp - ly) * i / n, brush); last2 = [mxp, myp]; return; }
     if (mode === 'climate') { const [lx,ly] = last2, dist = Math.hypot(mxp - lx, myp - ly), step = Math.max(1, brush * .4), n = Math.ceil(dist / step); for (let i = 1; i <= n; i++) climateDisc(lx + (mxp - lx) * i / n, ly + (myp - ly) * i / n, brush); last2 = [mxp, myp]; return; }
-    if (mode === 'ridgeLine' && ridgeDraw) { const l = ridgeDraw.pts[ridgeDraw.pts.length - 1]; if (Math.hypot(mxp - l[0], myp - l[1]) * k > 4) ridgeDraw.pts.push([mxp, myp]); askO(); return; }
-    if (mode === 'gradient' && gradDrag) { gradDrag.x1 = mxp; gradDrag.y1 = myp; askO(); return; }
-    if (mode === 'lasso') { const l = lasso[lasso.length - 1]; if (Math.hypot(mxp - l[0], myp - l[1]) * k > 3) lasso.push([mxp, myp]); askO(); return; }
-    if (mode === 'line') { const l = drawing.pts[drawing.pts.length - 1]; if (Math.hypot(mxp - l[0], myp - l[1]) * k > 3) drawing.pts.push([mxp, myp]); askO(); return; }
-    if (mode === 'roadFree' && roadDraw) { const l = roadDraw.pts[roadDraw.pts.length - 1]; if (Math.hypot(mxp - l[0], myp - l[1]) * k > 4) roadDraw.pts.push([mxp, myp]); askO(); return; }
+    if (mode === 'ridgeLine' && ridgeDraw) { const l = ridgeDraw.pts[ridgeDraw.pts.length - 1]; if (Math.hypot(mxp - l[0], myp - l[1]) * k > 4) ridgeDraw.pts.push([mxp, myp]); askC(); return; }
+    if (mode === 'gradient' && gradDrag) { gradDrag.x1 = mxp; gradDrag.y1 = myp; askC(); return; }
+    if (mode === 'lasso') { const l = lasso[lasso.length - 1]; if (Math.hypot(mxp - l[0], myp - l[1]) * k > 3) lasso.push([mxp, myp]); askC(); return; }
+    if (mode === 'line') { const l = drawing.pts[drawing.pts.length - 1]; if (Math.hypot(mxp - l[0], myp - l[1]) * k > 3) drawing.pts.push([mxp, myp]); askC(); return; }
+    if (mode === 'roadFree' && roadDraw) { const l = roadDraw.pts[roadDraw.pts.length - 1]; if (Math.hypot(mxp - l[0], myp - l[1]) * k > 4) roadDraw.pts.push([mxp, myp]); askC(); return; }
     if (mode === 'drag') { drag.o.x = +(mxp - drag.dx).toFixed(1); drag.o.y = +(myp - drag.dy).toFixed(1); drag.moved = true; askO(); return; }
     if (mode === 'dragPt') {
+      if (drag.st === 'district') relPoly(drag.obj.pts);
       drag.obj.pts[drag.vi] = [+mxp.toFixed(2), +myp.toFixed(2)]; drag.moved = true;
-      if (drag.st === 'road' || drag.st === 'park' || drag.st === 'district') { if (drag.st === 'district') reliefCalc(); markRoads(); } else ask();
+      if (drag.st === 'district') relPoly(drag.obj.pts);
+      if (drag.st === 'road' || drag.st === 'park' || drag.st === 'district') markRoads(); else ask();
       return;
     }
     if (tool === 'road') {
       const sn = roadSnap ? VMStreets.snapToRoads(mxp, myp, S.roads, 10 / k) : {snapped:false};
-      snapPt = sn.snapped ? [sn.x, sn.y] : null; askO(); return;
+      snapPt = sn.snapped ? [sn.x, sn.y] : null; askC(); return;
     }
-    if (['brush','erase','blend','scatter','sculpt','climate','coast','poly'].includes(tool)) askO();
+    if (['brush','erase','blend','scatter','sculpt','climate','coast','poly'].includes(tool)) askC();
   });
 
   function up(e) {
@@ -1825,18 +2421,19 @@
     if (mode === 'lasso') { const l = lasso; lasso = null; if (l && l.length > 2) fillPoly(l); ask(); }
     if (mode === 'line') { const d = drawing; drawing = null; if (d && d.pts.length > 1) { const sp = simplify(d.pts, Math.max(.35, 1.2 / k)).map(([x,y]) => [+x.toFixed(1), +y.toFixed(1)]); if (sp.length > 1) { const b = snap(), id = 'l' + S.seq++, cnt = S.lines.filter(l => l.kind === lineKind).length + 1; S.lines.push({id, kind:lineKind, name:`${LK[lineKind][0]} ${cnt}`, width:LK[lineKind][1], pts:sp}); sel = {t:'line', id}; pushJson(b); panel(); } } ask(); }
     if (mode === 'roadFree') finishRoad();
-    if (mode === 'drag' || mode === 'dragPt') { if (drag.moved) { pushJson(drag.b); panel(); } drag = null; }
+    if (mode === 'drag' || mode === 'dragPt') { if (drag.moved) { if (drag.city) { relCity({x:drag.ox, y:drag.oy, radius:drag.o.radius}); relCity(drag.o); } pushJson(drag.b); panel(); } drag = null; }
+    if (mode === 'pan') panR = null;
     if (mode === 'pan') stage.style.cursor = tool === 'pan' || space ? 'grab' : tool === 'select' ? 'default' : 'crosshair';
     mode = null;
   }
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-  cv.addEventListener('pointerleave', () => { mouse = null; snapPt = null; ask(); });
+  cv.addEventListener('pointerleave', () => { mouse = null; snapPt = null; askC(); });
   cv.addEventListener('contextmenu', e => e.preventDefault());
   cv.addEventListener('wheel', e => {
     e.preventDefault(); const p = rel(e), f = e.deltaMode === 1 ? 16 : 1;
-    if (e.shiftKey) { px -= (e.deltaX || e.deltaY) * f; ask(); return; }
-    if (e.deltaX) { px -= e.deltaX * f; ask(); }
-    if (e.deltaY) zoomAt(Math.exp(-e.deltaY * f * (e.ctrlKey ? .01 : .0016)), p[0], p[1]);
+    if (e.shiftKey) { px = snapPx(px - (e.deltaX || e.deltaY) * f); ask(); return; }
+    if (e.deltaX) { px = snapPx(px - e.deltaX * f); ask(); }
+    if (e.deltaY) zoomAt(Math.exp(-e.deltaY * f * (e.ctrlKey ? .007 : e.altKey ? .00035 : .0011)), p[0], p[1]);
   }, {passive:false});
 
   function readout(x, y) {
@@ -1852,7 +2449,7 @@
     const snTxt = snPct > 5 ? ` · Snow ${snPct}%` : '';
     r.textContent = `${p ? p.name : 'No province'} · ${t ? t.name : 'Unpainted'} · ${elM} m · ${tC}°C${snTxt} · ${geo(x, y)}`;
   }
-  $('#zin').onclick = () => zoomAt(1.4, cw / 2, ch / 2); $('#zout').onclick = () => zoomAt(1 / 1.4, cw / 2, ch / 2); $('#zfit').onclick = () => { fit(); moved = false; };
+  $('#zin').onclick = () => zoomAt(1.28, cw / 2, ch / 2); $('#zout').onclick = () => zoomAt(1 / 1.28, cw / 2, ch / 2); $('#zfit').onclick = () => { fit(); moved = false; };
   $('#undo').onclick = doUndo; $('#redo').onclick = doRedo;
   window.addEventListener('keydown', e => {
     const typing = e.target.matches('input,textarea,select');
@@ -1901,7 +2498,7 @@
   }
 
   /* ---------- start ---------- */
-  colors(); reliefCalc(); terrDirty = false; raster(); stats(); panel(); setTool('lasso'); btns();
+  colors(); relAll(); raster(); stats(); panel(); setTool('lasso'); btns();
   try { const l = JSON.parse(localStorage.getItem(KEY) || 'null'); if (l) { const m = JSON.parse(l.meta); load({...m, prov:l.pr, terr:l.te, blend:l.bl, land:l.ln || '', envPng:l.envPng || '', env2Png:l.env2Png || ''}, true); } } catch (e) {}
   postState(); connect();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(ask);

@@ -186,8 +186,8 @@ body.md .tb{display:none!important}
 .tl .tlh .bx{position:static;opacity:1}
 .tl .tlh .bx button{background:transparent;color:var(--mute)}
 .tl .tlh .bx button:hover{background:var(--hover);color:var(--ink)}
-.ev{display:grid;grid-template-columns:96px 22px minmax(0,1fr) 36px;align-items:start;position:relative}
-.ev .dt{border:0;background:none;font:600 14px/1.4 Inter,sans-serif;color:var(--acc);padding:7px 0;text-align:right;outline:none;width:100%}
+.ev{display:grid;grid-template-columns:var(--dw,96px) 22px minmax(0,1fr) 36px;align-items:start;position:relative}
+.ev .dt{border:0;background:none;font:600 14px/1.4 Inter,sans-serif;color:var(--acc);padding:7px 0;text-align:right;outline:none;width:100%;text-overflow:ellipsis}
 .ev .dt.bad{color:var(--mute);text-decoration:underline dashed;text-underline-offset:4px}
 .ev .rail2{position:relative;align-self:stretch}
 .ev .rail2::before{content:"";position:absolute;left:10px;top:0;bottom:0;width:2px;background:var(--line)}
@@ -201,10 +201,10 @@ body.md .tb{display:none!important}
 @media(hover:none){.ev .x{opacity:.6}}
 .ev .x:hover{background:var(--hover)}
 .ev .x svg{width:15px;height:15px;stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round}
-.tl .add{margin:2px 0 4px 128px;border:1px dashed var(--line);background:none;border-radius:8px;min-height:38px;padding:0 14px;font-size:14px;color:var(--mute)}
+.tl .add{margin:2px 0 4px calc(var(--dw,96px) + 32px);border:1px dashed var(--line);background:none;border-radius:8px;min-height:38px;padding:0 14px;font-size:14px;color:var(--mute)}
 .tl .add:hover{border-color:var(--acc);color:var(--acc)}
 .tl input::placeholder,.tl textarea::placeholder{color:var(--mute);opacity:.6}
-@media(max-width:520px){.ev{grid-template-columns:64px 20px minmax(0,1fr) 32px}.tl .add{margin-left:84px}.tl{padding:12px 10px 8px}}
+@media(max-width:520px){.ev{grid-template-columns:var(--dw,64px) 20px minmax(0,1fr) 32px}.tl .add{margin-left:calc(var(--dw,64px) + 20px)}.tl{padding:12px 10px 8px}}
 .ovsum{color:var(--mute);font-size:14.5px;margin:-6px 0 18px;display:flex;flex-wrap:wrap;gap:4px 14px}
 .ovsum b{color:var(--ink);font-weight:600}
 .ovbar{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:14px;color:var(--mute)}
@@ -240,6 +240,12 @@ body.md .tb{display:none!important}
 .evimg .x2 svg{width:13px;height:13px;stroke:currentColor;stroke-width:2.4;fill:none;stroke-linecap:round}
 .evaddimg{border:0;background:none;color:var(--mute);font-size:13px;padding:4px 0;min-height:30px;display:inline-flex;align-items:center;gap:5px;opacity:0}
 .tl:not(.editing) .evaddimg,.tl:not(.editing) .add{display:none}
+.tl:not(.armed) .tlh [data-act=del],.tl:not(.armed) .ev .x{visibility:hidden;pointer-events:none}
+.tl.armed{box-shadow:0 0 0 2px color-mix(in srgb,#e5484d 60%,transparent)}
+.tl.armed .ev .x,.tl.armed .tlh [data-act=del]{opacity:1!important;color:#e5484d!important}
+.tl .armhint{display:none;font-size:12.5px;font-weight:600;color:#e5484d;white-space:nowrap}
+.tl.armed .armhint{display:inline}
+.ibtn:disabled{opacity:.35;cursor:default}
 .ev:hover .evaddimg,.ev:focus-within .evaddimg{opacity:1}
 @media(hover:none){.evaddimg{opacity:.8}}
 .evaddimg:hover{color:var(--acc)}
@@ -377,6 +383,8 @@ a.statsbtn{text-decoration:none}.statsbtn:hover{background:var(--hover)}.statsbt
       <button class="ibtn" id="openRail" aria-label="Open page list"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
       <span class="crumb" id="crumb"></span>
       <span class="seg" role="group" aria-label="Editing mode"><button id="mVis" aria-pressed="true">Visual</button><button id="mMd" aria-pressed="false">Markdown</button></span>
+      <button class="ibtn" id="undoBtn" aria-label="Undo" title="Undo (Ctrl+Z)" hidden disabled><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+      <button class="ibtn" id="redoBtn" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" hidden disabled><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
       <button class="ibtn" id="histBtn" aria-label="Version history" title="Version history" hidden><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg></button>
       <span class="status off" id="status"><i></i><span id="statusTxt">Loading</span></span>
     </div>
@@ -545,9 +553,54 @@ async function push(key, attempt = 0) {
 }
 function flushAll() { for (const k of pending) push(k); }
 
+/* ---------- undo / redo: every page keeps its own history for this session ----------
+   Typing within ~1.2 s (and at most 8 s in a row) counts as one step; anything that adds, removes or
+   moves a block, an event or an image is a step of its own. Uploads finishing in the background are not steps. */
+const UNDO_MAX = 200, undoState = new Map();
+let undoApplying = false;
+const snapStr = id => { const it = items()[idx(id)]; return JSON.stringify({ t: it ? it.title || '' : '', b: getPage(id).blocks }); };
+const cmpStr = s => s.replace(/"(asset|local|src)":("(?:[^"\\]|\\.)*"|true|false|null),?/g, '');
+const sigOf = id => getPage(id).blocks.map(b => b.id + (b.events ? ':' + b.events.map(e => e.id + '.' + (e.images || []).length).join(',') : '') + (b.type === 'image' ? ':' + (b.width || '') : '')).join('|');
+function undoInit(id) { if (id && !undoState.has(id) && idx(id) >= 0) undoState.set(id, { stack: [], redo: [], base: snapStr(id), sig: sigOf(id), at: 0, from: 0 }); }
+function undoRebase(id) { const u = undoState.get(id); if (u) { u.base = snapStr(id); u.sig = sigOf(id); u.at = 0; } }
+function undoTrack(id = cur) {
+  if (undoApplying || !id) return;
+  const u = undoState.get(id); if (!u) { undoInit(id); return; }
+  const s = snapStr(id); if (s === u.base) return;
+  if (cmpStr(s) === cmpStr(u.base)) { u.base = s; return; }
+  const g = sigOf(id), t = Date.now(), md = !!document.getElementById('mdsrc');
+  const typing = (g === u.sig || md) && t - u.at < 1200 && t - u.from < 8000;
+  if (!typing) { u.stack.push(u.base); if (u.stack.length > UNDO_MAX) u.stack.shift(); u.from = t; }
+  u.redo = []; u.base = s; u.sig = g; u.at = t; undoButtons();
+}
+function carryAssets(snap, live) {
+  const m = {}, each = (bl, f) => { for (const b of bl) { if (b.type === 'image') f(b); for (const e of b.events || []) for (const im of e.images || []) f(im); } };
+  each(live, x => { if (x.asset) m[x.id] = x.asset; });
+  each(snap, x => { if (!x.asset && m[x.id]) { x.asset = m[x.id]; delete x.local; } });
+}
+function undoStep(from, to) {
+  saveFocusedNow();
+  const id = cur, u = undoState.get(id); if (!u || !u[from].length) return;
+  const target = u[from].pop(); u[to].push(u.base);
+  const d = JSON.parse(target), p = getPage(id); carryAssets(d.b, p.blocks);
+  undoApplying = true;
+  try {
+    p.blocks = d.b; normalize(p); pageChanged(id);
+    const it = items()[idx(id)]; if (it && (it.title || '') !== d.t) { it.title = d.t; treeChanged(300); renderNav(); crumb(); }
+  } finally { undoApplying = false; }
+  u.base = snapStr(id); u.sig = sigOf(id); u.at = 0;
+  renderEditor(); undoButtons();
+}
+const undoPage = () => undoStep('stack', 'redo'), redoPage = () => undoStep('redo', 'stack');
+function undoButtons() {
+  const on = !!(cur && idx(cur) >= 0 && !isSection(idx(cur))), u = on && undoState.get(cur);
+  $('undoBtn').hidden = $('redoBtn').hidden = !on;
+  $('undoBtn').disabled = !(u && u.stack.length); $('redoBtn').disabled = !(u && u.redo.length);
+}
+
 /* ---------- change entry points ---------- */
 function pageChanged(id = cur) {
-  const p = getPage(id); p.v = now();
+  const p = getPage(id); p.v = now(); undoTrack(id);
   if (!setLocal(K('page.' + id), p)) lastErr = 'Device storage full';
   markPending(PK(id)); schedule(PK(id));
 }
@@ -621,7 +674,29 @@ const svgX = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 function imgSrc(b) { return b.asset ? '/_blob/' + encodeURIComponent(b.asset) : b.local ? (LS.get('sb.img.' + b.id) || '') : (b.src || ''); }
 /* timelines show their Add image / Add event buttons only while you are editing them: from the first
    tap into one of their fields until you tap or click somewhere outside the timeline */
-const tlEditing = new Set();
+const tlEditing = new Set(), tlArmed = new Set();
+/* date column: as wide as the longest date in the timeline */
+const dtMeasure = document.createElement('canvas').getContext('2d');
+function dateColW(evs) {
+  dtMeasure.font = '600 14px Inter, system-ui, sans-serif'; let w = 0;
+  for (const e of evs || []) w = Math.max(w, dtMeasure.measureText(e.date || 'Date').width);
+  const phone = innerWidth <= 520; return Math.round(Math.min(phone ? 122 : 170, Math.max(phone ? 50 : 72, w + 10)));
+}
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { for (const el of document.querySelectorAll('.tl')) { const b = getPage(cur).blocks.find(x => x.id === el.dataset.id); if (b) el.style.setProperty('--dw', dateColW(b.events) + 'px'); } });
+/* the delete buttons on a timeline stay hidden until you long-press it (or right-click it on a computer);
+   tapping anywhere outside the timeline, or Escape, hides them again */
+function setTlArmed(el, on) { if (!el) return; if (on && !el.classList.contains('armed') && navigator.vibrate) navigator.vibrate(15); el.classList.toggle('armed', on); if (on) tlArmed.add(el.dataset.id); else tlArmed.delete(el.dataset.id); }
+let lpTimer = 0, lpAt = null;
+document.addEventListener('pointerdown', e => {
+  for (const el of document.querySelectorAll('.tl.armed')) if (!el.contains(e.target)) setTlArmed(el, false);
+  clearTimeout(lpTimer); lpAt = null;
+  const tl = e.target.closest && e.target.closest('.tl'); if (!tl || e.button > 0 || e.target.closest('button')) return;
+  lpAt = [e.clientX, e.clientY]; lpTimer = setTimeout(() => { lpAt = null; setTlArmed(tl, true); }, 500);
+}, true);
+document.addEventListener('pointermove', e => { if (lpAt && Math.hypot(e.clientX - lpAt[0], e.clientY - lpAt[1]) > 10) { clearTimeout(lpTimer); lpAt = null; } }, true);
+for (const type of ['pointerup', 'pointercancel', 'scroll']) document.addEventListener(type, () => { clearTimeout(lpTimer); lpAt = null; }, true);
+document.addEventListener('contextmenu', e => { const tl = e.target.closest && e.target.closest('.tl'); if (!tl) return; setTlArmed(tl, true); if (!e.target.matches('input, textarea')) e.preventDefault(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') for (const el of document.querySelectorAll('.tl.armed')) setTlArmed(el, false); });
 function setTlEditing(el, on) { if (!el) return; el.classList.toggle('editing', on); if (on) tlEditing.add(el.dataset.id); else tlEditing.delete(el.dataset.id); }
 document.addEventListener('focusin', e => { const t = e.target; if (t.matches && t.matches('.tl input, .tl textarea')) setTlEditing(t.closest('.tl'), true); });
 document.addEventListener('pointerdown', e => { for (const el of document.querySelectorAll('.tl.editing')) if (!el.contains(e.target)) setTlEditing(el, false); }, true);
@@ -638,8 +713,8 @@ function blockHtml(b) {
   }
   if (b.type === 'timeline') {
     const evs = sortEvents(b.events || []);
-    return `<section class="blk tl${tlEditing.has(b.id) ? ' editing' : ''}" data-id="${esc(b.id)}" contenteditable="false">
-      <div class="tlh"><input class="tlt" value="${esc(b.title || '')}" placeholder="Timeline" aria-label="Timeline title"><div class="bx"><button data-act="up" aria-label="Move timeline up"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button><button data-act="down" aria-label="Move timeline down"><svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button><button data-act="del" aria-label="Remove timeline">${svgX}</button></div></div>
+    return `<section class="blk tl${tlEditing.has(b.id) ? ' editing' : ''}${tlArmed.has(b.id) ? ' armed' : ''}" data-id="${esc(b.id)}" contenteditable="false" style="--dw:${dateColW(evs)}px">
+      <div class="tlh"><input class="tlt" value="${esc(b.title || '')}" placeholder="Timeline" aria-label="Timeline title"><span class="armhint">Tap × to delete</span><div class="bx"><button data-act="up" aria-label="Move timeline up"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button><button data-act="down" aria-label="Move timeline down"><svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button><button data-act="del" aria-label="Remove timeline">${svgX}</button></div></div>
       ${evs.map(e => `<div class="ev" data-e="${esc(e.id)}"><input class="dt${badDate(e.date) ? ' bad' : ''}" value="${esc(e.date)}" placeholder="Date" aria-label="Date" title="${badDate(e.date) ? 'Not read as a date, so this event goes to the end' : 'For example 1.7.1889, 1 July 1889, July 1889, 1889 or 500 BC'}"><span class="rail2"></span><div class="bd"><input class="et" value="${esc(e.title)}" placeholder="What happened" aria-label="Event"><textarea class="en" rows="1" placeholder="Notes (paste images here too)" aria-label="Notes">${esc(e.note)}</textarea>${evImgsHtml(e)}<button class="evaddimg" data-act="evimg"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-9 9"/></svg>Add image</button></div><button class="x" data-act="evdel" aria-label="Remove event">${svgX}</button></div>`).join('')}
       <button class="add" data-act="evadd">+ Add event</button></section>`;
   }
@@ -794,6 +869,7 @@ function mdCommit() {
 }
 
 function renderEditor(focus) {
+  undoInit(cur); undoButtons();
   $('histBtn').hidden = !(canHistory() && cur && idx(cur) >= 0 && !isSection(idx(cur)));
   if (statsOpen) return;
   const pageEl = $('page');
@@ -936,7 +1012,7 @@ function subscribePage(id) {
     if (d.v <= local.v) return;
     const keepLocal = local.blocks.filter(b => b.type === 'image' && b.local);
     pages[id] = { blocks: JSON.parse(JSON.stringify(d.blocks || [])).concat(keepLocal), v: d.v };
-    LS.set(K('page.' + id), pages[id]);
+    LS.set(K('page.' + id), pages[id]); undoRebase(id);
     if (id === cur) { if ($('page').contains(document.activeElement)) editorDirtyFromRemote = true; else renderEditor(); }
   }, () => {});
 }
@@ -1161,7 +1237,7 @@ if (vv) { vv.addEventListener('resize', placeTb); vv.addEventListener('scroll', 
 const pageEl = $('page');
 pageEl.addEventListener('input', e => {
   const t = e.target;
-  if (t.id === 'ptitle') { const it = items()[idx(cur)]; if (!it) return; it.title = t.value.replace(/\n/g, ' '); sizeTitle(); const r = $('nav').querySelector(`.row[data-id="${CSS.escape(cur)}"] .ttl`); if (r) r.textContent = it.title || 'Untitled'; document.title = (it.title || 'Untitled') + ' · Scrapbook'; treeChanged(600); return; }
+  if (t.id === 'ptitle') { const it = items()[idx(cur)]; if (!it) return; it.title = t.value.replace(/\n/g, ' '); sizeTitle(); const r = $('nav').querySelector(`.row[data-id="${CSS.escape(cur)}"] .ttl`); if (r) r.textContent = it.title || 'Untitled'; document.title = (it.title || 'Untitled') + ' · Scrapbook'; treeChanged(600); undoTrack(cur); return; }
   if (t.id === 'mdsrc') { autosize(t); clearTimeout(mdTimer); mdTimer = setTimeout(mdCommit, 250); return; }
   const blk = blockOf(t); if (!blk) return;
   if (blk.classList.contains('text')) {
@@ -1174,7 +1250,7 @@ pageEl.addEventListener('input', e => {
   if (b.type === 'timeline') {
     if (t.classList.contains('tlt')) { b.title = t.value; pageChanged(); return; }
     const row = t.closest('.ev'); const ev = row && b.events.find(x => x.id === row.dataset.e); if (!ev) return;
-    if (t.classList.contains('dt')) { ev.date = t.value; const bd = badDate(t.value); t.classList.toggle('bad', bd); t.title = bd ? 'Not read as a date, so this event goes to the end' : 'For example 1.7.1889, 1 July 1889, July 1889, 1889 or 500 BC'; }
+    if (t.classList.contains('dt')) { ev.date = t.value; t.closest('.tl').style.setProperty('--dw', dateColW(b.events) + 'px'); const bd = badDate(t.value); t.classList.toggle('bad', bd); t.title = bd ? 'Not read as a date, so this event goes to the end' : 'For example 1.7.1889, 1 July 1889, July 1889, 1889 or 500 BC'; }
     else if (t.classList.contains('et')) ev.title = t.value;
     else if (t.classList.contains('en')) { ev.note = t.value; autosize(t); }
     pageChanged();
@@ -1232,7 +1308,7 @@ pageEl.addEventListener('click', e => {
   const act = btn.dataset.act;
   if (act === 'del') {
     const removed = p.blocks.splice(i, 1)[0]; normalize(p); pageChanged(); renderEditor();
-    toast(removed.type === 'image' ? 'Image removed' : 'Timeline removed', () => { const q = getPage(cur); q.blocks.splice(Math.min(i, q.blocks.length), 0, removed); normalize(q); pageChanged(); renderEditor(); });
+    toast(removed.type === 'image' ? 'Image removed' : 'Timeline removed', undoPage);
   } else if (act === 'up' || act === 'down') {
     const j = act === 'up' ? i - 1 : i + 1; if (j < 0 || j >= p.blocks.length) return;
     // hop over a neighbouring text block by splitting nothing: just swap positions
@@ -1244,11 +1320,12 @@ pageEl.addEventListener('click', e => {
   else if (act === 'evimgdel') {
     const row = btn.closest('.ev'); const ev = b.events.find(x => x.id === row.dataset.e); const mid = btn.closest('.evimg').dataset.img;
     const k = (ev.images || []).findIndex(m => m.id === mid); if (k < 0) return; const removed = ev.images.splice(k, 1)[0]; pageChanged(); rerenderBlock(b);
-    toast('Image removed', () => { ev.images.splice(k, 0, removed); pageChanged(); rerenderBlock(b); });
+    toast('Image removed', undoPage);
   }
   else if (act === 'evdel') {
     const row = btn.closest('.ev'); b.events = b.events.filter(x => x.id !== row.dataset.e); pageChanged(); row.remove();
     if (!b.events.length) { b.events.push({ id: uid(), date: '', title: '', note: '' }); rerenderBlock(b); }
+    toast('Event removed', undoPage);
   }
 });
 function addEvent(blk, afterRow) {
@@ -2056,6 +2133,15 @@ async function openHistory(id) {
     toast('Restored the version from ' + when, () => { editPage(book, id, p => { p.blocks = before; }); if (id === cur && book === BOOK) renderEditor(); });
   });
 }
+$('undoBtn').onclick = undoPage; $('redoBtn').onclick = redoPage;
+/* Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z (or Ctrl+Y): inside a text field the browser's own undo runs; anywhere else on a page, the page's undo */
+document.addEventListener('keydown', e => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+  const k = e.key.toLowerCase(); if (k !== 'z' && k !== 'y') return;
+  const a = e.target; if (a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return;
+  if (document.querySelector('.gate, .hist, .lb')) return;
+  e.preventDefault(); if (k === 'y' || e.shiftKey) redoPage(); else undoPage();
+});
 $('histBtn').addEventListener('click', () => { if (cur) openHistory(cur); });
 
 /* ---------- shared server store (Vercel): same shape as claude.use('db') / ('assets') ----------

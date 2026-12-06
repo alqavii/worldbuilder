@@ -1,5 +1,3 @@
-- **For AI readers**
-  - [AI Background: Correcting Perceived Inconsistencies](ai-background-and-perceived-inconsistencies.md)
 - **Vennsa**
   - [The Republic of Vennsa](vennsa/the-republic-of-vennsa.md)
   - [The Vennsan Constitution](vennsa/the-vennsan-constitution.md)

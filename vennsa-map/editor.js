@@ -699,7 +699,14 @@
     cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
     if (!moved && cw > 0) fit(); ask();
   }).observe(stage);
-  function zoomAt(f, sx, sy) { moved = true; interact(); const nk = Math.min(400, Math.max(.25, k * f)); px = snapPx(sx - (sx - px) * nk / k); py = snapPx(sy - (sy - py) * nk / k); k = nk; ask(); }
+  let panR = null; // unsnapped view offset while a drag-pan is in progress
+  function zoomAt(f, sx, sy) {
+    moved = true; interact(); const nk = Math.min(400, Math.max(.25, k * f));
+    // zoom from the exact (unsnapped) offset when mid-pan, and keep the pan's running offset in sync so the next move doesn't jump back
+    const bx = panR ? panR[0] : px, by = panR ? panR[1] : py, nx = sx - (sx - bx) * nk / k, ny = sy - (sy - by) * nk / k;
+    if (panR) { panR[0] = nx; panR[1] = ny; }
+    px = snapPx(nx); py = snapPx(ny); k = nk; ask();
+  }
   const toMap = (sx, sy) => [(sx - px) / k, (sy - py) / k];
 
   /* ---------- overlay: labels, markers, road shields, node handles, coast, compass ---------- */
@@ -1987,7 +1994,7 @@
   }
 
   /* ---------- pointer input ---------- */
-  const pts = new Map(); let panR = null, mode = null, drag = null, pinch = null, last2 = null, space = false;
+  const pts = new Map(); let mode = null, drag = null, pinch = null, last2 = null, space = false;
   const rel = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   function finishRoad() {
     if (!roadDraw || roadDraw.pts.length < 2) { roadDraw = null; askO(); return; }

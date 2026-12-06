@@ -2264,7 +2264,7 @@ document.addEventListener('keydown', e => {
 });
 $('histBtn').addEventListener('click', () => { if (cur) openHistory(cur); });
 
-/* ---------- shared server store (Vercel): same shape as claude.use('db') / ('assets') ----------
+/* ---------- shared server store (Vercel: /api/db and /api/upload) ----------
    Saves are batched: the app waits for a 2 s pause in typing (10 s at most), and every
    document that changed goes up in one request, which also brings back other people's
    changes. Between saves, open copies poll for changes to what they're showing (the tree,
@@ -2409,8 +2409,7 @@ status();
 
 (async () => {
   let d = null, a = null;
-  if (window.claude && claude.use) [d, a] = await Promise.all([claude.use('db').catch(() => null), claude.use('assets').catch(() => null)]);
-  else if (/^https?:$/.test(location.protocol)) ({ db: d, assets: a } = serverStore());
+  if (/^https?:$/.test(location.protocol)) ({ db: d, assets: a } = serverStore());
   else { remoteTried = true; status(); return; }
   remoteTried = true; db = d; assets = a;
   if (!db) { status(); return; }

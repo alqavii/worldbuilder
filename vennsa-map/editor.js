@@ -964,7 +964,7 @@
   /* ---------- saving ---------- */
   const RENDER = new URLSearchParams(location.search).has('render');
   const KEY = 'vennsa-map-editor-v1';
-  let db = null, downloads = null, saveT = 0, saving = false, again = false, last = {}, cloudOff = false;
+  let db = null, saveT = 0, saving = false, again = false, last = {}, cloudOff = false;
   function setStatus(s) { $('#status').textContent = s; }
   function changed() { S.updated = Date.now(); statsSoon(); clearTimeout(saveT); setStatus('Unsaved changes'); saveT = setTimeout(saveAll, 1500); lastAct = Date.now(); bcastSoon(); }
 
@@ -1119,9 +1119,7 @@
     if (!silent) toast('Map loaded'); postState();
   }
   async function connect() {
-    const cl = window.claude;
-    if (cl && cl.use) { try { downloads = await cl.use('downloads'); } catch (e) {} try { db = await cl.use('db'); } catch (e) { db = null; } }
-    else if (/^https?:$/.test(location.protocol)) db = httpDb();
+    if (/^https?:$/.test(location.protocol)) db = httpDb();
     if (!db) { setStatus('Saved in this browser — download a map file to back it up'); return; }
     setStatus('Loading your saved map…');
     try {
@@ -1142,7 +1140,7 @@
           }
         }
       }
-      if (S.updated && !RENDER) saveAll(); else setStatus(db.http ? 'Ready — changes save for everyone automatically' : 'Ready — your map saves automatically'); livePoll();
+      if (S.updated && !RENDER) saveAll(); else setStatus('Ready — changes save for everyone automatically'); livePoll();
     } catch (e) { if (db && db.http) db = null; setStatus('Saved in this browser for now — download a map file to back it up'); }
   }
   function stashLocal(remote) {
@@ -1877,15 +1875,8 @@
   /* ---------- import / export ---------- */
   function importText(txt) { let o; try { o = JSON.parse(txt); } catch (e) { return toast('That isn’t a valid map file'); } const b = snapBuf(); try { load(o); } catch (e) { return toast(e.message || 'Couldn’t read that map'); } pushFullBuf(b); }
   $('#file').onchange = e => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => importText(r.result); r.readAsText(f); e.target.value = ''; };
-  function fallback(html) { tab !== 'view' && setTab('view'); const io = $('#io'); if (io) io.innerHTML = html; }
   function saveLink(name, blob) { const a = document.createElement('a'), u = URL.createObjectURL(blob); a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000); toast('Downloaded ' + name); }
-  async function exportJson() {
-    const s = JSON.stringify(serial());
-    if (!window.claude) { saveLink('vennsa-map.json', new Blob([s], {type:'application/json'})); return; }
-    if (downloads) { try { await downloads.save({filename:'vennsa-map.json', data:s}); toast('Map file saved'); return; } catch (e) { if (e && e.code === 'declined') return; } }
-    fallback(`<p class="note">Copy this text and keep it somewhere safe; paste it back with “Paste map data”.</p><textarea class="io" readonly id="jo"></textarea><div class="row2"><button class="btn" id="cpy">Copy</button></div>`);
-    $('#jo').value = s; $('#cpy').onclick = async () => { try { await navigator.clipboard.writeText(s); toast('Copied'); } catch (e) { $('#jo').select(); toast('Press Ctrl+C to copy'); } };
-  }
+  function exportJson() { saveLink('vennsa-map.json', new Blob([JSON.stringify(serial())], {type:'application/json'})); }
   function renderExport() {
     const mx = PT ? Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), gl.getParameter(gl.MAX_VIEWPORT_DIMS)[0]) : 0, s = Math.max(1, Math.min(3, Math.floor(mx / W))), c = exportGL(s), x = c.getContext('2d');
     const t = {x:0, y:0, k:s}; drawInset(x, t); drawVectors(x, t, false);
@@ -1906,12 +1897,7 @@
     scaleBar(x, {x:0, y:0, k:2}, EW2 - 400, sy, 1.6); x.restore(); return c;
   }
   function exportPng() {
-    const c = renderExport(); c.toBlob(async b => {
-      if (!b) return toast('Couldn’t create the image');
-      if (!window.claude) { saveLink('vennsa-map.png', b); return; }
-      if (downloads) { try { await downloads.save({filename:'vennsa-map.png', data:b}); toast('Image saved'); return; } catch (e) { if (e && e.code === 'declined') return; } }
-      const u = URL.createObjectURL(b); fallback(`<p class="note">Right-click (or long-press) the image to save it.</p><img src="${u}" alt="Exported map of Vennsa" style="width:100%;border-radius:8px;border:1px solid var(--line)">`);
-    }, 'image/png');
+    renderExport().toBlob(b => { if (b) saveLink('vennsa-map.png', b); else toast('Couldn’t create the image'); }, 'image/png');
   }
 
   /* ---------- start ---------- */

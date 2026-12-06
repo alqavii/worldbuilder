@@ -33,7 +33,7 @@
   const TOPO_STYLES = [['volcanic_arc','Volcanic Arc'],['alpine','Alpine Folded Ridges'],['shield','Shield Massif'],['canyon','Canyons & Mesas'],['highlands','Rolling Highlands']];
   const LK = {river:['River',.9]};
   const LS = {region:'Region',water:'Water',feature:'Feature'};
-  const defaultEnv = () => ({wind:270,rain:1.0,shadow:1.0,sunAz:315,sunAlt:42,relief:1.0,softness:1.0,coastRough:0.28,contours:false});
+  const defaultEnv = () => ({wind:270,rain:1.0,shadow:1.0,sunAz:315,sunAlt:50,relief:1.0,softness:1.0,coastRough:0.28,contours:false});
 
   const blank = () => ({
     v:1, tv:3, title:'Republic of Vennsa', provinces:[],
@@ -1090,7 +1090,7 @@
   function postState() {
     if (!RENDER || parent === window) return;
     const provs = S.provinces.map(p => { const st = stat.p[p.id] || {}; return {id:p.id, name:p.name, color:p.color, km:st.km || 0, lx:st.lx, ly:st.ly}; });
-    parent.postMessage({type:'vennsa-state', ok:!!PT, err:glErr, live:!!(db && db.http), state:{title:S.title, cities:S.cities, labels:S.labels, provinces:provs, updated:S.updated}, geo:GEO, hulls:coast.hulls()}, location.origin);
+    parent.postMessage({type:'vennsa-state', ok:!!PT, err:glErr, live:!!(db && db.http), state:{title:S.title, cities:S.cities, labels:S.labels, provinces:provs, updated:S.updated}, geo:GEO, hulls:coast.hulls(), outlines:coast.outlines()}, location.origin);
   }
   if (RENDER) {
     let q = Promise.resolve();
@@ -1397,8 +1397,10 @@
       VMGen.simulateClimate(elevL, moistL, landHalf, EW, EH, {windAngleDeg:P0.wind ?? S.env.wind, raininess:P0.rain ?? S.env.rain, rainShadow:P0.shadow ?? S.env.shadow, scopeHalf});
       VMGen.autoPaintBiomes(terr, blendL, elevL, moistL, varL, land, sdfArr, S.terrains, W, H, EW, EH, {seed:genOpts.seed, preserveUrban:genOpts.preserveUrban, scopeFull});
       S.lines = VMGen.generateRivers(elevL, land, sdfArr, W, H, EW, EH, {seed:genOpts.seed, minFlow:P0.minFlow ?? genOpts.minFlow, meander:P0.meander ?? genOpts.meander, scopeHalf});
-      const sug = VMGen.suggestCities(elevL, moistL, land, sdfArr, S.lines, S.cities, W, H, EW, EH, {count:4, defaultStyle:P0.cityStyle || genOpts.cityStyle});
+      S.cities = S.cities.filter(c => !c.auto);
+      const sug = VMGen.suggestCities(elevL, moistL, land, sdfArr, S.lines, S.cities, W, H, EW, EH, {count:5, defaultStyle:P0.cityStyle || genOpts.cityStyle});
       for (const c of sug) S.cities.push({id:'c' + S.seq++, ...c});
+      S.roads = S.roads.filter(r => !String(r.id || '').startsWith('net_h_'));
       S.roads.push(...VMStreets.generateIntercityNetwork({cities:S.cities, mode:'highway', land, elevL, EW, EH, W, H, HX, HY, seed:genOpts.seed}));
       envDirty = true; terrDirty = true; markRoads(); raster(); stats(); pushFullBuf(before);
       toast(`Built ${P0.label || 'island'} base`);
@@ -1446,12 +1448,14 @@
     const gNetH = $('#gNetH'); if (gNetH) gNetH.onclick = () => {
       if (S.cities.length < 2) return toast('Place at least 2 cities first');
       const b = snap(), net = VMStreets.generateIntercityNetwork({cities:S.cities, mode:'highway', land, elevL, EW, EH, W, H, HX, HY, seed:genOpts.seed});
-      S.roads.push(...net); markRoads(); pushJson(b); toast(`Added ${net.length} highways`);
+      S.roads = S.roads.filter(r => !String(r.id || '').startsWith('net_h_'));
+      S.roads.push(...net); markRoads(); pushJson(b); toast(`Connected ${net.length} highways`);
     };
     const gNetR = $('#gNetR'); if (gNetR) gNetR.onclick = () => {
       if (S.cities.length < 2) return toast('Place at least 2 cities first');
       const b = snap(), net = VMStreets.generateIntercityNetwork({cities:S.cities, mode:'rail', land, elevL, EW, EH, W, H, HX, HY, seed:genOpts.seed});
-      S.roads.push(...net); markRoads(); pushJson(b); toast(`Added ${net.length} rail lines`);
+      S.roads = S.roads.filter(r => !String(r.id || '').startsWith('net_r_'));
+      S.roads.push(...net); markRoads(); pushJson(b); toast(`Connected ${net.length} rail lines`);
     };
     const gSug = $('#gSug'); if (gSug) gSug.onclick = () => {
       const b = snap(), sug = VMGen.suggestCities(elevL, moistL, land, sdfArr, S.lines, S.cities, W, H, EW, EH, {count:5, defaultStyle:genOpts.cityStyle});

@@ -135,13 +135,13 @@
 
   function erodeElevation(elevL, landHalf, EW, EH, opts = {}) {
     const seed = (opts.seed | 0) || 101;
-    const droplets = opts.droplets || 32000;
+    const droplets = opts.droplets || 24000;
     const scopeHalf = opts.scopeHalf || null;
     const N = EW * EH;
     const h = new Float32Array(N);
     for (let i = 0; i < N; i++) h[i] = (elevL[i] - 128) / 127;
 
-    const inertia = 0.25, minSlope = 0.01, capacity = 3.2, erodeSpeed = 0.28, depositSpeed = 0.28, evaporate = 0.03;
+    const inertia = 0.28, minSlope = 0.01, capacity = 2.2, erodeSpeed = 0.16, depositSpeed = 0.18, evaporate = 0.03;
     const landIdx = [];
     for (let i = 0; i < N; i++) if (landHalf[i] && (!scopeHalf || scopeHalf[i])) landIdx.push(i);
     if (!landIdx.length) return elevL;
@@ -161,6 +161,15 @@
       const gy = (h01 - h00) * (1 - fx) + (h11 - h10) * fx;
       const val = h00 * (1 - fx) * (1 - fy) + h10 * fx * (1 - fy) + h01 * (1 - fx) * fy + h11 * fx * fy;
       return [gx, gy, val];
+    };
+
+    const brushOff = [0, -1, 1, -EW, EW, -EW - 1, -EW + 1, EW - 1, EW + 1];
+    const brushW = [0.36, 0.11, 0.11, 0.11, 0.11, 0.05, 0.05, 0.05, 0.05];
+    const applyKernel = (idx, amt) => {
+      for (let k = 0; k < 9; k++) {
+        const j = idx + brushOff[k];
+        if (j >= 0 && j < N && landHalf[j]) h[j] += amt * brushW[k];
+      }
     };
 
     for (let d = 0; d < droplets; d++) {
@@ -186,10 +195,10 @@
 
         if (sed > cap || dh > 0) {
           const amt = dh > 0 ? Math.min(dh, sed) : (sed - cap) * depositSpeed;
-          sed -= amt; h[idx] += amt;
+          sed -= amt; applyKernel(idx, amt);
         } else {
           const amt = Math.min((cap - sed) * erodeSpeed, -dh);
-          sed += amt; h[idx] -= amt;
+          sed += amt; applyKernel(idx, -amt);
         }
         px = nx; py = ny;
         speed = Math.sqrt(Math.max(0.05, speed * speed + Math.max(0, -dh) * 4));
@@ -197,6 +206,7 @@
       }
     }
 
+    blurHalf(h, EW, EH, 1);
     for (let i = 0; i < N; i++) {
       if (!landHalf[i]) { elevL[i] = 128; continue; }
       if (scopeHalf && !scopeHalf[i]) continue;
@@ -355,10 +365,13 @@
     }
 
     blurHalf(rain, EW, EH, 2);
+    let sumR = 0, cntR = 0;
+    for (let i = 0; i < N; i++) if (landHalf[i]) { sumR += rain[i]; cntR++; }
+    const meanR = Math.max(0.01, sumR / Math.max(1, cntR));
     for (let i = 0; i < N; i++) {
       if (!landHalf[i]) { moistL[i] = 128; continue; }
       if (scopeHalf && !scopeHalf[i]) continue;
-      const m = (rain[i] * 5.2 - 0.45);
+      const m = ((rain[i] / meanR) - 0.78) * 0.95 + (raininess - 1.0) * 0.45;
       const v = Math.round(128 + Math.max(-1, Math.min(1, m)) * 118);
       moistL[i] = v < 0 ? 0 : v > 255 ? 255 : v;
     }
@@ -564,22 +577,31 @@
     for (let y = 16; y < H - 16; y += 12) for (let x = 16; x < W - 16; x += 12) {
       const i = y * W + x; if (!land[i]) continue;
       const s = sdfArr[i], ei = Math.min(EH - 1, y >> 1) * EW + Math.min(EW - 1, x >> 1), el = (elevL[ei] - 128) / 127;
-      if (el > 0.28) continue;
+      if (el > 0.26) continue;
       let score = 0, kind = 'town';
-      if (s > 0.8 && s < 4.5) { score += 3.2; kind = 'port'; } else if (s >= 4.5) score += 1.0;
-      for (const rv of rivers) { if (rv.kind !== 'river' || !rv.pts) continue; for (const rp of rv.pts) if (Math.hypot(rp[0] - x, rp[1] - y) < 8) { score += 2.6; if (kind === 'town') kind = 'city'; break; } }
+      if (s > 1.2 && s < 5.0) { score += 2.2; kind = 'port'; } else if (s >= 5.0) score += 1.5;
+      for (const rv of rivers) { if (rv.kind !== 'river' || !rv.pts) continue; for (const rp of rv.pts) if (Math.hypot(rp[0] - x, rp[1] - y) < 9) { score += 2.4; if (kind === 'town') kind = 'city'; break; } }
       const mo = (moistL[ei] - 128) / 127;
       score += Math.max(0, 0.5 - Math.abs(mo - 0.15)) * 2;
       if (score > 2.2) cands.push({ x, y, score, kind });
     }
     cands.sort((a, b) => b.score - a.score);
-    const NAMES = ['Aurelia', 'Port Valen', 'Cedarhaven', 'Miramar', 'Silverton', 'Oakhurst', 'Westport', 'Bayside', 'Highland', 'Kestrel'];
+    const NAMES = [
+      'Aurelia','Port Valen','Cedarhaven','Miramar','Silverton','Oakhurst','Westport','Bayside','Highland','Kestrel',
+      'Fairmont','New Providence','Santa Clara','Monterey','Yorktown','Port Veridia','Solstice','Tamarind','Vesper','Linden',
+      'Maris','Halcyon','Cinderford','Ashvale','Brightwater','Corinth','Duskwood','Eldoria','Fernvale','Greystone',
+      'Harborview','Ironwood','Juniper','Kingsley','Lakeview','Meadowbrook','Northgate','Oakridge'
+    ];
+    const used = new Set(existingCities.map(c => String(c.name || '').toLowerCase()));
+    const avail = NAMES.filter(n => !used.has(n.toLowerCase()));
     const out = [];
     for (const c of cands) {
       if (out.length >= count) break;
-      const tooClose = existingCities.some(ec => Math.hypot(ec.x - c.x, ec.y - c.y) < 42) || out.some(oc => Math.hypot(oc.x - c.x, oc.y - c.y) < 45);
+      const tooClose = existingCities.some(ec => Math.hypot(ec.x - c.x, ec.y - c.y) < 72) || out.some(oc => Math.hypot(oc.x - c.x, oc.y - c.y) < 72);
       if (tooClose) continue;
-      out.push({ name: NAMES[out.length % NAMES.length], kind: c.kind, x: c.x, y: c.y, style: c.kind === 'port' ? 'coastal' : defaultStyle, notes: 'Suggested settlement' });
+      const nm = avail.length ? avail.shift() : `Settlement ${existingCities.length + out.length + 1}`;
+      used.add(nm.toLowerCase());
+      out.push({ name: nm, kind: c.kind, x: c.x, y: c.y, style: c.kind === 'port' ? 'coastal' : defaultStyle, auto: true, notes: 'Suggested settlement' });
     }
     return out;
   }

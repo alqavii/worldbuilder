@@ -60,16 +60,21 @@ int vote(usampler2D T,vec2 p){
   return r;
 }
 
+float envElev(vec2 p){
+  vec2 uv=p/uMap,px=vec2(1.5)/uMap;
+  float c=texture(uEnv,uv).r*.4+(texture(uEnv,uv+vec2(px.x,0.)).r+texture(uEnv,uv-vec2(px.x,0.)).r+texture(uEnv,uv+vec2(0.,px.y)).r+texture(uEnv,uv-vec2(0.,px.y)).r)*.15;
+  return (c*255.-128.)/127.;
+}
+
 vec2 Hgt(vec2 p,float pc){
   vec2 uv=p/uMap;
   vec4 a=texture(uRelA,uv);
   vec2 vb=texture(uRelB,uv).rg;
-  vec3 env=(texture(uEnv,uv).rgb*255.-128.)/127.;
-  float V=vb.x,envE=env.r;
-  float h=(a.b-.5)*6.+envE*5.2+gfbm(p*.8,pc*.8,6)*.12,rm=0.;
+  float V=vb.x,envE=envElev(p);
+  float h=(a.b-.5)*6.+envE*2.2+gfbm(p*.8,pc*.8,6)*.10,rm=0.;
   if(a.r>.004||envE>.12){
     rm=ridge(p/19.,pc/19.,7);
-    h+=a.r*(6.*rm+gfbm(p*.5,pc*.5,6)*.7)+max(0.,envE-.1)*4.5*rm;
+    h+=a.r*(6.*rm+gfbm(p*.5,pc*.5,6)*.7)+max(0.,envE-.15)*2.4*rm;
   }
   if(a.g>.004)h+=a.g*(3.2*gfbm(p/7.,pc/7.,7)+.6*gfbm(p/2.2+7.,pc/2.2,5));
   if(a.a>.004){
@@ -396,9 +401,9 @@ vec3 landCol(vec2 p,float pc,float s){
       }
       if(kd1!=13){
         vec3 L=normalize(uSun.xyz);
-        vec3 N=normalize(vec3(-g*1.25,1.));
-        float sh=max(dot(N,L),0.)/max(L.z,.15);
-        float shStr=uViewMode>.5&&uViewMode<1.5?.18:uViewMode>3.5?.12:uViewMode>2.5?.88:.92;
+        vec3 N=normalize(vec3(-g*.85,1.));
+        float sh=clamp(.36+.64*max(dot(N,L),0.)/max(L.z,.35),.36,1.24);
+        float shStr=uViewMode>.5&&uViewMode<1.5?.10:uViewMode>3.5?.08:uViewMode>2.5?.78:.82;
         c*=mix(1.,sh,shStr);
       }
       if((uViewMode<.5||uViewMode>1.5&&uViewMode<2.5)&&kd1!=11&&kd1!=13){

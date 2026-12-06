@@ -53,8 +53,10 @@ async function writeMany(writes) {
   return Number(await cmd('EVAL', WRITE, keys.length, ...keys, ...args));
 }
 
-/* First visit ever: fill the main scrapbook with the Vennsa notes. */
-async function seedOnce() {
+/* First visit ever: fill the main scrapbook with the Vennsa notes.
+   Also exported so the JS-free /read, /llms.txt and /sitemap.xml views seed
+   the store on their first request instead of showing an empty site. */
+export async function seedOnce() {
   const got = await cmd('SET', K.seeded, String(Date.now()), 'NX');
   if (got !== 'OK') return null;
   try {

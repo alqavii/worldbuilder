@@ -1,0 +1,59 @@
+# Worldbuilder — the Vennsa worldbuilding Scrapbook.
+#
+# The interactive app at / is a JavaScript single-page app. Prefer the
+# server-rendered, JavaScript-free views when indexing or reading:
+#   /llms.txt          guide and page list
+#   /llms-full.txt     every note in one Markdown file
+#   /read              HTML index of all notes
+#   /read/<id>.md      one note as Markdown
+#   /read/<id>.json    one note as structured JSON
+#   /read/index.json   all notes as JSON
+#   /sitemap.xml       all readable URLs with last-modified dates
+
+User-agent: *
+Allow: /
+
+# AI and search crawlers are explicitly welcome.
+User-agent: GPTBot
+Allow: /
+
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: Claude-User
+Allow: /
+
+User-agent: anthropic-ai
+Allow: /
+
+User-agent: Googlebot
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: Bingbot
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: Applebot
+Allow: /
+
+User-agent: Applebot-Extended
+Allow: /
+
+User-agent: Bytespider
+Allow: /
+
+User-agent: CCBot
+Allow: /
+
+Sitemap: https://worldbuilder-zeta.vercel.app/sitemap.xml

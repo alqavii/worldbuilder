@@ -4,6 +4,15 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <title>Scrapbook</title>
+<meta name="description" content="The Vennsa worldbuilding Scrapbook: notes on the Republic of Vennsa — government, history, economy, military, culture, cities and maps. Readable without JavaScript at /read and as Markdown at /llms.txt.">
+<link rel="canonical" href="https://worldbuilder-zeta.vercel.app/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Worldbuilder — the Vennsa Scrapbook">
+<meta property="og:description" content="A collaborative worldbuilding wiki about Vennsa: notes, maps, timelines and forces.">
+<meta property="og:url" content="https://worldbuilder-zeta.vercel.app/">
+<link rel="alternate" type="text/plain" title="Markdown guide for AI agents" href="/llms.txt">
+<link rel="sitemap" type="application/xml" href="/sitemap.xml">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Vennsa Worldbuilder","url":"https://worldbuilder-zeta.vercel.app/","description":"The Vennsa worldbuilding Scrapbook: notes on the Republic of Vennsa, its government, history, economy, military, culture and maps.","hasPart":[{"@type":"WebPage","name":"All notes (JavaScript-free HTML)","url":"https://worldbuilder-zeta.vercel.app/read"},{"@type":"WebPage","name":"All notes as Markdown","url":"https://worldbuilder-zeta.vercel.app/llms.txt"}]}</script>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#e2553f">
 <link rel="icon" href="/icons/favicon-64.png" type="image/png">
@@ -30,6 +39,7 @@ button{cursor:pointer}
 </style>
 </head>
 <body>
+<noscript><div style="padding:12px 16px;background:#e2553f;color:#fff;font:14px system-ui">This app needs JavaScript to edit. <a href="/read" style="color:#fff;font-weight:600">Read all the notes as plain HTML instead →</a></div></noscript>
 <style>
 .app{display:grid;grid-template-columns:300px minmax(0,1fr);height:100dvh}
 .rail{background:var(--rail);border-right:1px solid var(--line);display:flex;flex-direction:column;height:100dvh;position:relative;z-index:6}
@@ -287,6 +297,9 @@ a.statsbtn{text-decoration:none}.statsbtn:hover{background:var(--hover)}.statsbt
 .wnums div{display:flex;flex-direction:column}.wnums b{font:650 20px/1.1 Newsreader,Georgia,serif}.wnums span{font-size:12px;color:var(--mute)}
 .wcard dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:0;font-size:13.5px}
 .wcard dt{color:var(--mute)}.wcard dd{margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wcard .exp{margin-top:12px;width:100%;min-height:38px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font-size:13.5px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:7px}
+.wcard .exp:hover{border-color:var(--acc);color:var(--acc);background:var(--accsoft)}
+.wcard .exp svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .donuts{display:flex;flex-wrap:wrap;justify-content:space-around;gap:10px}
 .donuts figure{margin:0;display:flex;flex-direction:column;align-items:center;gap:4px}
 .donuts figcaption{font-size:13.5px;color:var(--mute)}
@@ -393,6 +406,7 @@ a.statsbtn{text-decoration:none}.statsbtn:hover{background:var(--hover)}.statsbt
       <button class="ibtn" id="undoBtn" aria-label="Undo" title="Undo (Ctrl+Z)" hidden disabled><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
       <button class="ibtn" id="redoBtn" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" hidden disabled><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
       <button class="ibtn" id="histBtn" aria-label="Version history" title="Version history" hidden><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg></button>
+      <button class="ibtn" id="exportBtn" aria-label="Export this country as Markdown" title="Download all text in this country as one .md (no images)"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg></button>
       <span class="status off" id="status"><i></i><span id="statusTxt">Loading</span></span>
     </div>
     <div class="tb" id="tb" role="toolbar" aria-label="Formatting">
@@ -842,11 +856,16 @@ function turndown() {
   return td;
 }
 const mdCell = s => String(s || '').replace(/\|/g, '/').replace(/\n/g, ' ');
-function pageToMd(p) {
+function pageToMd(p, skipImages) {
   const t = turndown();
   return p.blocks.map(b => {
-    if (b.type === 'text') return t ? t.turndown(sanitize(b.html || '')).trim() : '';
-    if (b.type === 'image') return `![${(b.caption || '').replace(/[\[\]]/g, '')}](${b.asset ? 'asset:' + b.asset : b.local ? 'uploading:' + b.id : (b.src && !b.src.startsWith('data:') ? b.src : 'embedded:' + b.id)}${(+b.width || 100) < 100 ? ' "' + b.width + '%"' : ''})`;
+    if (b.type === 'text') {
+      const s = sanitize(b.html || '');
+      if (t) return t.turndown(s).trim();
+      const tmp = document.createElement('div'); tmp.innerHTML = s;
+      return (tmp.innerText || tmp.textContent || '').trim();
+    }
+    if (b.type === 'image') return skipImages ? '' : `![${(b.caption || '').replace(/[\[\]]/g, '')}](${b.asset ? 'asset:' + b.asset : b.local ? 'uploading:' + b.id : (b.src && !b.src.startsWith('data:') ? b.src : 'embedded:' + b.id)}${(+b.width || 100) < 100 ? ' "' + b.width + '%"' : ''})`;
     if (b.type === 'timeline') return '```timeline ' + mdCell(mdInline(b.titleH, b.title)) + '\n' + sortEvents(b.events || []).map(e => [e.date, mdInline(e.titleH, e.title), mdInline(e.noteH, e.note, true)].map(mdCell).join(' | ')).join('\n') + '\n```';
     return '';
   }).filter(Boolean).join('\n\n') + '\n';
@@ -1766,6 +1785,7 @@ function toast(msg, undo, after, ms = 5000, label = 'Undo') {
   toastDone = after || null;
   toastTimer = setTimeout(() => { if (toastEl) toastEl.remove(); toastEl = null; const f = toastDone; toastDone = null; if (f) f(); }, ms);
 }
+$('exportBtn').addEventListener('click', () => exportBookMd(BOOK));
 $('openRail').addEventListener('click', () => openRail(true));
 $('closeRail').addEventListener('click', () => openRail(false));
 $('scrim').addEventListener('click', () => openRail(false));
@@ -1854,12 +1874,43 @@ async function gatherProject() {
       let p = bk.id === BOOK ? getPage(it.id) : LS.get(pre(bk.id) + 'page.' + it.id);
       const r = remotePages[it.id];
       if (r && (!p || ((r.v || 0) > (p.v || 0) && !pending.has(bk.id + '|p|' + it.id)))) p = r;
-      pagesOut.push({ id: it.id, title: it.title || 'Untitled', section: section ? section.title || 'Untitled' : null, a: analyse(p) });
+      pagesOut.push({ id: it.id, title: it.title || 'Untitled', section: section ? section.title || 'Untitled' : null, p, a: analyse(p) });
     });
     out.push({ id: bk.id, name: bk.name, accent: bookAccent(bk.id), sections: items.filter((it, i) => it.depth === 0 && (it.section || (items[i + 1] && items[i + 1].depth > 0))).length, pages: pagesOut });
   }
   return out;
 }
+/* ---------- one-click export: a whole country as one long Markdown file ----------
+   Pages are kept in tree order, with section and page titles as headings and every
+   bit of text (including timeline events). Image blocks are skipped on purpose. */
+function bookToMd(w) {
+  const shift = md => { let fence = false; return md.split('\n').map(line => {
+    if (/^\s*```/.test(line)) { fence = !fence; return line; }
+    return fence ? line : line.replace(/^(#{1,6})(\s+)/, (m, h, s) => '#'.repeat(Math.min(6, h.length + 2)) + s);
+  }).join('\n'); };
+  let out = `# ${w.name}\n\n`;
+  let sec = null;
+  for (const p of w.pages) {
+    if (p.section && p.section !== sec) { sec = p.section; out += `\n## ${sec}\n\n`; }
+    else if (!p.section) sec = null;
+    out += `### ${p.title}\n\n`;
+    const body = shift(pageToMd(p.p || { blocks: [] }, true)).trim();
+    if (body) out += body + '\n\n';
+  }
+  return out;
+}
+function downloadBookMd(w) {
+  if (!w) return;
+  const md = bookToMd(w);
+  const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = (w.name || 'scrapbook').replace(/[\\/:*?"<>|]/g, '_').trim() + '.md';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+  toast(`Exported ${a.download} · ${(blob.size / 1024).toFixed(0)} KB`);
+}
+async function exportBookMd(id) { downloadBookMd((await gatherProject()).find(w => w.id === id)); }
 const fmt = n => Math.round(n).toLocaleString();
 const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
 function donut(parts, size = 180, label = '') {
@@ -1912,6 +1963,7 @@ async function showStats() {
   const W = await gatherProject();
   if (!statsOpen) return;
   pageEl.innerHTML = renderStats(W);
+  for (const b of pageEl.querySelectorAll('[data-exp]')) b.addEventListener('click', () => downloadBookMd(W.find(w => w.id === b.dataset.exp)));
 }
 function renderStats(W) {
   const all = W.flatMap(w => w.pages.map(p => ({ ...p, w })));
@@ -1942,7 +1994,7 @@ function renderStats(W) {
   });
   h += `<section class="stc"><h2>The worlds</h2><div class="wgrid">${wstats.map(s => `<div class="wcard" style="--w:${s.w.accent}"><div class="wtop"><i></i><h3>${esc(s.w.name)}</h3><span>${pct(s.wd, words)}%</span></div>
       <div class="wnums"><div><b>${fmt(s.wd)}</b><span>words</span></div><div><b>${s.w.pages.length}</b><span>pages</span></div><div><b>${s.w.sections}</b><span>sections</span></div><div><b>${s.imgs}</b><span>images</span></div></div>
-      <dl><dt>Longest page</dt><dd>${s.longest && s.longest.a.words.length ? esc(s.longest.title) + ' · ' + fmt(s.longest.a.words.length) : '—'}</dd><dt>Last edited</dt><dd>${s.le && s.le.a.v ? esc(timeAgo(s.le.a.v)) + ' · ' + esc(s.le.title) : '—'}</dd><dt>Average page</dt><dd>${fmt(s.avgPage)} words</dd><dt>Vocabulary</dt><dd>${fmt(s.wu)} different words</dd><dt>Sentence length</dt><dd>${s.avgSent ? (Math.round(s.avgSent * 10) / 10) + ' words on average' : '—'}</dd><dt>Empty pages</dt><dd>${s.empty} of ${s.w.pages.length}</dd></dl></div>`).join('')}</div>
+      <dl><dt>Longest page</dt><dd>${s.longest && s.longest.a.words.length ? esc(s.longest.title) + ' · ' + fmt(s.longest.a.words.length) : '—'}</dd><dt>Last edited</dt><dd>${s.le && s.le.a.v ? esc(timeAgo(s.le.a.v)) + ' · ' + esc(s.le.title) : '—'}</dd><dt>Average page</dt><dd>${fmt(s.avgPage)} words</dd><dt>Vocabulary</dt><dd>${fmt(s.wu)} different words</dd><dt>Sentence length</dt><dd>${s.avgSent ? (Math.round(s.avgSent * 10) / 10) + ' words on average' : '—'}</dd><dt>Empty pages</dt><dd>${s.empty} of ${s.w.pages.length}</dd></dl><button class="exp" data-exp="${esc(s.w.id)}" title="Download every page of ${esc(s.w.name)} as one Markdown file (text only, no images)"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>Export all text (.md)</button></div>`).join('')}</div>
     <div class="donuts"><figure>${donut(wstats.map(s => ({ v: s.wd, c: s.w.accent, l: s.w.name })), 180, 'words')}<figcaption>Share of words</figcaption></figure><figure>${donut(wstats.map(s => ({ v: s.w.pages.length, c: s.w.accent, l: s.w.name })), 180, 'pages')}<figcaption>Share of pages</figcaption></figure><figure>${donut(wstats.map(s => ({ v: s.imgs, c: s.w.accent, l: s.w.name })), 180, 'images')}<figcaption>Share of images</figcaption></figure></div>
     <div class="legend">${W.map(w => `<span><i style="background:${w.accent}"></i>${esc(w.name)}</span>`).join('')}</div></section>`;
   // treemap
@@ -2121,7 +2173,7 @@ function openBookMenu(btn) {
   closeMenu();
   menuEl = document.createElement('div'); menuEl.className = 'menu'; menuEl.setAttribute('role', 'menu');
   menuEl.innerHTML = books.list.map(b => `<button data-b="${esc(b.id)}" role="menuitemradio" aria-checked="${b.id === BOOK}">${b.id === BOOK ? '✓ ' : '<span style="display:inline-block;width:1.1em"></span>'}${esc(b.name)}</button>`).join('') +
-    '<div style="height:1px;background:var(--line);margin:4px 6px"></div><button data-b="__new">+ New scrapbook</button><button data-b="__ren">Rename this scrapbook</button>' +
+    '<div style="height:1px;background:var(--line);margin:4px 6px"></div><button data-b="__new">+ New scrapbook</button><button data-b="__ren">Rename this scrapbook</button><button data-b="__exp">Export all text (.md)</button>' +
     `<div class="lbl">Accent colour for ${esc(bookName())}</div><div class="sw">${ACCENTS.map(c => `<button data-acc="${c}" style="background:${c}" aria-label="Accent ${c}" aria-pressed="${bookAccent() === c}"></button>`).join('')}<label title="Custom colour" aria-label="Custom accent colour">+<input type="color" value="${bookAccent()}"></label></div>`;
   document.body.appendChild(menuEl);
   const r = btn.getBoundingClientRect(); menuEl.style.left = r.left + 'px'; menuEl.style.top = (r.bottom + 4) + 'px';
@@ -2130,6 +2182,7 @@ function openBookMenu(btn) {
     const m = e.target.closest('button[data-b]'); if (!m) return; const k = m.dataset.b; closeMenu();
     if (k === '__new') { const b = { id: 'b' + uid(), name: 'Untitled scrapbook' }; books.list.push(b); booksChanged(); switchBook(b.id); renameBook(); }
     else if (k === '__ren') renameBook();
+    else if (k === '__exp') exportBookMd(BOOK);
     else switchBook(k);
   });
   const ci = menuEl.querySelector('input[type=color]'); ci.addEventListener('input', () => { document.documentElement.style.setProperty('--acc', ci.value); }); ci.addEventListener('change', () => setAccent(ci.value));

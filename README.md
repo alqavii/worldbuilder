@@ -17,6 +17,25 @@ vennsa + zaraya
 
 Zaraya's OneNote section had no content yet, so there's no `zaraya/` folder.
 
+## Reading the site with AI agents (no JavaScript)
+
+The root page is a single-page app: its notes live in the shared store and are fetched with JavaScript, so a plain `GET /` contains almost no text. Every note is therefore also published as a server-rendered page, generated from the same live store on each request:
+
+| Path | What it returns |
+|---|---|
+| `/llms.txt` | The llms.txt guide: what the site is, the read routes, and a link for every note. |
+| `/llms-full.txt` | Every note in one Markdown document (one fetch, complete wiki). |
+| `/read` | All notes as semantic HTML, grouped by section, with JSON-LD. |
+| `/read.md` | The same index as Markdown. |
+| `/read/index.json` | All notes as JSON metadata (ids, titles, sections, word counts, URLs). |
+| `/read/<id>` | One note as clean HTML with breadcrumbs, next/previous links, JSON-LD and links to the other formats. `Accept: text/markdown` selects Markdown instead. |
+| `/read/<id>.md` | One note as Markdown with YAML front matter and absolute links/images. |
+| `/read/<id>.json` | One note as JSON: title, section, blocks, `bodyMarkdown` and `bodyHtml`. |
+| `/sitemap.xml` | All readable URLs with last-modified dates and Markdown/JSON alternates. |
+| `/robots.txt` | Allows all crawlers, including the major AI bots, and points at the sitemap. |
+
+The routes are served by `api/read.js`, `api/llms.js` and `api/sitemap.js`, with the conversion and rendering shared in `lib/ai-content.js`. They seed the store on first use just like the app does, and fall back to `seed.json` when there is no Redis configuration (handy locally). Editor HTML is converted to Markdown through a tag whitelist and re-escaped on the way back to HTML, so these pages cannot carry scripts. Add new pages to the sidebar in the Scrapbook and they appear in all of these views automatically.
+
 ## Installing it as an app (Android)
 
 Open https://worldbuilder-zeta.vercel.app in Chrome on the phone, then tap **⋮ → Install app** (on some phones it says **Add to Home screen → Install**). Worldbuilder then appears in the app drawer and on the home screen. It opens full screen on the Scrapbook, with no browser bar, and shows up as its own app in recent apps. Long-press the icon for shortcuts straight to the **Map editor** and the **World map**. Inside the app, links between the three pages stay in the app window, and the map editor and world map get a **Scrapbook** button to go back.

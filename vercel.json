@@ -2,6 +2,9 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "functions": {
     "api/db.js": { "includeFiles": "seed.json" },
+    "api/read.js": { "includeFiles": "seed.json" },
+    "api/llms.js": { "includeFiles": "seed.json" },
+    "api/sitemap.js": { "includeFiles": "seed.json" },
     "api/backup.js": { "experimentalTriggers": [{ "type": "schedule/v1beta" }] }
   },
   "schedules": {
@@ -11,6 +14,13 @@
     "deploymentEnabled": { "data": false }
   },
   "rewrites": [
+    { "source": "/llms.txt", "destination": "/api/llms?mode=index" },
+    { "source": "/llms-full.txt", "destination": "/api/llms?mode=full" },
+    { "source": "/sitemap.xml", "destination": "/api/sitemap" },
+    { "source": "/read.md", "destination": "/api/read?format=md" },
+    { "source": "/read.json", "destination": "/api/read?format=json" },
+    { "source": "/read", "destination": "/api/read" },
+    { "source": "/read/:slug*", "destination": "/api/read?slug=:slug" },
     { "source": "/_blob/:id", "destination": "/api/blob?id=:id" }
   ],
   "redirects": [

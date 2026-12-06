@@ -1,0 +1,342 @@
+'use strict';
+/* Military forces planner for the world map: place aircraft, tankers, ships, submarines and missile batteries from
+   ARSENAL (arsenal.js) on the globe and see their combat radius, ferry range, strike reach, missile rings, radar
+   coverage, tanker-extended reach, and who can hit whom. Deployments are scenarios kept in the shared store
+   (maps/world-forces), so everyone sees the same ones; a copy stays in this browser.
+   Runs after the page's main script and uses its map, helpers and settings (map, O, saveO, setData, dest, circle…). */
+(()=>{
+const A=ARSENAL,W=A.weapons,PL=new Map(A.platforms.map(p=>[p.id,p])),CTY=new Map(A.countries.map(c=>[c.id,c]));
+const SIDES={blue:{n:'Blue',col:'#4da3ff'},red:{n:'Red',col:'#ff5a5a'},green:{n:'Green',col:'#5fd18b'},neutral:{n:'Neutral',col:'#d9c27a'}};
+const GROUP={icbm:'strat',bm:'bal',hgv:'bal',rkt:'bal',lacm:'cru',arm:'cru',glide:'cru',asm:'ash',sam:'ad',bmd:'ad',aam:'aam',torp:'tor'};
+const KCOL={icbm:'#ff2e63',bm:'#ff5d73',hgv:'#ff7ae0',rkt:'#ff8fa3',lacm:'#ff9f45',arm:'#ffb86b',glide:'#e9c46a',asm:'#4cc9f0',sam:'#80ed99',bmd:'#b8f2e6',aam:'#ffd166',torp:'#b197fc'};
+const KLAB={icbm:'ICBM / SLBM',bm:'Ballistic missile',hgv:'Hypersonic missile',rkt:'Guided rocket',lacm:'Land-attack cruise missile',arm:'Anti-radiation missile',
+  glide:'Glide bomb',asm:'Anti-ship missile',sam:'Surface-to-air missile',bmd:'Missile-defence interceptor',aam:'Air-to-air missile',torp:'Torpedo'};
+const RK=[['rad','Combat radius','#9fb0bc'],['fer','Ferry range','#9fb0bc'],['str','Strike reach','#ffb703'],['tnk','Tanker reach','#ffe066'],['wing','Carrier air wings','#9fb0bc'],
+  ['sen','Radar coverage','#7bdff2'],['day','One day’s sailing','#ffffff'],['strat','ICBM / SLBM',KCOL.icbm],['bal','Ballistic & hypersonic',KCOL.bm],['cru','Cruise missiles',KCOL.lacm],
+  ['ash','Anti-ship',KCOL.asm],['ad','Air & missile defence',KCOL.sam],['tor','Torpedoes',KCOL.torp]];
+const RDEF={rad:true,fer:false,str:true,tnk:true,wing:true,sen:false,day:false,strat:false,bal:true,cru:true,ash:true,ad:true,tor:false};
+const CATS={fighter:'Fighter',bomber:'Bomber',aew:'Early warning',mpa:'Maritime patrol',drone:'Drone',tanker:'Tanker',carrier:'Carrier',lhd:'Amphibious',cruiser:'Cruiser',
+  destroyer:'Destroyer',frigate:'Frigate',corvette:'Corvette',ssn:'Attack submarine',ssgn:'Cruise-missile submarine',ssbn:'Ballistic-missile submarine',ssk:'Diesel submarine',
+  icbm:'ICBM',bm:'Ballistic missiles',cm:'Cruise missiles',coastal:'Coastal defence',sam:'Air defence',mlrs:'Rockets',launch:'Launch point'};
+const TABS={air:p=>p.d==='air'&&p.cat!=='tanker',tanker:p=>p.cat==='tanker',sea:p=>p.d==='sea',sub:p=>p.d==='sub',land:p=>p.d==='land'};
+const ICON={fighter:'M10 1l1.3 6 6.7 4v1.5l-6.7-1.7-.3 4.2 2.5 2v1L10 17.2 6.5 18v-1l2.5-2-.3-4.2L2 12.5V11l6.7-4z',
+  bomber:'M10 4l9 9-3 1-3-1.5-3 2-3-2-3 1.5-3-1z',
+  transport:'M9.2 1.5h1.6l.4 6.5 7.8 3v1.6l-7.8-1.4-.3 5.3 2.6 1.6v1.1l-3.5-.8-3.5.8v-1.1l2.6-1.6-.3-5.3-7.8 1.4V11l7.8-3z',
+  drone:'M9.5 4h1l.3 4 8.2 1.2v1.2l-8.2.3-.3 5 2 1v.8H7.5v-.8l2-1-.3-5-8.2-.3V9.2l8.2-1.2z',
+  carrier:'M6.5 2h6l1.5 3v11.5L12.5 18h-6L5.5 16.5V5z',lhd:'M7 2h6l1 2v13l-1 1H7l-1-1V4z',
+  ship:'M10 1.5c2.5 2.5 3 5.5 3 8.5v7l-1 1.5H8L7 17v-7c0-3 .5-6 3-8.5z',
+  sub:'M10 2c2 0 2.5 3 2.5 6v7c0 2-1 3.5-2.5 3.5S7.5 17 7.5 15V8c0-3 .5-6 2.5-6z',
+  missile:'M15.5 2.5l2 2-8.5 8.5-3 .5.5-3zM5.5 12.5l2 2L4 18H2v-2z',
+  sam:'M6 2.5l1.5 3V14h-3V5.5zM14 2.5l1.5 3V14h-3V5.5zM3 15.5h14V18H3z',
+  coastal:'M14.5 2.5l2 2-7 7-2.5.5.5-2.5zM2 15c2-1.5 3-1.5 5 0s3 1.5 5 0 3-1.5 5 0v2.5c-2-1.5-3-1.5-5 0s-3 1.5-5 0-3-1.5-5 0z',
+  mlrs:'M3 9h14v6H3zM4 4.5l10 2.5v1.5L4 6zM3 16h3v2H3zM14 16h3v2h-3z'};
+const ICAT={fighter:'fighter',bomber:'bomber',tanker:'transport',mpa:'transport',aew:'transport',drone:'drone',carrier:'carrier',lhd:'lhd',cruiser:'ship',destroyer:'ship',
+  frigate:'ship',corvette:'ship',ssn:'sub',ssgn:'sub',ssbn:'sub',ssk:'sub',icbm:'missile',bm:'missile',cm:'missile',launch:'missile',sam:'sam',coastal:'coastal',mlrs:'mlrs'};
+
+/* ---------- helpers ---------- */
+const rid=()=>Math.random().toString(36).slice(2,9);
+const kmOf=w=>w.nmi?w.nmi*NMI:w.r;
+const sn=P=>P.n.split(' (')[0];
+const wsn=w=>w.n.replace(/\s*\(.*\)$/,'');
+const plat=t=>{if(String(t).startsWith('w:')){const id=t.slice(2),w=W[id];return w&&{id:t,c:[],d:'land',cat:'launch',n:wsn(w)+' launch point',role:KLAB[w.k],w:[id],sq:1}}return PL.get(t)};
+const svg=P=>{const ic=ICON[ICAT[P.cat]||'missile'];let x='';
+  if(P.cat==='aew')x='<ellipse cx="10" cy="9.6" rx="5.2" ry="1.9" fill="#0b1118" stroke="currentColor" stroke-width="1.3"/>';
+  if(P.cat==='tanker')x='<path d="M16.2 13.6c1 1.4 1.6 2.3 1.6 3a1.6 1.6 0 01-3.2 0c0-.7.6-1.6 1.6-3z"/>';
+  if(P.d==='sub')x='<rect x="9" y="6" width="2" height="4" rx="1" fill="#0b1118"/>';
+  return `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${ic}"/>${x}</svg>`};
+function brgTo(a,b){const p1=rad(a[1]),p2=rad(b[1]),dl=rad(b[0]-a[0]);return (deg(Math.atan2(Math.sin(dl)*Math.cos(p2),Math.cos(p1)*Math.sin(p2)-Math.sin(p1)*Math.cos(p2)*Math.cos(dl)))+360)%360}
+function tmin(w){const km=kmOf(w);if(w.kn)return km/(w.kn*1.852)*60;if(w.m)return km/(w.m*1225)*60;if(['icbm','bm','hgv','rkt'].includes(w.k))return .3*Math.sqrt(km);return 0}
+const fmtMin=m=>m<1?'<1 min':m<90?`${Math.round(m)} min`:`${Math.floor(m/60)} h ${String(Math.round(m%60)).padStart(2,'0')} min`;
+const compat=(tk,ar)=>!!ar&&(tk==='both'||tk===ar);
+const AR={boom:'Boom receptacle',probe:'Probe (hose and drogue)'},TK={boom:'Boom',probe:'Hose and drogue',both:'Boom and drogue'};
+
+/* ---------- the shared document ---------- */
+const PATH='maps/world-forces',LKEY='vennsa-world-forces-v1',ME=rid();
+let DOC={v:0,sides:{},scen:[]},seq=-1,saveT=0,saving=false,again=false,cloud=null,dragging=false,lastAct=Date.now();
+try{const l=JSON.parse(localStorage.getItem(LKEY)||'null');if(l&&l.doc&&Array.isArray(l.doc.scen))DOC=l.doc}catch(e){}
+Object.assign(O,{fo:!!O.fo,foR:{...RDEF,...(O.foR||{})},foMode:O.foMode||'all',foBases:O.foBases!==false,foCty:CTY.has(O.foCty)?O.foCty:'USA',foTab:O.foTab||'air',foQ:''});
+const scen=()=>DOC.scen.find(s=>s.id===O.foScen)||DOC.scen[0]||null;
+const units=()=>scen()?.units||[];
+const byId=id=>units().find(u=>u.id===id);
+const sideOf=c=>DOC.sides?.[c]||CTY.get(c)?.side||'neutral';
+const sideCol=c=>SIDES[sideOf(c)]?.col||SIDES.neutral.col;
+const hostile=(a,b)=>{const x=sideOf(a),y=sideOf(b);return x!==y&&x!=='neutral'&&y!=='neutral'};
+function ensureScen(){if(!DOC.scen.length){const s={id:rid(),name:'Scenario 1',units:[]};DOC.scen.push(s);O.foScen=s.id;saveO()}return scen()}
+function keepLocal(dirty){try{localStorage.setItem(LKEY,JSON.stringify({doc:DOC,dirty}))}catch(e){}}
+function commit(){DOC.v=Date.now();DOC.by=ME;keepLocal(true);clearTimeout(saveT);saveT=setTimeout(push,700);lastAct=Date.now();saveNote()}
+async function push(){saveT=0;if(saving){again=true;return}saving=true;saveNote();
+  try{const r=await fetch('/api/db',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({writes:[{path:PATH,data:DOC}]})});
+    if(!r.ok)throw new Error('db '+r.status);cloud=true;keepLocal(false)}
+  catch(e){cloud=false}
+  finally{saving=false;saveNote();if(again){again=false;push()}}}
+async function loadDoc(){let localDirty=false;try{localDirty=!!JSON.parse(localStorage.getItem(LKEY)||'{}').dirty}catch(e){}
+  try{const r=await fetch('/api/db?path='+encodeURIComponent(PATH),{cache:'no-store'});if(!r.ok)throw new Error('db '+r.status);const j=await r.json();
+    if(typeof j.seq==='number')seq=j.seq;cloud=true;
+    if(j.exists&&j.data&&Array.isArray(j.data.scen)&&!(localDirty&&DOC.v>(j.data.v||0))){DOC=j.data;keepLocal(false);render()}
+    else if(localDirty)push()}
+  catch(e){cloud=false}
+  saveNote();poll()}
+let pollT=0;
+function poll(){clearTimeout(pollT);if(cloud===false||document.hidden)return;const idle=Date.now()-lastAct;
+  pollT=setTimeout(async()=>{try{const r=await fetch(`/api/db?since=${seq}&watch=${PATH}`,{cache:'no-store'});if(r.ok){const j=await r.json();
+      if(typeof j.seq==='number')seq=Math.max(seq,j.seq);
+      for(const c of j.changes||[])if(c.path===PATH&&c.exists&&c.data&&Array.isArray(c.data.scen)&&c.data.by!==ME&&(c.data.v||0)>DOC.v&&!saveT&&!saving&&!dragging){
+        DOC=c.data;keepLocal(false);if(sel&&!byId(sel))sel=null;render();toast('Updated with someone else’s changes')}}}catch(e){}
+    poll()},idle<120000?5000:idle<900000?30000:120000)}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()});
+addEventListener('pointerdown',()=>{const slow=Date.now()-lastAct>120000;lastAct=Date.now();if(slow)poll()},true);
+addEventListener('pagehide',()=>{if(saveT){clearTimeout(saveT);push()}});
+function saveNote(){const el=$('#foSave');if(!el)return;
+  el.textContent=saving||saveT?'Saving…':cloud===true?'Shared: everyone sees these scenarios, and edits show up within seconds.':cloud===false?'Saved in this browser only (the shared store isn’t reachable).':'Connecting to the shared store…'}
+
+/* ---------- map layers ---------- */
+for(const k of ['fring','fline','fbase'])if(!data[k])data[k]=EMPTY;
+const FL=['fo-fill','fo-l-solid','fo-l-dash','fo-l-dot','fo-link-dash','fo-link-solid','fo-base-dot','fo-base-lab','fo-lab'];
+function addLayers(){for(const k of ['fring','fline','fbase'])if(!map.getSource(k))map.addSource(k,{type:'geojson',data:data[k]});
+  if(map.getLayer('fo-fill'))return;
+  const halo={'text-halo-color':'rgba(0,0,0,.85)','text-halo-width':1.4},op=['case',['==',['get','dim'],1],.28,.95];
+  map.addLayer({id:'fo-fill',type:'fill',source:'fring',filter:['all',['==',['geometry-type'],'Polygon']],paint:{'fill-color':['get','col'],'fill-opacity':.07}});
+  for(const [st,da] of [['solid',null],['dash',[4,3]],['dot',[1,2.2]]]){const paint={'line-color':['get','col'],'line-width':['get','w'],'line-opacity':op};if(da)paint['line-dasharray']=da;
+    map.addLayer({id:'fo-l-'+st,type:'line',source:'fring',filter:['all',['==',['geometry-type'],'LineString'],['==',['get','st'],st]],layout:{'line-cap':'round'},paint})}
+  map.addLayer({id:'fo-link-dash',type:'line',source:'fline',filter:['==',['get','st'],'dash'],paint:{'line-color':['get','col'],'line-width':2,'line-dasharray':[2,2]}});
+  map.addLayer({id:'fo-link-solid',type:'line',source:'fline',filter:['==',['get','st'],'solid'],layout:{'line-cap':'round'},paint:{'line-color':['get','col'],'line-width':1.8,'line-opacity':.9}});
+  map.addLayer({id:'fo-base-dot',type:'circle',source:'fbase',paint:{'circle-radius':['interpolate',['linear'],['zoom'],1,2.2,6,4.5],'circle-color':['get','col'],'circle-stroke-color':'#0b1118','circle-stroke-width':1.2,'circle-opacity':.85}});
+  map.addLayer({id:'fo-base-lab',type:'symbol',source:'fbase',minzoom:4.2,layout:{'text-field':['get','n'],'text-font':FONT,'text-size':11,'text-anchor':'top','text-offset':[0,.6],'text-optional':true},paint:{'text-color':'#d7e0e6',...halo}});
+  map.addLayer({id:'fo-lab',type:'symbol',source:'fring',filter:['==',['geometry-type'],'Point'],layout:{'text-field':['get','lab'],'text-font':FONT,'text-size':11.5},paint:{'text-color':['get','col'],'text-opacity':op,...halo}})}
+/* the page calls onOverlays after it re-adds its own layers (first load and every basemap change) */
+window.onOverlays=addLayers;if(ready)addLayers();
+map.on('click','fo-base-dot',e=>{if(arm)return;const f=e.features[0].properties;
+  popup.setLngLat(e.lngLat).setHTML(`<b>${esc(f.n)}</b><br><small>${esc(f.cty)} · ${esc(f.k)} base</small>`).addTo(map)});
+map.on('mouseenter','fo-base-dot',()=>{if(!arm)map.getCanvas().style.cursor='pointer'});map.on('mouseleave','fo-base-dot',()=>{if(!arm)map.getCanvas().style.cursor=''});
+
+/* ---------- bases ---------- */
+function vennsaBases(){const out=[];if(G)for(const c of ST.cities||[])if(['base','port','capital'].includes(c.kind))out.push({n:c.name,p:geoOf(c.x,c.y),k:c.kind==='port'?'naval':c.kind==='base'?'military':'capital',c:['VNS']});
+  if(!out.length)out.push({n:'Kalon City',p:kalon(),k:'capital',c:['VNS']},{n:'Port Veridia',p:veridia(),k:'naval',c:['VNS']});return out}
+const allBases=()=>A.bases.concat(vennsaBases());
+function drawBases(){if(!O.fo||!O.foBases){setData('fbase',EMPTY);return}
+  setData('fbase',{type:'FeatureCollection',features:allBases().map(b=>({type:'Feature',properties:{n:b.n,k:b.k,cty:b.c.map(c=>CTY.get(c)?.n||c).join(', '),col:CTY.get(b.c[0])?.col||'#ccc'},geometry:{type:'Point',coordinates:ll(b.p)}}))})}
+function locate(w){if(Array.isArray(w))return w;if(typeof w==='string'){const b=allBases().find(b=>b.n===w);return b?b.p:kalon()}
+  let p;if(w.v==='veridia')p=veridia();else if(w.v==='port'||w.v==='base'){const L=G?(ST.cities||[]).filter(c=>c.kind===w.v):[];p=L.length?geoOf(L[(w.i||0)%L.length].x,L[(w.i||0)%L.length].y):[kalon(),veridia()][(w.i||0)%2]}else p=kalon();
+  return w.km?dest(p,w.brg||0,w.km):p}
+
+/* ---------- markers ---------- */
+const MK=new Map();let sel=null,arm=null;
+function stacks(){const g=new Map(),off=new Map();for(const u of units()){const k=u.p[0].toFixed(3)+','+u.p[1].toFixed(3);if(!g.has(k))g.set(k,[]);g.get(k).push(u.id)}
+  for(const ids of g.values()){const n=ids.length,cols=Math.min(n,4);ids.forEach((id,i)=>off.set(id,[((i%cols)-(cols-1)/2)*34,Math.floor(i/cols)*34]))}return off}
+function unitLabel(u,P){return u.lab||sn(P)}
+function markers(){const keep=new Set();if(O.fo){const off=stacks();
+  for(const u of units()){const P=plat(u.t);if(!P)continue;keep.add(u.id);let m=MK.get(u.id);
+    if(!m){const el=document.createElement('div');el.className='fu';el.dataset.id=u.id;
+      el.addEventListener('click',ev=>{ev.stopPropagation();select(el.dataset.id===sel?null:el.dataset.id)});
+      const mk=new maplibregl.Marker({element:el,anchor:'center',draggable:true}).setLngLat(ll(u.p)).addTo(map);
+      mk.on('dragstart',()=>{dragging=true;select(u.id,true)});
+      mk.on('drag',()=>{const x=byId(u.id);if(!x)return;const q=mk.getLngLat();x.p=[q.lng,q.lat];x.at=null;soon()});
+      mk.on('dragend',()=>{dragging=false;mk.setOffset([0,0]);const x=byId(u.id);if(x)x.p=[mk.getLngLat().lng,mk.getLngLat().lat];commit();render()});
+      m={mk,el};MK.set(u.id,m)}
+    const c=CTY.get(u.c);
+    m.el.classList.toggle('sel',u.id===sel);for(const d of ['air','sea','sub','land'])m.el.classList.toggle('d-'+d,P.d===d);m.el.style.setProperty('--s',sideCol(u.c));m.el.title=`${unitLabel(u,P)} · ${P.n} (${c?.n||u.c}) — click for details, drag to move`;
+    const html=`<span class="fi">${svg(P)}${u.n>1?`<b class="fn">${u.n>999?'999+':u.n}</b>`:''}</span><span class="fl">${esc(c?.short||u.c)} · ${esc(unitLabel(u,P))}</span>`;
+    if(m.html!==html){m.el.innerHTML=html;m.html=html}
+    if(!dragging){m.mk.setLngLat(ll(u.p));m.mk.setOffset(off.get(u.id)||[0,0])}
+    /* tanker orbit handle */
+    const oid='o:'+u.id;
+    if(P.cat==='tanker'){keep.add(oid);if(!u.o)u.o=defaultOrbit(u.p,P);let om=MK.get(oid);
+      if(!om){const el=document.createElement('div');el.className='fo-orbit';el.title='Tanker orbit: drag to move where the tanker waits';el.innerHTML='<i></i>';
+        el.addEventListener('click',ev=>{ev.stopPropagation();select(u.id)});
+        const mk=new maplibregl.Marker({element:el,anchor:'center',draggable:true}).setLngLat(ll(u.o)).addTo(map);
+        mk.on('dragstart',()=>{dragging=true});
+        mk.on('drag',()=>{const x=byId(u.id);if(!x)return;const q=mk.getLngLat();x.o=[q.lng,q.lat];soon()});
+        mk.on('dragend',()=>{dragging=false;commit();render()});om={mk,el};MK.set(oid,om)}
+      if(!dragging)om.mk.setLngLat(ll(u.o));om.el.style.setProperty('--s',sideCol(u.c))}}}
+  for(const [id,m] of [...MK])if(!keep.has(id)){m.mk.remove();MK.delete(id)}}
+function defaultOrbit(p,P){const c=map.getCenter(),cc=[c.lng,c.lat],far=distKm(p,cc)>300;return dest(p,far?brgTo(p,cc):90,Math.min((P.tk?.r||1000)*.5,900))}
+
+/* ---------- reach ---------- */
+const targetCode=P=>P.d==='sea'?'S':P.d==='sub'?'U':'L';
+/* the furthest this platform can hit a target of the given kind, measured from where it sits (aircraft: from base) */
+function reachOf(P,code){let b=null;const up=(km,via)=>{if(!b||km>b.km)b={km,via}};if(!P)return null;
+  if(P.d==='air'){if(P.cat==='tanker'||!P.r)return null;for(const id of P.w||[]){const w=W[id];if(!w||w.k==='aam'||!w.vs.includes(code))continue;up(P.r+kmOf(w),`${sn(P)} + ${wsn(w)}`)}}
+  else{for(const id of P.w||[]){const w=W[id];if(w&&w.vs.includes(code))up(kmOf(w),wsn(w))}for(const pid of P.wing||[]){const r=reachOf(PL.get(pid),code);if(r)up(r.km,'air wing: '+r.via)}}
+  return b}
+function strikeW(P){let b=null;for(const id of P.w||[]){const w=W[id];if(!w||['aam','sam','bmd','torp'].includes(w.k))continue;if(!b||kmOf(w)>kmOf(b))b=w}return b}
+function analyse(u){const P=plat(u.t),code=targetCode(P),out={threats:[],targets:[],cover:[]};
+  for(const v of units()){if(v.id===u.id)continue;const Q=plat(v.t);if(!Q)continue;const d=distKm(u.p,v.p);
+    if(hostile(u.c,v.c)){const r=reachOf(Q,code);if(r&&d<=r.km)out.threats.push({u:v,Q,d,r});const t=reachOf(P,targetCode(Q));if(t&&d<=t.km)out.targets.push({u:v,Q,d,r:t})}
+    else if(sideOf(u.c)===sideOf(v.c)){let best=null;for(const id of Q.w||[]){const w=W[id];if(w&&(w.k==='sam'||w.k==='bmd')&&kmOf(w)>=d&&(!best||kmOf(w)>kmOf(best)))best=w}if(best)out.cover.push({u:v,Q,d,w:best})}}
+  if(P.w)for(const id of P.w){const w=W[id];if(w&&(w.k==='sam'||w.k==='bmd')){out.cover.unshift({u,Q:P,d:0,w});break}}
+  for(const k of ['threats','targets'])out[k].sort((a,b)=>(a.d/a.r.km)-(b.d/b.r.km));return out}
+function tankersFor(u,P){if(P.d!=='air'||P.cat==='tanker'||!P.r)return[];const out=[];
+  for(const t of units()){const T=plat(t.t);if(!T||T.cat!=='tanker'||sideOf(t.c)!==sideOf(u.c))continue;const o=t.o||t.p,dT=distKm(t.p,o),dA=distKm(u.p,o);
+    const why=!compat(T.tk.t,P.ar)?(P.ar?`needs ${P.ar==='boom'?'a boom':'a drogue'}`:'can’t refuel in the air'):dT>T.tk.r?'tanker orbit is beyond its own range':dA>P.r?'orbit is beyond this aircraft’s radius':'';
+    out.push({t,T,o,dA,ok:!why,why,reach:dA+P.r})}
+  return out.sort((a,b)=>b.ok-a.ok||b.reach-a.reach)}
+
+/* ---------- rings ---------- */
+let soonF=0;function soon(){if(soonF)return;soonF=requestAnimationFrame(()=>{soonF=0;rings();if(sel)card()})}
+function rings(){const F=[],L=[];if(!O.fo){setData('fring',EMPTY);setData('fline',EMPTY);return}
+  const R=O.foR,mode=O.foMode,tankDone=new Set();
+  for(const u of units()){const P=plat(u.t);if(!P)continue;const isSel=u.id===sel,on=k=>!(u.off||[]).includes(k),side=sideCol(u.c);
+    const showR=!u.hide&&(mode==='all'||(mode==='sel'&&isSel)),dim=sel&&!isSel?1:0,lw=isSel?2.4:1.4;let k=0;
+    const add=(c,km,col,st,lab,w)=>{km=Math.min(km,19900);if(km<=0)return;const pts=circle(c,km,km>3000?220:150);
+      F.push({type:'Feature',properties:{col,st,w:w||lw,dim},geometry:{type:'LineString',coordinates:pts}});
+      if(isSel&&km<9000&&st!=='dot')F.push({type:'Feature',properties:{col,dim:0},geometry:{type:'Polygon',coordinates:[pts]}});
+      F.push({type:'Feature',properties:{col,lab,dim},geometry:{type:'Point',coordinates:ll(dest(c,(140+k++*23)%360,km))}})};
+    if(P.cat==='tanker'){const o=u.o||u.p,ok=distKm(u.p,o)<=P.tk.r;
+      if(!u.hide)L.push({type:'Feature',properties:{col:ok?'#ffe066':'#ff5a5a',st:'dash'},geometry:{type:'LineString',coordinates:gcPath(u.p,o,48)}});
+      if(showR&&R.tnk&&on('tnk'))add(u.p,P.tk.r,'#ffe066','solid',`${sn(P)} offload radius · ${fmt(P.tk.r)} km`,isSel?2:1.1)}
+    if(!showR)continue;
+    if(P.d==='air'&&P.cat!=='tanker'){
+      if(R.rad&&on('rad')&&P.r)add(u.p,P.r,side,'solid',`${sn(P)} radius · ${fmt(P.r)} km`);
+      if(R.fer&&on('fer')&&P.f)add(u.p,P.f,side,'dash',`${sn(P)} ferry (one way) · ${fmt(P.f)} km`,1);
+      const s=strikeW(P);if(R.str&&on('str')&&s&&P.r)add(u.p,P.r+kmOf(s),'#ffb703','dot',`${sn(P)} + ${wsn(s)} · ${fmt(P.r+kmOf(s))} km`);
+      if(R.tnk&&on('tnk'))for(const x of tankersFor(u,P)){if(!x.ok)continue;const key=u.t+'|'+x.t.id+'|'+sideOf(u.c);if(tankDone.has(key)&&!isSel)continue;tankDone.add(key);
+        add(x.o,P.r,'#ffe066','dash',`${sn(P)} via ${sn(x.T)} · ${fmt(x.reach)} km from base`)}}
+    if(P.d!=='air')for(const id of P.w||[]){const w=W[id];if(!w)continue;const g=GROUP[w.k];if(g==='aam'||!R[g]||!on(id))continue;
+      add(u.p,kmOf(w),KCOL[w.k],w.k==='bmd'?'dash':'solid',`${wsn(w)} · ${fmt(kmOf(w))} km`)}
+    if(R.wing)for(const pid of P.wing||[]){const Q=PL.get(pid);if(!Q||!on('wing:'+pid))continue;add(u.p,Q.r,side,'solid',`${sn(Q)} (embarked) · ${fmt(Q.r)} km`,isSel?2:1.1);
+      const s=strikeW(Q);if(R.str&&s)add(u.p,Q.r+kmOf(s),'#ffb703','dot',`${sn(Q)} + ${wsn(s)} · ${fmt(Q.r+kmOf(s))} km`,isSel?2:1.1)}
+    if(R.sen&&on('sen')&&P.sen)add(u.p,P.sen,'#7bdff2','dash',`${sn(P)} radar · ${fmt(P.sen)} km`,1.2);
+    if(R.day&&on('day')&&P.kt)add(u.p,P.kt*1.852*24,'#ffffff','dash',`1 day at ${P.kt} kt · ${fmt(P.kt*1.852*24)} km`,1)}
+  if(sel){const u=byId(sel);if(u){const a=analyse(u);
+    for(const x of a.threats)L.push({type:'Feature',properties:{col:'#ff5a5a',st:'solid'},geometry:{type:'LineString',coordinates:gcPath(x.u.p,u.p,64)}});
+    for(const x of a.targets)if(!a.threats.some(y=>y.u.id===x.u.id))L.push({type:'Feature',properties:{col:sideCol(u.c),st:'dash'},geometry:{type:'LineString',coordinates:gcPath(u.p,x.u.p,64)}})}}
+  setData('fring',{type:'FeatureCollection',features:F});setData('fline',{type:'FeatureCollection',features:L})}
+
+/* ---------- selection & unit card ---------- */
+function select(id,quiet){sel=id&&byId(id)?id:null;for(const [k,m] of MK)if(!k.startsWith('o:'))m.el.classList.toggle('sel',k===sel);rings();card();if(!quiet)deployed()}
+const card$=()=>$('#fcard');
+function row(lab,val){return `<div><span>${lab}</span><b>${val}</b></div>`}
+function kmTxt(km){return `${fmt(km)} km <small>${fmt(km/NMI)} nmi</small>`}
+function card(){const el=card$(),u=sel&&byId(sel);if(!u||!O.fo){el.hidden=true;return}const P=plat(u.t);if(!P){el.hidden=true;return}
+  const c=CTY.get(u.c),on=k=>!(u.off||[]).includes(k),side=sideOf(u.c),a=analyse(u);let h='';
+  h+=`<header><span class="fi d-${P.d}" style="--s:${sideCol(u.c)}">${svg(P)}</span><div class="t"><b>${esc(unitLabel(u,P))}</b><small>${esc(P.n)} · ${esc(c?.n||u.c)} · ${SIDES[side].n}</small></div><button class="x" data-a="close" aria-label="Close">×</button></header>`;
+  h+=`<p class="role">${esc(P.role||CATS[P.cat]||'')}${P.note?` — ${esc(P.note)}`:''}${P.est?' <span class="est">ranges estimated</span>':''}</p>`;
+  h+=`<div class="fcols"><label>Name<input data-f="lab" value="${esc(u.lab||'')}" placeholder="${esc(sn(P))}"></label><label class="n">Number<input data-f="n" type="number" min="1" max="999" value="${u.n||1}"></label></div>`;
+  let kv='';
+  if(P.d==='air'){if(P.r)kv+=row('Combat radius',kmTxt(P.r));if(P.f)kv+=row('Ferry range',kmTxt(P.f));if(P.kmh)kv+=row('Cruise',`${fmt(P.kmh)} km/h`);
+    if(P.cat!=='tanker')kv+=row('Air refuelling',P.ar?AR[P.ar]:'None');if(P.tk){kv+=row('Refuels with',TK[P.tk.t]);kv+=row('Offload',`≈${P.tk.off} t at ${fmt(P.tk.r)} km`)}}
+  else if(P.d!=='land'){kv+=row('Transit speed',`${P.kt} kt · ${fmt(P.kt*1.852*24)} km/day`);kv+=row('Endurance',P.rng?kmTxt(P.rng):/^(ssn|ssgn|ssbn)$/.test(P.cat)||/nuclear/i.test(P.role)?'Nuclear: limited by food':'—')}
+  if(P.sen)kv+=row('Radar',`${fmt(P.sen)} km`);kv+=row('Position',`${fmtLL(u.p)}${u.at?` · ${esc(u.at)}`:''}`);h+=`<div class="kv">${kv}</div>`;
+  /* rings */
+  const ck=(k,lab,val,col)=>`<li><label><input type="checkbox" data-k="${k}" ${on(k)?'checked':''}><span class="sw-dot" style="background:${col}"></span><span class="nm">${lab}</span></label><span class="v">${val}</span></li>`;
+  let rl='';
+  if(P.d==='air'&&P.cat!=='tanker'){if(P.r)rl+=ck('rad','Combat radius',fmt(P.r)+' km',sideCol(u.c));if(P.f)rl+=ck('fer','Ferry range',fmt(P.f)+' km',sideCol(u.c));
+    const s=strikeW(P);if(s&&P.r)rl+=ck('str',`Strike reach (+ ${esc(wsn(s))})`,fmt(P.r+kmOf(s))+' km','#ffb703');if(P.ar)rl+=ck('tnk','Reach with tanker support','','#ffe066')}
+  if(P.cat==='tanker')rl+=ck('tnk','Offload radius',fmt(P.tk.r)+' km','#ffe066');
+  if(P.sen)rl+=ck('sen','Radar coverage',fmt(P.sen)+' km','#7bdff2');if(P.kt)rl+=ck('day','One day’s sailing',fmt(P.kt*1.852*24)+' km','#ffffff');
+  if(rl)h+=`<h4>Rings</h4><ul class="lst ck">${rl}</ul>`;
+  if(P.w&&P.w.length){let wl='';for(const id of P.w){const w=W[id];if(!w)continue;const t=tmin(w),km=kmOf(w),air=P.d==='air';
+      wl+=`<li>${air?'<span></span>':`<input type="checkbox" data-k="${id}" ${on(id)&&GROUP[w.k]!=='aam'?'checked':''} ${GROUP[w.k]==='aam'?'disabled':''} aria-label="Show ${esc(w.n)} ring">`}<span class="nm"><span class="sw-dot" style="background:${KCOL[w.k]}"></span>${esc(w.n)}${w.nuc?' <span class="nuc" title="Nuclear-capable">N</span>':''}${w.est?' <span class="est">est.</span>':''}<small>${KLAB[w.k]}${t?` · ${fmtMin(t)} to max range`:''}${w.note?` · ${esc(w.note)}`:''}</small></span><span class="v"><b style="color:${KCOL[w.k]}">${fmt(km)} km</b><small>${fmt(km/NMI)} nmi</small></span></li>`}
+    h+=`<h4>Weapons</h4><ul class="lst wl">${wl}</ul>`;if(P.d!=='air'&&!O.foR[GROUP[W[P.w[0]]?.k]])h+=`<p class="note">Some weapon groups are switched off under <i>Rings</i> in the panel.</p>`}
+  if(P.wing&&P.wing.length){let wl='';for(const pid of P.wing){const Q=PL.get(pid);if(!Q)continue;const s=strikeW(Q);
+      wl+=`<li><input type="checkbox" data-k="wing:${pid}" ${on('wing:'+pid)?'checked':''} aria-label="Show ${esc(Q.n)} radius"><span class="nm">${esc(Q.n)}<small>${esc(Q.role)}${s?` · strike ${fmt(Q.r+kmOf(s))} km with ${esc(wsn(s))}`:''}</small></span><span class="v"><b>${fmt(Q.r)} km</b><small>radius</small></span></li>`}
+    h+=`<h4>Air wing</h4><ul class="lst wl">${wl}</ul>`}
+  if(P.d==='air'&&P.cat!=='tanker'&&P.r){const T=tankersFor(u,P);h+=`<h4>Tanker support</h4>`;
+    h+=T.length?`<ul class="lst links">${T.map(x=>`<li data-go="${x.t.id}"><span class="nm">${esc(unitLabel(x.t,x.T))}<small>${x.ok?`Meets it ${fmt(x.dA)} km out: reaches ${fmt(x.reach)} km from base`:esc(x.why)}</small></span><span class="v"><b style="color:${x.ok?'#ffe066':'var(--muted)'}">${x.ok?'+'+fmt(x.dA)+' km':'—'}</b></span></li>`).join('')}</ul>`
+      :`<p class="note">${P.ar?`Place a ${side==='neutral'?'':'friendly '}tanker with a ${P.ar==='boom'?'boom':'drogue'} (Tankers tab) and drag its orbit within ${fmt(P.r)} km of this base to extend reach.`:'This aircraft can’t refuel in the air.'}</p>`}
+  if(P.cat==='tanker'){const o=u.o||u.p,d=distKm(u.p,o),rec=units().filter(v=>{const Q=plat(v.t);return Q&&Q.d==='air'&&Q.cat!=='tanker'&&sideOf(v.c)===side&&compat(P.tk.t,Q.ar)&&distKm(v.p,o)<=Q.r});
+    h+=`<h4>Orbit</h4><p class="note">Waiting ${fmt(d)} km from base${d>P.tk.r?` — <b style="color:#ff5a5a">beyond its ${fmt(P.tk.r)} km offload radius</b>`:''}. Drag the gold ring marker to move it.</p>`;
+    h+=rec.length?`<ul class="lst links">${rec.map(v=>`<li data-go="${v.id}"><span class="nm">${esc(unitLabel(v,plat(v.t)))}<small>${esc(CTY.get(v.c)?.n||v.c)}</small></span><span class="v"><small>can refuel here</small></span></li>`).join('')}</ul>`:`<p class="note">No friendly aircraft that use a ${TK[P.tk.t].toLowerCase()} can reach this orbit yet.</p>`}
+  const lst=(arr,f)=>arr.length?`<ul class="lst links">${arr.slice(0,10).map(f).join('')}${arr.length>10?`<li class="more">+${arr.length-10} more</li>`:''}</ul>`:'<p class="note">None.</p>';
+  h+=`<h4>Can be hit by <span class="cnt r">${a.threats.length}</span></h4>`+lst(a.threats,x=>`<li data-go="${x.u.id}"><span class="nm">${esc(unitLabel(x.u,x.Q))}<small>${esc(CTY.get(x.u.c)?.n||x.u.c)} · ${esc(x.r.via)}</small></span><span class="v"><b style="color:#ff8a8a">${fmt(x.d)} km</b><small>of ${fmt(x.r.km)}</small></span></li>`);
+  h+=`<h4>Can hit <span class="cnt b">${a.targets.length}</span></h4>`+lst(a.targets,x=>`<li data-go="${x.u.id}"><span class="nm">${esc(unitLabel(x.u,x.Q))}<small>${esc(CTY.get(x.u.c)?.n||x.u.c)} · ${esc(x.r.via)}</small></span><span class="v"><b>${fmt(x.d)} km</b><small>of ${fmt(x.r.km)}</small></span></li>`);
+  h+=`<h4>Air-defence cover <span class="cnt g">${a.cover.length}</span></h4>`+lst(a.cover,x=>`<li data-go="${x.u.id}"><span class="nm">${esc(x.u.id===u.id?'Own':unitLabel(x.u,x.Q))}<small>${esc(wsn(x.w))}</small></span><span class="v"><b style="color:#80ed99">${fmt(kmOf(x.w))} km</b><small>${x.d?fmt(x.d)+' km away':'on board'}</small></span></li>`);
+  h+=`<footer><button class="btn" data-a="fly">Fly to</button><button class="btn" data-a="dup">Duplicate</button><button class="btn" data-a="hide">${u.hide?'Show rings':'Hide rings'}</button><button class="btn danger" data-a="del">Delete</button></footer>`;
+  const sc=el.querySelector('.fbody')?.scrollTop||0;el.innerHTML=`<div class="fbody">${h}</div>`;el.querySelector('.fbody').scrollTop=sc;el.hidden=false}
+const cardEl=card$();
+cardEl.addEventListener('click',e=>{const u=byId(sel);if(!u)return;const b=e.target.closest('[data-a]'),g=e.target.closest('[data-go]');
+  if(b){const a=b.dataset.a;if(a==='close')select(null);if(a==='fly')flyTo(u);
+    if(a==='dup'){const v=JSON.parse(JSON.stringify(u));v.id=rid();v.p=dest(u.p,90,40);if(v.o)v.o=dest(v.o,90,40);v.at=null;units().push(v);commit();sel=v.id;render()}
+    if(a==='hide'){u.hide=!u.hide;commit();render()}
+    if(a==='del')removeUnit(u.id);return}
+  if(g&&!e.target.closest('input')){const v=byId(g.dataset.go);if(v){select(v.id);flyTo(v,true)}}});
+cardEl.addEventListener('change',e=>{const u=byId(sel);if(!u)return;const t=e.target;
+  if(t.dataset.k){const s=new Set(u.off||[]);t.checked?s.delete(t.dataset.k):s.add(t.dataset.k);u.off=[...s];commit();rings();return}
+  if(t.dataset.f==='lab'){u.lab=t.value.trim().slice(0,80)||undefined;commit();render()}
+  if(t.dataset.f==='n'){u.n=Math.max(1,Math.min(999,Math.round(+t.value)||1));commit();render()}});
+function flyTo(u,keep){const z=Math.max(map.getZoom(),keep?map.getZoom():4.5);map.flyTo({center:ll(u.p),zoom:Math.min(z,8),duration:1100})}
+let undo=null;
+function removeUnit(id){const s=scen();if(!s)return;const i=s.units.findIndex(u=>u.id===id);if(i<0)return;const [u]=s.units.splice(i,1);if(sel===id)sel=null;
+  undo={sid:s.id,i,u};commit();render();toast(`Deleted ${unitLabel(u,plat(u.t))}`,()=>{const t=DOC.scen.find(x=>x.id===undo.sid);if(t){t.units.splice(undo.i,0,undo.u);commit();render()}})}
+
+/* ---------- toast ---------- */
+let toastT=0;
+function toast(msg,undoFn){const el=$('#ftoast');el.innerHTML=`<span>${esc(msg)}</span>${undoFn?'<button class="btn">Undo</button>':''}`;el.hidden=false;
+  if(undoFn)el.querySelector('button').onclick=()=>{el.hidden=true;undoFn()};clearTimeout(toastT);toastT=setTimeout(()=>el.hidden=true,undoFn?8000:3500)}
+
+/* ---------- placing ---------- */
+function setArm(a){arm=a;$('#map').classList.toggle('placing',!!arm);map.getCanvas().style.cursor=arm?'crosshair':'';catalogue();hint()}
+function hint(){const el=$('#foHint');if(!arm){el.textContent='Pick a unit, then click the map to place it. Clicks near a base snap to it. Drag units to move them.';return}
+  const P=plat(arm.t);el.innerHTML=`Placing <b>${esc(sn(P))}</b> (${esc(CTY.get(arm.c)?.n)}): click the map. Bases snap. Shift-click to place several. <button class="lnk" id="foStop">Stop</button>`;
+  $('#foStop').onclick=()=>setArm(null)}
+function place(t,c,p,at){const P=plat(t);if(!P)return;const s=ensureScen(),u={id:rid(),t,c,p:[p[0],p[1]],n:P.sq||1};if(at)u.at=at;if(P.cat==='tanker')u.o=defaultOrbit(u.p,P);
+  s.units.push(u);sel=u.id;commit();render()}
+map.on('click',e=>{if(!O.fo)return;
+  if(arm){let p=[e.lngLat.lng,e.lngLat.lat],at=null,best=16;
+    if(O.foBases)for(const b of allBases()){const q=map.project(ll(b.p)),d=Math.hypot(q.x-e.point.x,q.y-e.point.y);if(d<best){best=d;p=b.p;at=b.n}}
+    place(arm.t,arm.c,p,at);if(!(e.originalEvent&&e.originalEvent.shiftKey))setArm(null);return}
+  if(sel&&!picking)select(null)});
+addEventListener('keydown',e=>{if(!O.fo||/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName))return;
+  if(e.key==='Escape'){if(arm)setArm(null);else if(sel)select(null)}
+  if((e.key==='Delete'||e.key==='Backspace')&&sel){e.preventDefault();removeUnit(sel)}});
+
+/* ---------- panel ---------- */
+function catalogue(){const box=$('#foCat'),q=O.foQ.trim().toLowerCase(),cty=O.foCty;
+  $$('#foCty button').forEach(b=>b.classList.toggle('on',b.dataset.c===cty));$$('#foTab button').forEach(b=>b.classList.toggle('on',b.dataset.t===O.foTab));
+  let rows=[];
+  if(O.foTab==='wpn'){const ids=new Set();for(const p of A.platforms)if(p.c.includes(cty)){for(const id of p.w||[])ids.add(id);for(const pid of p.wing||[])for(const id of PL.get(pid)?.w||[])ids.add(id)}
+    rows=[...ids].map(id=>({id,w:W[id]})).filter(x=>x.w&&(!q||(x.w.n+' '+KLAB[x.w.k]).toLowerCase().includes(q))).sort((a,b)=>kmOf(b.w)-kmOf(a.w));
+    box.innerHTML=rows.map(({id,w})=>{const t='w:'+id,P=plat(t);return `<li data-t="${t}" class="${arm&&arm.t===t?'on':''}" title="Place a launch point with this weapon's range ring"><span class="fi d-land" style="--s:${sideCol(cty)}">${svg(P)}</span><span class="nm">${esc(w.n)}${w.nuc?' <span class="nuc">N</span>':''}<small>${KLAB[w.k]}${w.est?' · est.':''}</small></span><span class="v"><b style="color:${KCOL[w.k]}">${fmt(kmOf(w))} km</b><small>${fmt(kmOf(w)/NMI)} nmi</small></span></li>`}).join('')}
+  else{rows=A.platforms.filter(p=>p.c.includes(cty)&&TABS[O.foTab](p)&&(!q||(p.n+' '+p.role+' '+(CATS[p.cat]||'')).toLowerCase().includes(q)));
+    box.innerHTML=rows.map(P=>{let v='',s='';
+      if(P.cat==='tanker'){v=fmt(P.tk.r)+' km';s=`${TK[P.tk.t].toLowerCase()} · ≈${P.tk.off} t`}else if(P.d==='air'){v=fmt(P.r)+' km';s='combat radius'}
+      else{const w=(P.w||[]).map(id=>W[id]).filter(Boolean).sort((a,b)=>kmOf(b)-kmOf(a))[0];const ws=(P.wing||[]).map(id=>PL.get(id)).filter(Boolean).sort((a,b)=>b.r-a.r)[0];
+        if(w){v=fmt(kmOf(w))+' km';s=wsn(w)}else if(ws){v=fmt(ws.r)+' km';s=sn(ws)+' radius'}}
+      return `<li data-t="${P.id}" class="${arm&&arm.t===P.id?'on':''}"><span class="fi d-${P.d}" style="--s:${sideCol(cty)}">${svg(P)}</span><span class="nm">${esc(P.n)}${P.est?' <span class="est">est.</span>':''}<small>${esc(CATS[P.cat]||'')} · ${esc(P.role)}</small></span><span class="v"><b>${v}</b><small>${esc(s)}</small></span></li>`}).join('')}
+  if(!rows.length)box.innerHTML=`<li class="empty">Nothing here${q?' matches':''} for ${esc(CTY.get(cty).n)}.</li>`}
+function ringChips(){$('#foRings').innerHTML=RK.map(([k,lab,col])=>`<button class="chip ${O.foR[k]?'on':''}" data-r="${k}" aria-pressed="${!!O.foR[k]}"><span class="sw-dot" style="background:${col}"></span>${lab}</button>`).join('');
+  $$('#foMode button').forEach(b=>b.classList.toggle('on',b.dataset.m===O.foMode));$('#foBases').checked=O.foBases}
+function deployed(){const us=units(),box=$('#foDep');$('#foCount').textContent=us.length?`(${us.length})`:'';
+  if(!us.length){box.innerHTML='<li class="empty">No units yet. Pick one above, or load a preset.</li>';return}
+  const g=new Map();for(const u of us){if(!g.has(u.c))g.set(u.c,[]);g.get(u.c).push(u)}
+  box.innerHTML=[...g].map(([c,list])=>`<li class="grp"><span class="sw-dot" style="background:${sideCol(c)}"></span>${esc(CTY.get(c)?.n||c)} <small>${SIDES[sideOf(c)].n} · ${list.length}</small></li>`+
+    list.map(u=>{const P=plat(u.t);if(!P)return'';return `<li data-u="${u.id}" class="${u.id===sel?'on':''}"><span class="fi d-${P.d}" style="--s:${sideCol(c)}">${svg(P)}</span><span class="nm">${esc(unitLabel(u,P))}<small>${u.n>1?`${u.n} × `:''}${esc(sn(P))}${u.at?` · ${esc(u.at)}`:''}${u.hide?' · rings hidden':''}</small></span><button class="x" data-del="${u.id}" aria-label="Delete ${esc(unitLabel(u,P))}">×</button></li>`}).join('')).join('')}
+function sides(){const used=new Set(units().map(u=>u.c));
+  $('#foSides').innerHTML=A.countries.map(c=>`<label class="srow"><span class="nm">${esc(c.n)}${used.has(c.id)?'':' <small>(none placed)</small>'}</span><select data-c="${c.id}">${Object.entries(SIDES).map(([k,s])=>`<option value="${k}" ${sideOf(c.id)===k?'selected':''}>${s.n}</option>`).join('')}</select></label>`).join('')}
+function scenUI(){const s=scen();$('#foScen').innerHTML=DOC.scen.length?DOC.scen.map(x=>`<option value="${x.id}" ${s&&x.id===s.id?'selected':''}>${esc(x.name)} (${x.units.length})</option>`).join(''):'<option>Scenario 1 (empty)</option>';
+  $('#foName').value=s?s.name:'Scenario 1';$('#foDel').disabled=!s}
+function render(){const s=$('#s-fo');s.classList.toggle('on',O.fo);$('#t-fo').checked=O.fo;
+  if(sel&&!byId(sel))sel=null;markers();rings();drawBases();card();scenUI();deployed();sides();catalogue();ringChips();hint();saveNote()}
+window.forcesRefresh=()=>{drawBases()};
+
+$('#foCty').innerHTML=A.countries.map(c=>`<button class="cty" data-c="${c.id}" title="${esc(c.n)}"><i style="background:${c.col}"></i>${esc(c.n)}</button>`).join('');
+$('#foCty').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;O.foCty=b.dataset.c;saveO();if(arm&&!plat(arm.t)?.c.includes(O.foCty)&&!arm.t.startsWith('w:'))setArm(null);else catalogue()});
+$('#foTab').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;O.foTab=b.dataset.t;saveO();catalogue()});
+$('#foQ').addEventListener('input',e=>{O.foQ=e.target.value;catalogue()});
+$('#foCat').addEventListener('click',e=>{const li=e.target.closest('li[data-t]');if(!li)return;const t=li.dataset.t;if(!O.fo){O.fo=true;saveO();render()}
+  setArm(arm&&arm.t===t?null:{t,c:O.foCty})});
+$('#foRings').addEventListener('click',e=>{const b=e.target.closest('[data-r]');if(!b)return;O.foR[b.dataset.r]=!O.foR[b.dataset.r];saveO();ringChips();rings();card()});
+$('#foMode').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;O.foMode=b.dataset.m;saveO();ringChips();rings()});
+$('#foBases').onchange=e=>{O.foBases=e.target.checked;saveO();drawBases()};
+$('#foDep').addEventListener('click',e=>{const d=e.target.closest('[data-del]');if(d){removeUnit(d.dataset.del);return}const li=e.target.closest('li[data-u]');if(!li)return;const u=byId(li.dataset.u);if(u){select(u.id);flyTo(u)}});
+$('#foSides').addEventListener('change',e=>{const s=e.target.closest('select');if(!s)return;DOC.sides=DOC.sides||{};DOC.sides[s.dataset.c]=s.value;commit();render()});
+$('#foScen').onchange=e=>{O.foScen=e.target.value;saveO();sel=null;setArm(null);render()};
+$('#foName').onchange=e=>{const s=ensureScen();s.name=e.target.value.trim().slice(0,60)||'Untitled';commit();scenUI()};
+$('#foNew').onclick=()=>{const s={id:rid(),name:`Scenario ${DOC.scen.length+1}`,units:[]};DOC.scen.push(s);O.foScen=s.id;saveO();sel=null;commit();render();$('#foName').select()};
+$('#foCopy').onclick=()=>{const c=scen();if(!c)return;const s=JSON.parse(JSON.stringify(c));s.id=rid();s.name=c.name+' (copy)';for(const u of s.units)u.id=rid();DOC.scen.push(s);O.foScen=s.id;saveO();sel=null;commit();render()};
+let delArm=0;
+$('#foDel').onclick=()=>{const s=scen();if(!s)return;const b=$('#foDel');
+  if(s.units.length&&Date.now()-delArm>4000){delArm=Date.now();b.textContent='Click again to delete';setTimeout(()=>b.textContent='Delete',4000);return}
+  delArm=0;b.textContent='Delete';const i=DOC.scen.indexOf(s);DOC.scen.splice(i,1);O.foScen=DOC.scen[0]?.id||null;saveO();sel=null;commit();render();
+  toast(`Deleted “${s.name}”`,()=>{DOC.scen.splice(i,0,s);O.foScen=s.id;saveO();commit();render()})};
+$('#foPreset').innerHTML='<option value="">Load a preset as a new scenario…</option>'+A.presets.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('');
+$('#foPreset').onchange=e=>{const pr=A.presets.find(p=>p.id===e.target.value);e.target.value='';if(!pr)return;
+  const s={id:rid(),name:pr.name,units:[]};for(const [t,c,where,n,lab] of pr.units){const P=plat(t);if(!P)continue;const p=locate(where),u={id:rid(),t,c,p:[p[0],p[1]],n:n||P.sq||1};
+    if(lab)u.lab=lab;if(typeof where==='string')u.at=where;if(P.cat==='tanker')u.o=dest(u.p,brgTo(u.p,[150,25]),Math.min(P.tk.r*.45,900));s.units.push(u)}
+  DOC.scen.push(s);O.foScen=s.id;O.fo=true;if(s.units.length>20)O.foMode='sel';saveO();sel=null;commit();render();
+  toast(`Loaded “${pr.name}”.${s.units.length>20?' Rings show for the unit you select (switch to All units under Rings).':''}${pr.note?' '+pr.note:''}`);
+  if(pr.id==='ven36')GO.vennsa();else map.flyTo({center:[138,28],zoom:2.6,duration:1400})};
+$('#t-fo').onchange=e=>{O.fo=e.target.checked;saveO();if(!O.fo){setArm(null);sel=null}render()};
+
+render();loadDoc();
+})();

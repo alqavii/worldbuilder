@@ -97,7 +97,81 @@ select.f{width:100%;background:#0b141c;border:1px solid var(--line);border-radiu
 .maplibregl-popup-close-button{color:var(--muted);font-size:18px;padding:0 6px}
 .maplibregl-ctrl-attrib{font-size:11px}
 
+/* forces planner */
+#s-fo h3{margin:14px 0 6px;font:600 12px/1.2 Barlow,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+#s-fo h3 span{color:var(--ink)}
+input.f{width:100%;background:#0b141c;border:1px solid var(--line);border-radius:8px;padding:7px 9px;margin-top:6px}
+#foScen{margin-top:0}
+.btn:disabled{opacity:.45;cursor:default}
+.ctys{display:flex;flex-wrap:wrap;gap:4px}
+.cty{border:1px solid var(--line);background:var(--chip);border-radius:99px;padding:3px 9px 3px 6px;font-size:12.5px;font-weight:600;display:inline-flex;align-items:center;gap:5px}
+.cty i{width:9px;height:9px;border-radius:50%;box-shadow:0 0 0 1px #0006}
+.cty.on{background:var(--ink);color:#0b1118}
+#foTab{margin-top:8px}#foTab button{font-size:12.5px;padding:6px 2px}
+.lst li.on{background:rgba(255,209,102,.16);outline:1px solid var(--gold)}
+.lst li.empty,.lst li.more{display:block;color:var(--muted);font-size:13px;cursor:default}
+.lst li.empty:hover{background:none}
+#foCat{max-height:300px;overflow:auto;margin-top:6px}
+#foCat li,#foDep li{grid-template-columns:24px minmax(0,1fr) auto}
+.lst .est{font-size:10.5px;font-weight:600;color:#0b1118;background:#9fb0bc;border-radius:3px;padding:0 3px;vertical-align:1px}
+.lst .nuc,.fcard .nuc{font-size:10.5px;font-weight:700;color:#0b1118;background:#ffd166;border-radius:3px;padding:0 3px;vertical-align:1px}
+.fi{width:24px;height:24px;display:grid;place-items:center;background:var(--s,#4da3ff);color:#fff;border:2px solid #0b1118;border-radius:5px;position:relative;flex:none}
+.fi svg{width:16px;height:16px;fill:currentColor;filter:drop-shadow(0 0 1px #0008)}
+.fi.d-air{border-radius:12px 12px 5px 5px}.fi.d-sea{border-radius:50%}.fi.d-sub{border-radius:50%;box-shadow:inset 0 -5px 0 #0b111855}.fi.d-land{border-radius:3px}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+.chip{border:1px solid var(--line);background:transparent;border-radius:99px;padding:3px 9px;font-size:12.5px;font-weight:600;color:var(--muted)}
+.chip.on{background:var(--chip);color:var(--ink);border-color:rgba(255,255,255,.3)}
+.chip .sw-dot{margin-right:5px}
+.chip:not(.on) .sw-dot{opacity:.35}
+#foDep{max-height:320px;overflow:auto}
+#foDep li.grp{display:flex;align-items:center;gap:2px;font-weight:700;font-size:13px;cursor:default;margin-top:6px;padding-left:2px}
+#foDep li.grp:hover{background:none}#foDep li.grp small{color:var(--muted);font-weight:500;margin-left:6px}
+.x{border:0;background:none;color:var(--muted);font-size:18px;line-height:1;padding:2px 6px;border-radius:6px}
+.x:hover{color:var(--ink);background:var(--chip)}
+.lnk{border:0;background:none;color:var(--gold);text-decoration:underline;padding:0;font-size:inherit}
+details{margin-top:12px}summary{cursor:pointer;font:600 12px/1.2 Barlow,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:4px 0}
+.srow{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px;padding:2px 0}
+.srow small{color:var(--muted)}.srow select{background:#0b141c;border:1px solid var(--line);border-radius:7px;padding:3px 6px}
+#map.placing .maplibregl-canvas{cursor:crosshair}
+/* unit markers */
+.fu{cursor:pointer;display:flex;flex-direction:column;align-items:center;z-index:1}
+.fu .fi{width:26px;height:26px;box-shadow:0 2px 6px #000a}
+.fu .fn{position:absolute;right:-9px;top:-8px;min-width:16px;height:16px;padding:0 3px;border-radius:8px;background:#0b1118;color:#fff;font:700 10.5px/16px Barlow,sans-serif;text-align:center;border:1px solid var(--s)}
+.fu .fl{position:absolute;top:28px;white-space:nowrap;font:600 12.5px/16px "Barlow Condensed",Barlow,sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 1px 4px #000;pointer-events:none}
+.fu.sel{z-index:3}.fu.sel .fi{outline:2px solid #fff;outline-offset:2px}
+.fu:hover{z-index:4}
+#map[data-z="0"] .fu:not(.sel):not(:hover) .fl{display:none}
+.fo-orbit{--s:#ffe066;width:18px;height:18px;border-radius:50%;border:2px dashed #ffe066;background:rgba(255,224,102,.18);cursor:grab;display:grid;place-items:center}
+.fo-orbit i{width:6px;height:6px;border-radius:50%;background:#ffe066}
+/* unit card */
+.fcard{position:absolute;top:10px;left:54px;width:350px;max-height:calc(100% - 20px);display:flex;background:var(--panel);backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 30px #0008;z-index:5;overflow:hidden}
+.fcard[hidden]{display:none}
+.fbody{overflow:auto;padding:12px 14px 14px;flex:1}
+.fcard header{display:flex;align-items:center;gap:10px}
+.fcard header .fi{width:32px;height:32px}.fcard header .fi svg{width:20px;height:20px}
+.fcard header .t{flex:1}.fcard header b{display:block;font:700 18px/1.15 "Barlow Condensed",Barlow,sans-serif}
+.fcard header small{color:var(--muted);font-size:12.5px}
+.fcard .role{margin:8px 0;font-size:13.5px;color:#cdd6dc}
+.fcard .est{font-size:11px;font-weight:600;color:#0b1118;background:#9fb0bc;border-radius:3px;padding:0 4px;white-space:nowrap}
+.fcols{display:flex;gap:8px}.fcols label{flex:1;font-size:12.5px;color:var(--muted)}.fcols label.n{flex:0 0 84px}
+.fcols input{width:100%;background:#0b141c;border:1px solid var(--line);border-radius:7px;padding:5px 8px;margin-top:3px;color:var(--ink)}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin:10px 0 2px}
+.kv div{display:flex;flex-direction:column;font-size:12px;color:var(--muted)}
+.kv b{color:var(--ink);font-size:14px;font-weight:600}.kv b small{color:var(--muted);font-weight:500}
+.fcard h4{margin:12px 0 4px;font:600 12px/1.2 Barlow,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);display:flex;align-items:center;gap:6px}
+.cnt{font-size:11px;padding:0 6px;border-radius:99px;color:#0b1118;letter-spacing:0}.cnt.r{background:#ff8a8a}.cnt.b{background:#8cc4ff}.cnt.g{background:#80ed99}
+.fcard .lst li{grid-template-columns:20px minmax(0,1fr) auto}
+.fcard .lst.ck li{grid-template-columns:minmax(0,1fr) auto}.fcard .lst.ck label{display:flex;align-items:center;gap:6px;cursor:pointer;min-width:0}
+.fcard .lst.ck .v{color:var(--muted);font-size:13px}
+.fcard .lst.links li{grid-template-columns:minmax(0,1fr) auto}
+.fcard .lst.wl .nm{white-space:normal}.fcard .lst.wl .nm small{white-space:normal}
+.fcard footer{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
+.btn.danger{color:#ff8a8a;border-color:#ff8a8a55}
+#ftoast{position:absolute;left:50%;bottom:28px;transform:translateX(-50%);display:flex;align-items:center;gap:12px;max-width:min(560px,90vw);background:#0f1820;border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:14px;box-shadow:0 6px 20px #0009;z-index:6}
+#ftoast[hidden]{display:none}
+
 @media(max-width:820px){
+  .fcard{left:8px;right:8px;width:auto;top:8px;max-height:42dvh}
   #panel{top:auto;left:8px;right:8px;bottom:8px;width:auto;max-height:55dvh}
   #panel.closed #body,#panel.closed #live{display:none}
   #ptog{display:inline-block}
@@ -123,6 +197,7 @@ select.f{width:100%;background:#0b141c;border:1px solid var(--line);border-radiu
       <div class="seg" id="base">
         <button data-b="satellite">Satellite</button><button data-b="streets">Streets</button><button data-b="dark">Dark</button>
       </div>
+      <label class="ck" style="margin-top:6px"><input type="checkbox" id="o-grid"> Latitude and longitude lines</label>
     </section>
     <section>
       <h2>Go to</h2>
@@ -173,8 +248,35 @@ select.f{width:100%;background:#0b141c;border:1px solid var(--line);border-radiu
         <p class="note">Maximum ranges from <i>Refits, Upgrades and Indigenous Systems</i>, drawn from the edge of the launch area. Air- and sea-launched weapons reach further once the aircraft or ship moves out.</p>
       </div>
     </section>
+    <section id="s-fo">
+      <label class="sw"><input type="checkbox" id="t-fo"> Military forces</label>
+      <div class="sub">
+        <p class="note" id="foSave" style="margin-top:0"></p>
+        <h3>Scenario</h3>
+        <select class="f" id="foScen" aria-label="Scenario"></select>
+        <input class="f" id="foName" aria-label="Scenario name" maxlength="60">
+        <div class="row" style="margin-top:6px"><button class="btn" id="foNew">New</button><button class="btn" id="foCopy">Copy</button><button class="btn" id="foDel">Delete</button></div>
+        <select class="f" id="foPreset" aria-label="Load a preset"></select>
+        <h3>Add a unit</h3>
+        <div class="ctys" id="foCty" role="group" aria-label="Country"></div>
+        <div class="seg" id="foTab"><button data-t="air">Aircraft</button><button data-t="tanker">Tankers</button><button data-t="sea">Ships</button><button data-t="sub">Subs</button><button data-t="land">Ground</button><button data-t="wpn">Missiles</button></div>
+        <input class="f" id="foQ" type="search" placeholder="Search this country’s kit…" aria-label="Search">
+        <ul class="lst" id="foCat"></ul>
+        <p class="note" id="foHint"></p>
+        <h3>Rings</h3>
+        <div class="seg" id="foMode"><button data-m="all">All units</button><button data-m="sel">Selected only</button><button data-m="none">None</button></div>
+        <div class="chips" id="foRings"></div>
+        <label class="ck" style="margin-top:6px"><input type="checkbox" id="foBases"> Show known bases</label>
+        <h3>Deployed <span id="foCount"></span></h3>
+        <ul class="lst" id="foDep"></ul>
+        <details><summary>Sides</summary><div id="foSides"></div><p class="note">Units on different sides (other than Neutral) are treated as hostile for the “can hit” checks.</p></details>
+        <p class="note">Aircraft rings are drawn from their base: combat radius (out and back), strike reach (radius plus their longest stand-off weapon) and, with a friendly tanker in range, reach after refuelling at the tanker’s orbit. Ships, subs and batteries show each weapon’s range. Real-world figures are open-source, unclassified approximations; “est.” marks estimates.</p>
+      </div>
+    </section>
   </div>
 </aside>
+<div class="fcard" id="fcard" hidden aria-label="Selected unit"></div>
+<div id="ftoast" role="status" hidden></div>
 
 <script>
 'use strict';
@@ -213,7 +315,7 @@ const zoomFor=(r,kmpx)=>Math.log2(40075*Math.cos(rad(G[r].lat))/(512*kmpx*dprNow
 
 /* ---------- settings (kept in this browser) ---------- */
 const SKEY='vennsa-world-map-v1';
-const O=Object.assign({base:'satellite',cities:true,labels:true,provnames:true,borders:true,provfill:false,fl:false,rg:false,mr:false,
+const O=Object.assign({base:'satellite',grid:false,cities:true,labels:true,provnames:true,borders:true,provfill:false,fl:false,rg:false,mr:false,
   hubs:HUBS.map(h=>h.id),unit:'km',centre:null,from:'all',arms:ARMS.filter(a=>a.on).map(a=>a.id)},(()=>{try{return JSON.parse(localStorage.getItem(SKEY))||{}}catch(e){return{}}})());
 const saveO=()=>{try{localStorage.setItem(SKEY,JSON.stringify(O))}catch(e){}};
 
@@ -261,7 +363,7 @@ map.addControl(new maplibregl.ScaleControl({unit:'metric'}),'bottom-left');
 const pieces=new Map(); // Vennsa pictures: id -> {url, coords, kind}
 let ready=false;
 const EMPTY={type:'FeatureCollection',features:[]};
-const data={reach:EMPTY,rings:EMPTY,routes:EMPTY,hubs:EMPTY,marks:EMPTY};
+const data={grid:EMPTY,reach:EMPTY,rings:EMPTY,routes:EMPTY,hubs:EMPTY,marks:EMPTY};
 function firstOverlay(kind){if(kind==='base'){for(const [id,p] of pieces)if(p.kind==='detail'&&map.getLayer('vr-'+id))return 'vr-'+id}return map.getLayer('reach-fill')?'reach-fill':undefined}
 function addPiece(id,p){if(map.getSource('vs-'+id))return;map.addSource('vs-'+id,{type:'image',url:p.url,coordinates:p.coords});
   map.addLayer({id:'vr-'+id,type:'raster',source:'vs-'+id,minzoom:p.zr?p.zr[0]:0,maxzoom:p.zr?p.zr[1]:24,paint:{'raster-fade-duration':0,'raster-resampling':'linear'}},firstOverlay(p.kind))}
@@ -277,6 +379,8 @@ function addOverlays(){
   const halo={'text-halo-color':'rgba(0,0,0,.85)','text-halo-width':1.4};
   map.addLayer({id:'reach-fill',type:'fill',source:'reach',filter:['==',['geometry-type'],'Polygon'],paint:{'fill-color':['get','color'],'fill-opacity':.06}});
   map.addLayer({id:'reach-line',type:'line',source:'reach',filter:['==',['geometry-type'],'Polygon'],paint:{'line-color':['get','color'],'line-width':1.6,'line-opacity':.95}});
+  map.addLayer({id:'grid-line',type:'line',source:'grid',paint:{'line-color':'#ffffff','line-width':['case',['get','major'],1.2,.6],'line-opacity':['case',['get','major'],.55,.3]}});
+  map.addLayer({id:'grid-label',type:'symbol',source:'grid',layout:{'symbol-placement':'line','symbol-spacing':420,'text-field':['get','lab'],'text-font':FONT,'text-size':11,'text-keep-upright':true},paint:{'text-color':'#e6eef3','text-opacity':.8,...halo}});
   map.addLayer({id:'rings-line',type:'line',source:'rings',filter:['==',['geometry-type'],'LineString'],paint:{'line-color':'#ffffff','line-width':1.3,'line-opacity':.8,'line-dasharray':[3,2]}});
   map.addLayer({id:'routes-line',type:'line',source:'routes',layout:{'line-cap':'round'},paint:{'line-color':'#ffd166','line-width':['interpolate',['linear'],['zoom'],1,1.4,6,2.4],'line-opacity':.92}});
   map.addLayer({id:'hubs-dot',type:'circle',source:'hubs',paint:{'circle-radius':4.5,'circle-color':'#ffd166','circle-stroke-color':'#1d2b36','circle-stroke-width':1.5}});
@@ -287,7 +391,7 @@ function addOverlays(){
   map.addLayer({id:'hubs-label',type:'symbol',source:'hubs',layout:{'text-field':['get','name'],'text-font':FONT,'text-size':12.5,'text-anchor':'top','text-offset':[0,.7]},paint:{'text-color':'#fff',...halo}});
   for(const [id,p] of pieces)if(p.kind==='base')addPiece(id,p);
   for(const [id,p] of pieces)if(p.kind==='detail')addPiece(id,p);
-  ready=true}
+  ready=true;if(window.onOverlays)onOverlays()}
 map.on('style.load',addOverlays);
 function setData(k,fc){data[k]=fc;const s=ready&&map.getSource(k);if(s)s.setData(fc)}
 
@@ -332,6 +436,15 @@ async function renderDetail(){if(!G||!engOk)return;if(detailBusy||baseBusy){deta
     for(const [id,p] of [...pieces])if(p.kind==='detail'&&!keep.has(id))dropPiece(id)}
   finally{detailBusy=false;drawing--;status();if(detailAgain){detailAgain=false;renderDetail()}}}
 map.on('moveend',()=>{clearTimeout(detailT);detailT=setTimeout(renderDetail,250)});
+
+/* ---------- latitude and longitude lines (spacing follows the zoom) ---------- */
+let gridStep=0;
+function drawGrid(){if(!O.grid){gridStep=0;setData('grid',EMPTY);return}const z=map.getZoom(),st=z<2?30:z<3.2?15:z<4.5?10:z<6?5:z<7.5?2:1;if(st===gridStep)return;gridStep=st;
+  const f=[],d=Math.min(2,st/2),nm=(v,p,n)=>v===0?(p==='N'?'Equator':'0°'):Math.abs(v)===180?'180°':`${Math.abs(v)}°${v>0?p:n}`;
+  for(let lon=-180;lon<180;lon+=st){const c=[];for(let la=-85;la<=85.001;la+=d)c.push([lon,Math.min(85,la)]);f.push({type:'Feature',properties:{lab:nm(lon,'E','W'),major:lon===0||lon===-180},geometry:{type:'LineString',coordinates:c}})}
+  for(let la=-90+st;la<90;la+=st){if(Math.abs(la)>85)continue;for(const h of [-180,0]){const c=[];for(let lo=h;lo<=h+180.001;lo+=d)c.push([lo,la]);f.push({type:'Feature',properties:{lab:nm(la,'N','S'),major:la===0},geometry:{type:'LineString',coordinates:c}})}}
+  setData('grid',{type:'FeatureCollection',features:f})}
+map.on('zoomend',drawGrid);
 
 /* ---------- status line ---------- */
 function ago(t){if(!t)return'';const s=Math.max(0,(Date.now()-t)/1000);return s<60?'just now':s<3600?`${Math.round(s/60)} min ago`:s<86400?`${Math.round(s/3600)} h ago`:new Date(t).toLocaleDateString()}
@@ -415,10 +528,11 @@ $('#mrFrom').onchange=e=>{O.from=e.target.value;saveO();drawArms()};
 
 /* ---------- panel wiring ---------- */
 function seg(){$$('#base button').forEach(b=>b.classList.toggle('on',b.dataset.b===O.base));$$('#rgUnit button').forEach(b=>b.classList.toggle('on',b.dataset.u===O.unit))}
-function sync(){for(const k of ['cities','labels','provnames','borders','provfill'])$('#o-'+k).checked=!!O[k];
+function sync(){for(const k of ['grid','cities','labels','provnames','borders','provfill'])$('#o-'+k).checked=!!O[k];
   for(const k of ['fl','rg','mr']){$('#t-'+k).checked=!!O[k];$('#s-'+k).classList.toggle('on',!!O[k])}$('#mrFrom').value=O.from;seg()}
-function refreshVectors(){drawHubs();drawRings();drawArms()}
+function refreshVectors(){drawHubs();drawRings();drawArms();if(window.forcesRefresh)forcesRefresh()}
 for(const k of ['cities','labels','provnames'])$('#o-'+k).onchange=e=>{O[k]=e.target.checked;saveO();applyVis()};
+$('#o-grid').onchange=e=>{O.grid=e.target.checked;saveO();drawGrid()};
 for(const k of ['borders','provfill'])$('#o-'+k).onchange=e=>{O[k]=e.target.checked;saveO();renderBase()};
 for(const k of ['fl','rg','mr'])$('#t-'+k).onchange=e=>{O[k]=e.target.checked;saveO();sync();refreshVectors();if(O[k]&&k!=='rg'&&map.getZoom()>3)map.flyTo({center:[wrapLon(kalon()[0]),k==='fl'?38:30],zoom:k==='fl'?1.9:2.5,duration:1400})};
 $('#base').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.dataset.b===O.base)return;O.base=b.dataset.b;saveO();seg();ready=false;map.setStyle(STYLES[O.base])});
@@ -430,7 +544,9 @@ const GO={vennsa:()=>G?fitTo([[regionBox('main').lon0,regionBox('main').lat0],[r
   pacific:()=>map.flyTo({center:[175,28],zoom:2.4,duration:1600})};
 $$('[data-go]').forEach(b=>b.onclick=()=>GO[b.dataset.go]());
 $('#ptog').onclick=()=>{const p=$('#panel'),c=p.classList.toggle('closed');$('#ptog').textContent=c?'Show':'Hide';$('#ptog').setAttribute('aria-expanded',String(!c))};
-sync();refreshVectors();status();
+sync();refreshVectors();drawGrid();status();
 </script>
+<script src="arsenal.js?v=1"></script>
+<script src="forces.js?v=1"></script>
 </body>
 </html>

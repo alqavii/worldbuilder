@@ -138,9 +138,20 @@
   {
    "id": "b27",
    "type": "text",
-   "html": "<ol>\n<li>W (2030-Present)</li>\n</ol>\n<p>Party: SDL</p>\n<p>Biography:</p>\n<p>Presidential Summary:</p>"
+   "html": "<ol>\n<li>W (2030-Present)</li>\n</ol>\n<p>Party: SDL</p>\n<p>Biography:</p>\n<p>Presidential Summary:</p><hr>&nbsp;"
+  },
+  {
+   "id": "mxbu5cs70vate",
+   "type": "image",
+   "caption": "",
+   "asset": "mxbu5evrwscoigdx"
+  },
+  {
+   "id": "mxbu5cs8cfbsh",
+   "type": "text",
+   "html": "<ol><li>Senorita Awesome (2030-Present)</li></ol><p>Party: DN</p><p>Biography: yeah shes awesome</p><p>Presidential Summary: yeah shes goated</p>"
   }
  ],
- "v": 1796513336634,
- "by": "mxb1njdpe7qsm"
+ "v": 1796561240086,
+ "by": "mxbu2a9sr1n0b"
 }

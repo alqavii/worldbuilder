@@ -1,0 +1,751 @@
+{
+ "blocks": [
+  {
+   "id": "b0",
+   "type": "text",
+   "html": "<p><strong>Missiles &amp; Munitions:</strong></p>\n<p><strong>Air to air Munitions:</strong></p>"
+  },
+  {
+   "id": "b1",
+   "type": "image",
+   "src": "images/59a1aadc4607.webp"
+  },
+  {
+   "id": "b2",
+   "type": "text",
+   "html": "<p><strong>Lanza I (1980-2010)</strong></p>\n<ul>\n<li>Lanza I missiles are based off of the American AIM-9L/M but with a shorter maximum range of 9nmi</li>\n</ul>"
+  },
+  {
+   "id": "b3",
+   "type": "image",
+   "src": "images/75fb1f6c91b0.webp"
+  },
+  {
+   "id": "b4",
+   "type": "text",
+   "html": "<p><strong>Lanza II (2008-Present)</strong></p>\n<ul>\n<li>Lanza II missiles resemble the American AIM-9X, boasting a larger maximum range of 22nmi and a slightly better background rejection and infrared countermeasures discrimination system</li>\n<li>Capable of being fitted into stealth weapons bays</li>\n</ul>"
+  },
+  {
+   "id": "b5",
+   "type": "image",
+   "src": "images/81f8c5b5a2a1.webp"
+  },
+  {
+   "id": "b6",
+   "type": "text",
+   "html": "<p><strong>Lanza III (2012-Present)</strong></p>\n<ul>\n<li>Lanza III BLK I missiles resemble the European Meteor but hold a shorter maximum range of 92nmi and utilizing standard rocket motor propulsion</li>\n<li>(2020-) BLK II+ missiles have their range increased to over 100nmi and are host to a Vennsan made ramjet propulsion engine</li>\n<li>Capable of being fitted into stealth weapons bays</li>\n</ul>"
+  },
+  {
+   "id": "b7",
+   "type": "image",
+   "src": "images/aca2923044a3.webp"
+  },
+  {
+   "id": "b8",
+   "type": "text",
+   "html": "<p><strong>Atlatl (2030-Present)</strong></p>\n<ul>\n<li>A long range missile developed to counter enemy combatant AWACS and support aircraft, specifically in the Pacific</li>\n<li>Boasts a maximum range of over 200nmi and a dual pulse rocket motor propulsion engine</li>\n<li>Capable of being fitted into stealth weapons bays</li>\n</ul>\n<hr>\n<p><strong>Air to Surface Munitions:</strong></p>"
+  },
+  {
+   "id": "b9",
+   "type": "image",
+   "src": "images/385e44931f45.webp"
+  },
+  {
+   "id": "b10",
+   "type": "text",
+   "html": "<p><strong>AGR-7 Tachi (2010-Present)</strong></p>\n<ul>\n<li>Domestic laser guidance kit installed onto Hydra 70 rockets</li>\n<li>Fitted with SAL sensors across the forward stabilizer fins</li>\n<li>Maximum range of 4.5nmis</li>\n</ul>"
+  },
+  {
+   "id": "b11",
+   "type": "image",
+   "src": "images/d16c96f73423.webp"
+  },
+  {
+   "id": "b12",
+   "type": "text",
+   "html": "<p><strong>PGM-80 Anvil (2008-Present)</strong></p>\n<ul>\n<li>Laser Guidance kit installed onto Mk-82/83/84 dumb bombs</li>\n<li>Alternative GPS/INS guidance kits available for installation</li>\n</ul>"
+  },
+  {
+   "id": "b13",
+   "type": "image",
+   "src": "images/82ea2ab7f0e1.webp"
+  },
+  {
+   "id": "b14",
+   "type": "text",
+   "html": "<p><strong>PGM-ER Ballista (2016-Present)</strong></p>\n<ul>\n<li>Rocket and glide propulsion variant of the Anvil guidance kits</li>\n<li>Solid rocket booster collar installed in the rear a long with folding high lift wings</li>\n<li>Standoff strike range exceeding 45nmi</li>\n</ul>"
+  },
+  {
+   "id": "b15",
+   "type": "image",
+   "src": "images/8fbc4b3ceda2.webp"
+  },
+  {
+   "id": "b16",
+   "type": "text",
+   "html": "<p><strong>ALCM-28 Monsoon</strong> <strong>(2028-Present)</strong></p>\n<ul>\n<li>Joint KALCM Cheonryong development with South Korea</li>\n<li>Indigenous turbofan engine and electronics installed</li>\n<li>Boasts a maximum range of over 270nmi</li>\n</ul>"
+  },
+  {
+   "id": "b17",
+   "type": "image",
+   "src": "images/920d9c7cb217.webp"
+  },
+  {
+   "id": "b18",
+   "type": "text",
+   "html": "<p><strong>AGM-500 Hellstrike (2030-Present)</strong></p>\n<ul>\n<li>Indigenous standoff radar and IR guided tactical missile installed on rotary and fixed Wing military aircraft</li>\n<li>Boasts a maximum range of 65nmi</li>\n</ul>"
+  },
+  {
+   "id": "b19",
+   "type": "image",
+   "src": "images/682f9c11fc1a.webp"
+  },
+  {
+   "id": "b20",
+   "type": "text",
+   "html": "<p><strong>(AN)B-33 Keystone (2033-Present)</strong></p>\n<ul>\n<li>Vennsas first dial a yield thermonuclear gravity bomb developed after the fall of Taiwan</li>\n<li>Dynamic nuclear yield ranging from 10kt-150kt</li>\n<li>Capable of being fitted into stealth weapons bays</li>\n</ul>\n<hr>\n<p><strong>Surface to Air Munitions:</strong></p>"
+  },
+  {
+   "id": "b21",
+   "type": "image",
+   "src": "images/c72f9dea41f7.webp"
+  },
+  {
+   "id": "b22",
+   "type": "text",
+   "html": "<p><strong>Lanza-NG (1999-Present)</strong></p>\n<ul>\n<li>Ground launched short to medium SAM variant of the original Lanza I/II/III missiles</li>\n<li>Carried on a basic 8x8 mobile TEL truck within quad canister pods</li>\n<li>Maximum engagement range of 10-27nmi with a maximum ceiling of 50,000 feet depending on variant</li>\n</ul>"
+  },
+  {
+   "id": "b23",
+   "type": "image",
+   "src": "images/ef642b6db535.webp"
+  },
+  {
+   "id": "b24",
+   "type": "text",
+   "html": "<p><strong>NSAM Aspis (2019-Present)</strong></p>\n<ul>\n<li>Vennsas naval SAM rated for the new VVLS system entering service within Vennsan warships</li>\n<li>Two stage interceptor with an ejectable rocket booster</li>\n<li>PIF-PAF thrusters installed, Aspis rated up to 60G  for terminal guidance</li>\n<li>Boasts a maximum range of over 65nmi</li>\n</ul>\n<hr>\n<p><strong>Surface to Surface Munitions:</strong></p>"
+  },
+  {
+   "id": "b25",
+   "type": "image",
+   "src": "images/01ec826515b8.webp"
+  },
+  {
+   "id": "b26",
+   "type": "text",
+   "html": "<p><strong>SCM-1 Vendaval (2016-Present)</strong></p>\n<ul>\n<li>Based off of the French MdCN, the missile is outfitted with foldable wings and a rear belly intake</li>\n<li>First indigenous terrain following radar package installed on a missile</li>\n<li>Vennsas First Indigenous Subsonic Cruise Missile</li>\n<li>Boasts a maximum range of over 750nmi</li>\n</ul>"
+  },
+  {
+   "id": "b27",
+   "type": "image",
+   "src": "images/f3e9976b51ca.webp"
+  },
+  {
+   "id": "b28",
+   "type": "text",
+   "html": "<p><strong>TBMN-50 Tartarus (2036 Service Entry)</strong></p>\n<ul>\n<li>Originally derived from the V-SLBM, UGM-28, The TBMN is Vennsas first optionally nuclear armed Ballistic missile</li>\n<li>MaRV entry vehicle installed</li>\n<li>IOC fell behind schedule as the first ballistic missile silos were being constructed</li>\n<li>Boasts a maximum range of over 1,900nmi</li>\n</ul>\n<hr>\n<p><strong>Maritime Strike Munitions:</strong></p>"
+  },
+  {
+   "id": "b29",
+   "type": "image",
+   "src": "images/bd811ebe0b6b.webp"
+  },
+  {
+   "id": "b30",
+   "type": "text",
+   "html": "<p><strong>MSM-17</strong> <strong>Mako (1992-2016)</strong></p>\n<ul>\n<li>First Vennsan anti-ship missile based off of the Harpoon and Exocet missiles</li>\n<li>First Vennsan radar homing seeker installed with basic ECCM capabilities</li>\n<li>Maximum range of 70nmi</li>\n</ul>"
+  },
+  {
+   "id": "b31",
+   "type": "image",
+   "src": "images/1d3233f96fdb.webp"
+  },
+  {
+   "id": "b32",
+   "type": "text",
+   "html": "<p><strong>MSM-92 Thresher (2018-Present)</strong></p>\n<ul>\n<li>Indigenous high subsonic anti-ship cruise missile with a low RCS faceted airframe</li>\n<li>VLS launch capabilities</li>\n<li>Maximum range of 145nmi</li>\n</ul>"
+  },
+  {
+   "id": "b33",
+   "type": "image",
+   "src": "images/efe31e98b50c.webp"
+  },
+  {
+   "id": "b34",
+   "type": "text",
+   "html": "<p><strong>MSM-30 Hammerhead (2034-Present)</strong></p>\n<ul>\n<li>Heavy supersonic anti-ship missile for super carriers and heavy surface fleets</li>\n<li>Solid rocket motor booster giving the missile speeds of up to mach 3.8</li>\n<li>Active AESA radar seeker installed</li>\n<li>Boasts a maximum range of 240nmi</li>\n</ul>\n<hr>\n<p><strong>Subsurface to Surface Munitions:</strong></p>"
+  },
+  {
+   "id": "b35",
+   "type": "image",
+   "src": "images/01ec826515b8.webp"
+  },
+  {
+   "id": "b36",
+   "type": "text",
+   "html": "<p><strong>SCM-1 Vendaval (2020-Present)</strong></p>\n<ul>\n<li>Based off of the French MdCN, the missile is outfitted with foldable wings and a rear belly intake</li>\n<li>First indigenous terrain following radar package installed on a missile</li>\n<li>Boasts a maximum range of over 750nmi</li>\n<li>Vennsas First Indigenous weapon system for underwater deployment from torpedo capsules</li>\n</ul>"
+  },
+  {
+   "id": "b37",
+   "type": "image",
+   "src": "images/1d3233f96fdb.webp"
+  },
+  {
+   "id": "b38",
+   "type": "text",
+   "html": "<p><strong>UGM-92 Thresher (2023-Present)</strong></p>\n<ul>\n<li>Submarine launched variant of the MSM-92</li>\n<li>Launched from underwater capsule pods or through Sovereign class VLS cells</li>\n<li>Maximum range of 145nmi</li>\n</ul>"
+  },
+  {
+   "id": "b39",
+   "type": "image",
+   "src": "images/f3e9976b51ca.webp"
+  },
+  {
+   "id": "b40",
+   "type": "text",
+   "html": "<p><strong>UGM-28 Retribution (2028-Present)</strong></p>\n<ul>\n<li>Originally nicknamed &quot;Moray&quot; during development, the UGM-28 was renamed to the retribution following the fall of Taiwan</li>\n<li>The Retribution was originally made as a sub launched conventional missile, but was later adopted as vennsas first optionally nuclear armed ballistic missile</li>\n<li>Indigenous turbofan engine and satellite link suite installed</li>\n<li>Maximum range of over 1,100nmi</li>\n<li>Post 2033 Block missiles have optional nuclear warhead capabilities</li>\n</ul>\n<hr>\n<p><strong>Anti Submarine Warfare Munitions:</strong></p>"
+  },
+  {
+   "id": "b41",
+   "type": "image",
+   "src": "images/eb2ec7aec26e.webp"
+  },
+  {
+   "id": "b42",
+   "type": "text",
+   "html": "<p><strong>Mk 48 HWT (1990-2019)</strong></p>\n<ul>\n<li>(1998-) Indigenous wire guidance kit and acoustic terminal seeker installed</li>\n<li>Upgraded Otto fuel II engine installed</li>\n</ul>"
+  },
+  {
+   "id": "b43",
+   "type": "image",
+   "src": "images/bace573aac57.webp"
+  },
+  {
+   "id": "b44",
+   "type": "text",
+   "html": "<p><strong>Mk 54 LWT (2008-Present)</strong></p>\n<ul>\n<li>(2024-) New acoustic seeker and guidance processors installed</li>\n<li>Mk46 propulsion system wired for Mk54s</li>\n<li>Air launch capabilities</li>\n</ul>"
+  },
+  {
+   "id": "b45",
+   "type": "image",
+   "src": "images/ea2346d76f0c.webp"
+  },
+  {
+   "id": "b46",
+   "type": "text",
+   "html": "<p><strong>Tiger Shark Torpedo (2019-Present)</strong></p>\n<ul>\n<li>Vennsan locally produced torpedo under technical license from South Korea</li>\n<li>Indigenous lithium ion battery array and acoustic damped electric jet propulsion installed</li>\n<li>Vennsan fiber optic guidance kit installed with Datalink and an acoustic wake homing seeker system</li>\n</ul>\n<hr>\n<p><strong>Fixed Wing Aircraft:</strong></p>\n<p><strong>Fighter Aircraft:</strong></p>"
+  },
+  {
+   "id": "b47",
+   "type": "image",
+   "src": "images/063b7e55200c.webp"
+  },
+  {
+   "id": "b48",
+   "type": "text",
+   "html": "<p><em><strong>F-10A Tornado (1986-2006)</strong></em></p>\n<ul>\n<li>Lanza I integration</li>\n<li>Implemented one of the first locally produced mission computers with improved reliability and faster processing power</li>\n<li>(1993-) Improved navigation system on select airframes</li>\n</ul>"
+  },
+  {
+   "id": "b49",
+   "type": "image",
+   "src": "images/2209b0f2f2e2.webp"
+  },
+  {
+   "id": "b50",
+   "type": "text",
+   "html": "<p><em><strong>F-10V Tornado Maiden (1998-2015)</strong></em></p>\n<ul>\n<li>Lanza I &amp; II Integration</li>\n<li>Implemented Locally Produced Mission Computers With upgraded Reliability And Faster Processing Power over the first implementation</li>\n<li>New GMR, TFR and Doppler radars installed with improved range</li>\n<li>Initial retirement date slated for the 90s, but was pushed to 2015 with the Maiden program</li>\n<li>Maiden improved airframe flying hours and structural maintenance time</li>\n<li>(2007-) New HMD for ground and naval strike operations</li>\n</ul>"
+  },
+  {
+   "id": "b51",
+   "type": "image",
+   "src": "images/556957b7c7dd.webp"
+  },
+  {
+   "id": "b52",
+   "type": "text",
+   "html": "<p><em><strong>F-15VA Soaring Eagle (2014-Present)</strong></em></p>\n<ul>\n<li>Lanza II/III capabilities</li>\n<li>(2031-) Atlatl Integration</li>\n<li>Upgraded F110-GE-129 engines installed</li>\n<li>Upgrade and structural life extension for the Vennsan F-15C&#39;s under the Soaring Eagle Modernization Program/ SEMP</li>\n<li>AN/APG-82(V)1 AESA Radar installed</li>\n<li>(2027-) Eagle Passive/Active Warning Survivability System installed</li>\n</ul>"
+  },
+  {
+   "id": "b53",
+   "type": "image",
+   "src": "images/78c6f8da3f70.webp"
+  },
+  {
+   "id": "b54",
+   "type": "text",
+   "html": "<p><em><strong>F-21A Piercing Hawk (2029-Present)</strong></em></p>\n<ul>\n<li>Joint Vennsan/Korean initiative with Vennsa being the first member to join the program</li>\n<li>Blk II standardization applied to all production aircraft with the first F-21 entering service in 2029</li>\n<li>Locally produced in Vennsa with joint Vennsan and Korean electronic, FCR, and Electronic Warfare suites installed</li>\n</ul>"
+  },
+  {
+   "id": "b55",
+   "type": "image",
+   "src": "images/1a5f521cd329.webp"
+  },
+  {
+   "id": "b56",
+   "type": "text",
+   "html": "<p><em><strong>F-21C Barracuda (2030-Present)</strong></em></p>\n<ul>\n<li>First Vennsan locally developed Carrier Aircraft with Vennsa being the only Operator</li>\n<li>Strengthened undercarriage, foldable wingtips and tailhook for Carrier operations aboard the Horizon and Pacifica Class carriers</li>\n<li>Delta flight path installed for semi-automated carrier landings in Sea State 5</li>\n<li>Radar upgraded to the for better sea-ground capability for naval strike roles</li>\n</ul>"
+  },
+  {
+   "id": "b57",
+   "type": "image",
+   "src": "images/19f269308c5e.webp"
+  },
+  {
+   "id": "b58",
+   "type": "text",
+   "html": "<p><em><strong>F-29C Huracán (2010-Present)</strong></em></p>\n<ul>\n<li>Lanza II/III Capabilities</li>\n<li>Acquired as a requirement for the joint non-nuclear Vennsan CDG derivative program</li>\n<li>Indigenously made S-Guard Electronic Warfare suite installed</li>\n<li>Locally produced F-29s are fitted with Vennsan made electronics</li>\n<li>F-29C are rated for flight operations on U.S. Carriers</li>\n<li>(2034-) Upgraded to F5 Standards</li>\n<li>(2031-) Operability with FQ-1 Vanguard CCA&#39;s</li>\n</ul>"
+  },
+  {
+   "id": "b59",
+   "type": "image",
+   "src": "images/d7ef43f8fe38.webp"
+  },
+  {
+   "id": "b60",
+   "type": "text",
+   "html": "<p><em><strong>F-31A Archon (GCAP) (2034-Present)</strong></em></p>\n<ul>\n<li>Initial Operating Capability by 2035</li>\n<li>Aegis-Link Tactical Network capability installed allowing for passive guidance of Ground and Ship launched Missiles</li>\n<li>Vennsan variant specific MAR-304 Radar Installed</li>\n<li>(2038-) Tests with a miniature 50kW laser dazzler</li>\n</ul>\n<hr>\n<p><strong>Trainer Aircraft:</strong></p>"
+  },
+  {
+   "id": "b61",
+   "type": "image",
+   "src": "images/48f3a233bce2.webp"
+  },
+  {
+   "id": "b62",
+   "type": "text",
+   "html": "<p><em><strong>T-98 Vulture (1999-Present)</strong></em></p>\n<ul>\n<li>First Indigenously Made Fixed Wing Aircraft Used As An Advanced Jet Trainer</li>\n<li>Base A variant has first generation MFD Cockpits, First Generation Avionics and Simulated Weapons System Installed</li>\n<li>Vennsan built E220-KE-108 engines installed</li>\n<li>Exported as the TF-98 trainer/Light Attack Aircraft</li>\n<li>(2014-) B variants have Full Glass Cockpits with Large Area Displays installed</li>\n<li>Lead in Fighter Trainer/ LIFT certified for F-29 and F-15 transition courses and later 5th generation aircraft</li>\n</ul>"
+  },
+  {
+   "id": "b63",
+   "type": "image",
+   "src": "images/ec0ce7ef3194.webp"
+  },
+  {
+   "id": "b64",
+   "type": "text",
+   "html": "<p><em><strong>T-98D Vulture (2028-Present)</strong></em></p>\n<ul>\n<li>Lead in Fighter Trainer/ LIFT certified for F-29, F-15, F-21 and F-31 transition courses</li>\n<li>LVC-T data link capability for training courses</li>\n<li>TQL-60 Training pod capable for drone control simulation training</li>\n<li>Upgraded E220-KE-111 engine installed</li>\n</ul>\n<hr>\n<p>AWACS Aircraft:</p>"
+  },
+  {
+   "id": "b65",
+   "type": "image",
+   "src": "images/9e79bc5aef91.webp"
+  },
+  {
+   "id": "b66",
+   "type": "text",
+   "html": "<p><strong>E-99A Watchful (2002-2031)</strong></p>\n<ul>\n<li>Vennsan designation of the ERJ-145 airframe</li>\n<li>(2018-) Upgraded dorsal AESA radar installed onto older airframes circa 2010s-2020s</li>\n<li>Vennsan electronic and avionics suite installed</li>\n<li>SIGINT pods installed</li>\n</ul>"
+  },
+  {
+   "id": "b67",
+   "type": "image",
+   "src": "images/0a44eaac6ed8.webp"
+  },
+  {
+   "id": "b68",
+   "type": "text",
+   "html": "<p><strong>E-100 Globaleye (2030-Present)</strong></p>\n<ul>\n<li>Vennsan designation of the globaleye system suite and airframe</li>\n<li>Upgraded and Indigenous AESA radar installed via partnership between SAAB and SIRA</li>\n</ul>\n<hr>\n<p>Electronic Warfare Aircraft:</p>"
+  },
+  {
+   "id": "b69",
+   "type": "image",
+   "src": "images/4195a3580c2e.webp"
+  },
+  {
+   "id": "b70",
+   "type": "text",
+   "html": "<p><em><strong>EC-47A Seeker (1984-1999)</strong></em></p>\n<ul>\n<li>First Vennsan produced signal intelligence suite installed</li>\n<li>Rudimentary underwing jammer capability</li>\n<li>CRT displays installed in the rear compartment</li>\n</ul>"
+  },
+  {
+   "id": "b71",
+   "type": "image",
+   "src": "images/92b1bd2867c8.webp"
+  },
+  {
+   "id": "b72",
+   "type": "text",
+   "html": "<p><strong>R99B Thunder (2012-Present)</strong></p>\n<ul>\n<li>SIGINT/ELINT variant of the ERJ-145 airframe</li>\n<li>Belly mounted SAR installed</li>\n<li>Vennsan made signal interception and electronic surveillance suite installed</li>\n</ul>"
+  },
+  {
+   "id": "b73",
+   "type": "image",
+   "src": "images/8c328992e8bf.webp"
+  },
+  {
+   "id": "b74",
+   "type": "text",
+   "html": "<p><strong>EC-12B Zeus (2001-Present)</strong></p>\n<ul>\n<li>Standoff electronic warfare variant of the C-12 Ranger</li>\n<li>underwing and tail mounted jamming pod capabilities</li>\n<li>Indigenous electronic countermeasure suite and rear EWO consoles installed</li>\n<li>Tail number 2378 lost during the 2025 Pacific Crisis</li>\n</ul>"
+  },
+  {
+   "id": "b75",
+   "type": "image",
+   "src": "images/d18737038ff9.webp"
+  },
+  {
+   "id": "b76",
+   "type": "text",
+   "html": "<p><em><strong>EF-21 Thunder Hawk (2031-Present)</strong></em></p>\n<ul>\n<li>Joint Vennsan-Korean Electronic Attack variant of the base F-21.</li>\n<li>An upgraded S-Guard Electronic Warfare suite installed</li>\n<li>Rear cockpit dedicated to Electronic Warfare Officer (EWO) with three MFD&#39;s</li>\n<li>Wingtip electronic warfare pods installed</li>\n<li>Mid band jamming pod capabilities</li>\n<li>(2033-) A navalized variant also operates off of the Horizon and Pacifica class carriers</li>\n</ul>\n<hr>\n<p>Refueling Aircraft:</p>"
+  },
+  {
+   "id": "b77",
+   "type": "image",
+   "src": "images/5371983bf09b.webp"
+  },
+  {
+   "id": "b78",
+   "type": "text",
+   "html": "<p><em><strong>KC-12E Ranger (1998-Present)</strong></em></p>\n<ul>\n<li>Tanker Variant of the C-12 Ranger</li>\n<li>More Efficient Engines Installed Through Partnership With Lockheed Martin, Slightly Increasing Range</li>\n<li>(2020-) Dual point hose and drogue system installed</li>\n<li>(2020-) Variable Drag system installed for higher speed refueling</li>\n</ul>"
+  },
+  {
+   "id": "b79",
+   "type": "image",
+   "src": "images/093d2dd62df0.webp"
+  },
+  {
+   "id": "b80",
+   "type": "text",
+   "html": "<p><em><strong>KC-30E Voyager (2009-Present)</strong></em></p>\n<ul>\n<li>Locally produced Vennsan designation for an A330 MRTT with two under-wing refuelling pods and an Aerial Refueling Boom System</li>\n<li>(2024-) Smart Tanker software installed for fully automated boom contact during EMCON operations</li>\n</ul>\n<hr>\n<p>Transport Aircraft:</p>"
+  },
+  {
+   "id": "b81",
+   "type": "image",
+   "src": "images/2b4972599a58.webp"
+  },
+  {
+   "id": "b82",
+   "type": "text",
+   "html": "<p><em><strong>C-12A Ranger (1990-2017)</strong></em></p>\n<ul>\n<li>Wing and fuselage sections locally produced</li>\n<li>Early vennsan avionics packages installed</li>\n<li>C-130E/H units undergoing upgrades to  Ranger standard, airframes subsequently renamed to C-12A</li>\n</ul>"
+  },
+  {
+   "id": "b83",
+   "type": "image",
+   "src": "images/dd9d4a8c0340.webp"
+  },
+  {
+   "id": "b84",
+   "type": "text",
+   "html": "<p><em><strong>C-12B+ Ranger (2012-Present)</strong></em></p>\n<ul>\n<li>Wing And Fuselage Sections Locally Produced</li>\n<li>Upgraded Vennsan Avionics Packages Installed</li>\n<li>Glass cockpit upgrade with lengthened C-130J fuselage standard on all airframes</li>\n<li>EVS system installed for low visibility landings</li>\n</ul>\n<hr>\n<p>VIP Aircraft:</p>"
+  },
+  {
+   "id": "b85",
+   "type": "image",
+   "src": "images/65f822460acc.webp"
+  },
+  {
+   "id": "b86",
+   "type": "text",
+   "html": "<p><em><strong>VT-1 Streamer (2010-2033)</strong></em></p>\n<ul>\n<li>VIP Transport for Vennsan Government Officials</li>\n<li>Fitted with a Vennsan made Electronic Warfare and Detection Suite.</li>\n<li>A French-Vennsan Modified Secured Communications Suite (SCS) installed</li>\n</ul>"
+  },
+  {
+   "id": "b87",
+   "type": "image",
+   "src": "images/277d56d12ede.webp"
+  },
+  {
+   "id": "b88",
+   "type": "text",
+   "html": "<p><em><strong>VT-40 Streamer II (2033-Present)</strong></em></p>\n<ul>\n<li>Replaces the VT-1 fleet.</li>\n<li>Features a military grade encrypted communications suite</li>\n<li>Engines shielded and exhaust cooled to minimize IR signature</li>\n<li>Commercial transponders modified to spoof civilian traffic identifiers</li>\n</ul>\n<hr>\n<p>Maritime Patrol Aircraft:</p>"
+  },
+  {
+   "id": "b89",
+   "type": "image",
+   "src": "images/e433391f0159.webp"
+  },
+  {
+   "id": "b90",
+   "type": "text",
+   "html": "<p><strong>P-1A Atlas (2016-Present)</strong></p>\n<ul>\n<li>Vennsan designation of the Japanese Kawasaki P-1 airframe</li>\n<li>Indigenous acoustics suite, sonobuoy dispenser, and tail MAD boom installed</li>\n<li>(2020-) Underwing hardpoints integrated for MSM-92 Thresher anti-ship missiles</li>\n</ul>\n<hr>\n<p>UAV&#39;s:</p>"
+  },
+  {
+   "id": "b91",
+   "type": "image",
+   "src": "images/56bfe62eed44.webp"
+  },
+  {
+   "id": "b92",
+   "type": "text",
+   "html": "<p><em><strong>AQ-80 F</strong>unayūrei</em>** <em><strong>(2028-Present)</strong></em></p>\n<ul>\n<li>The name was picked for the Taiwan conflict, and after the vengeful might of the GSPA</li>\n<li>VEYE Wide Area Maritime Surveillance radar installed with the capability to track over 1,000 surface targets simultaneously</li>\n<li>(2031-) Internal bay modified to dispense and monitor sonobuoys and standoff naval munitions</li>\n<li>Satellite link installed to Ka band for real time video streaming</li>\n</ul>"
+  },
+  {
+   "id": "b93",
+   "type": "image",
+   "src": "images/59d0214d2325.webp"
+  },
+  {
+   "id": "b94",
+   "type": "text",
+   "html": "<p><em><strong>FQ-1A Vanguard (2030-Present)</strong></em></p>\n<ul>\n<li>Stealth design intended to fly alongside manned fighters as a loyal wingman CCA</li>\n<li>Modular nose cone capable of housing IRST sensors, an electronic jamming pod, or a kinetic warhead</li>\n<li>(2032-) Capable of Rocket Assisted launch from standard shipping containers, allowing deployment from austere locations or small ship decks</li>\n</ul>\n<hr>\n<p><strong>Rotary Wing Aircraft:</strong></p>\n<p>Attack Helicopters:</p>"
+  },
+  {
+   "id": "b95",
+   "type": "image",
+   "src": "images/5f8b1a6b29ec.webp"
+  },
+  {
+   "id": "b96",
+   "type": "text",
+   "html": "<p><em><strong>AH-20A Alligator (2010-2028)</strong></em></p>\n<ul>\n<li>Vennsas First Indigenous Attack/Scout Helicopter</li>\n<li>Vennsan made twin VT-650 turboshaft engines installed</li>\n<li>First use of the Vennsan &quot;Hunter&quot; family series of FCS</li>\n</ul>"
+  },
+  {
+   "id": "b97",
+   "type": "image",
+   "src": "images/e474d424f1e8.webp"
+  },
+  {
+   "id": "b98",
+   "type": "text",
+   "html": "<p><em><strong>AH-20B Alligator (2014-Present)</strong></em></p>\n<ul>\n<li>Vennsan Hunter III FCR system installed on all airframes</li>\n<li>Vennsan upgraded twin VT-700 turboshaft engines installed</li>\n<li>Composite armor plating installed around the cockpit and engine nacelles</li>\n</ul>"
+  },
+  {
+   "id": "b99",
+   "type": "image",
+   "src": "images/c1201c380d8c.webp"
+  },
+  {
+   "id": "b100",
+   "type": "text",
+   "html": "<p><em><strong>AH-20D Alligator (2032-Present)</strong></em></p>\n<ul>\n<li>Vennsan upgraded twin VT-700A1 turboshaft engines installed</li>\n<li>Composite armor plating installed around the cockpit and engine nacelles</li>\n<li>Manned Unmanned Teaming Level 4 capability</li>\n<li>Hunter IV mast mounted radar installed, capable of detecting periscopes and small naval targets in high clutter environments</li>\n<li>Integration of the new Hellstrike missiles capable of 25km standoff strike ranges</li>\n</ul>\n<hr>\n<p>Recon Helicopters:</p>"
+  },
+  {
+   "id": "b101",
+   "type": "image",
+   "src": "images/fb8d6a00f48d.webp"
+  },
+  {
+   "id": "b102",
+   "type": "text",
+   "html": "<p><em><strong>RQH-1A Knight (2023-Present)</strong></em></p>\n<ul>\n<li>Unmanned RH-1 replacing all previous plans for a manned model</li>\n<li>(2032-) Fully integrated with the AH-20D Alligator and AH-64E Apaches</li>\n<li>An Apache or Alligator gunner can take control of the Knight&#39;s sensors to peek over ridges</li>\n</ul>"
+  },
+  {
+   "id": "b103",
+   "type": "image",
+   "src": "images/32ca26277a44.webp"
+  },
+  {
+   "id": "b104",
+   "type": "text",
+   "html": "<p><em><strong>RQH-1M Knight (2034-Present)</strong></em></p>\n<ul>\n<li>Completely rebuilt RQH-1 supporting full autonomous mission sets</li>\n<li>Fully integrated with the AH-20D Alligator and AH-64E Apaches</li>\n<li>An Apache or Alligator gunner can take control of the Knight&#39;s sensors to peek over ridges</li>\n</ul>\n<hr>\n<p>Transport Helicopters:</p>"
+  },
+  {
+   "id": "b105",
+   "type": "image",
+   "src": "images/b6bdda7c39b9.webp"
+  },
+  {
+   "id": "b106",
+   "type": "text",
+   "html": "<p><em><strong>CH-101A Dolphin (2015-Present)</strong></em></p>\n<ul>\n<li>Baseline heavy transport and utility variant of the 101 series Helicopter.</li>\n<li>&quot;Orion&quot; Glass Cockpit and Avionics suite installed as standardization with other Vennsan Systems</li>\n<li>Locally produced Vennsan turboshaft engines and composite armor plating installed</li>\n<li>Reinforced rear ramp and widened cargo floor installed</li>\n</ul>\n<hr>\n<p>Utility Helicopters:</p>"
+  },
+  {
+   "id": "b107",
+   "type": "image",
+   "src": "images/c0549d60594e.webp"
+  },
+  {
+   "id": "b108",
+   "type": "text",
+   "html": "<p><em><strong>CH-17B Gryphon (2003-Present)</strong></em></p>\n<ul>\n<li>Unmodified Hips had been operated since 1992</li>\n<li>The Baseline model for Utility and Transport CH-17&#39;s</li>\n<li>Shares less than 50% commonality with the Mi-17, with common parts being locally procured</li>\n<li>Replaced original Russian engines with twin Vennsan ZT-550 Engines</li>\n<li>Original drivetrain and rotary blades replaced</li>\n<li>&quot;Orion&quot; Glass Cockpit and Avionics suite installed</li>\n<li>(2026-) Rear ramp widened and floor reinforced to accommodate the JLTV</li>\n<li>(2023-) Digital Fly By Wire flight control system replaces hydraulic linkages</li>\n</ul>\n<hr>\n<p><strong>Naval Ships:</strong></p>\n<p>Aircraft Carrier:</p>"
+  },
+  {
+   "id": "b109",
+   "type": "image",
+   "src": "images/57d719e80ae8.webp"
+  },
+  {
+   "id": "b110",
+   "type": "text",
+   "html": "<p><em><strong>VS “Pacifica” Aircraft Carrier (2011-Present)</strong></em></p>\n<p><em><strong>(Non-nuclear powered Charles De Gaulle Sub-class)</strong></em><br>Displacement: 42,500 Tons<br>Length: 857 ft 11 in (261.5 m)<br>Beam: 211 ft 2 in (64.36 m)<br>Aircraft: 40</p>\n<ul>\n<li>First generation design limitations and the cost of further modernization led to its scheduled retirement in late 2035</li>\n<li>Her sister ship, the VS Resolute, was built without these design limitations</li>\n</ul>"
+  },
+  {
+   "id": "b111",
+   "type": "image",
+   "src": "images/4cb5c96fbead.webp"
+  },
+  {
+   "id": "b112",
+   "type": "text",
+   "html": "<p><em><strong>VS &quot;Horizon&quot; Supercarrier (2035-Present)</strong></em></p>\n<p>Displacement: 80,000 Tons</p>\n<p>Length: 316 m (1,036 ft 9 in)</p>\n<p>Beam: 73 m (239 ft 6 in)</p>\n<p>Aircraft: 60+</p>\n<hr>\n<p>Helicopter Carriers:</p>"
+  },
+  {
+   "id": "b113",
+   "type": "image",
+   "src": "images/4a24df5ca2c0.webp"
+  },
+  {
+   "id": "b114",
+   "type": "text",
+   "html": "<p><em><strong>VS &quot;Unidad&quot; helicopter Carrier (1999-Present)</strong></em></p>\n<p>Displacement: 18,800 tons<br>Length: 199 m (652 ft 11 in)<br>Beam: 35 m (114 ft 9 in)<br>Draft: 7 m (23 ft 0 in)</p>\n<ul>\n<li><em>(2032-)</em> CVL-U Refit consists of radar upgrades, counter UAV weapons and a single short EMALS for drone operations.</li>\n</ul>\n<hr>\n<p>Amphibious Ships:</p>"
+  },
+  {
+   "id": "b115",
+   "type": "image",
+   "src": "images/9460d8d966c7.webp"
+  },
+  {
+   "id": "b116",
+   "type": "text",
+   "html": "<p><em><strong>&quot;Yoselin Garcia&quot; Class LPD (1995-2031)</strong></em></p>\n<p><em><strong>(San Giorgio sub-class)</strong></em></p>\n<p>Displacement: 8,500 Tons<br>Length: 147. 2 m (482 ft 11 in)<br>Beam: 23 m (75 ft 5 in)<br>Draft: 6 m (19 ft 8 in)</p>"
+  },
+  {
+   "id": "b117",
+   "type": "image",
+   "src": "images/1e7a0c39139b.webp"
+  },
+  {
+   "id": "b118",
+   "type": "text",
+   "html": "<p><em><strong>&quot;Jean M. Katz&quot; Class LPD (2002-Present)</strong></em></p>\n<p>Displacement: 16,400 Tons</p>\n<p>Length: 186.4 m (611 ft 6 in)</p>\n<p>Beam: 26.1 m (85 ft 7 in)</p>\n<p>Draft: 5.94 m (19 ft 6 in)</p>\n<ul>\n<li>(2031-) Flight II upgrades include upgraded radars, troop arrangement, and an enlarged hull, allowing for an aviation hangar to be installed which brings classification to LPD instead of LSD.</li>\n</ul>\n<hr>\n<p>Destroyers:</p>"
+  },
+  {
+   "id": "b119",
+   "type": "image",
+   "src": "images/fb1600dedbdf.webp"
+  },
+  {
+   "id": "b120",
+   "type": "text",
+   "html": "<p><em><strong>&quot;Independence&quot; Class Destroyer (1997-2036)</strong></em></p>\n<p>Displacement: 6,600 Tons<br>Length: 147.7 m (484 ft 7 in)<br>Beam: 18.6 m (61 ft 0 in)<br>Draft: 4.95 m (16 ft 3 in)</p>\n<p>VLS Cells: 48</p>"
+  },
+  {
+   "id": "b121",
+   "type": "image",
+   "src": "images/b36a456e8e02.webp"
+  },
+  {
+   "id": "b122",
+   "type": "text",
+   "html": "<p><em><strong>&quot;Vennsa&quot; Class Destroyer (2019-Present)</strong></em></p>\n<p>Displacement: 10,200 Tons<br>Length: 170 m (557 ft 9 in)<br>Beam: 21.4 m (70 ft 3 in)<br>Draft: 6.25 m (20 ft 6 in)</p>\n<p>VLS Cells: 90</p>\n<hr>\n<p>Frigates:</p>"
+  },
+  {
+   "id": "b123",
+   "type": "image",
+   "src": "images/aa2a1f7037c2.webp"
+  },
+  {
+   "id": "b124",
+   "type": "text",
+   "html": "<p><em><strong>&quot;Admiral Alcántara&quot; Class Frigate (1989-2025)</strong></em></p>\n<p>Displacement: 3,160 Tons<br>Length: 138.8 m (455 ft 5 in)<br>Beam: 14.3 m (46 ft 11 in)<br>Draft: 6.6 m (21 ft 8 in)</p>\n<hr>\n<p>Corvettes:</p>"
+  },
+  {
+   "id": "b125",
+   "type": "image",
+   "src": "images/b7fef422a93d.webp"
+  },
+  {
+   "id": "b126",
+   "type": "text",
+   "html": "<p><em><strong>&quot;Sabre&quot; Class Corvette (1991-2028)</strong></em></p>\n<p>Displacement: 1,100 Tons<br>Length: 80 m (262 ft 6 in)<br>Beam: 10.3 m (33 ft 10 in)<br>Draft: 5.3 m (17 ft 5 in)</p>"
+  },
+  {
+   "id": "b127",
+   "type": "image",
+   "src": "images/2cc1309e5a63.webp"
+  },
+  {
+   "id": "b128",
+   "type": "text",
+   "html": "<p><em><strong>&quot;Sabre II&quot; Class Corvette (2033-Present)</strong></em></p>\n<p>Displacement: 3,200 Tons<br>Length: 110 m (360 ft 10 in)<br>Beam: 14.4 m (47 ft 2 in)<br>Draft: 5.5 m (18 ft 0 in)</p>\n<hr>\n<p>Mine Warfare:</p>"
+  },
+  {
+   "id": "b129",
+   "type": "image",
+   "src": "images/d2b635026ca7.webp"
+  },
+  {
+   "id": "b130",
+   "type": "text",
+   "html": "<p><em><strong>&quot;Sword&quot; Class MCMV (1996-2027)</strong></em></p>\n<p>Displacement: 580 Tons<br>Length: 51.6 m (169 ft 3 in)<br>Beam: 8.9 m (29 ft 2 in)<br>Draft: 3.8 m (12 ft 6 in)</p>\n<hr>\n<p>Offshore Patrol Vessels:</p>"
+  },
+  {
+   "id": "b131",
+   "type": "image",
+   "src": "images/e0df536a5266.webp"
+  },
+  {
+   "id": "b132",
+   "type": "text",
+   "html": "<p><em><strong>&quot;Redeem&quot; Class Patrol Vessel (1970-2026)</strong></em></p>\n<p>Displacement: 996 Tons</p>\n<p>Length: 240 ft (73 m)</p>\n<p>Beam: 30 ft (9.1 m)</p>\n<p>Draft: 9 ft (2.7 m)</p>\n<hr>\n<p>Submarines:</p>"
+  },
+  {
+   "id": "b133",
+   "type": "image",
+   "src": "images/89c595faa10d.webp"
+  },
+  {
+   "id": "b134",
+   "type": "text",
+   "html": "<p><em><strong>&quot;Kalon&quot; Class Nuclear Attack Submarine (2012-Present)</strong></em></p>\n<p>***(<strong>Suffren class inspired)</strong>*</p>\n<p>Displacement: 4,765 Tons<br>Length: 99.5 m (326 ft 5 in)<br>Beam: 8.8 m (28 ft 10 in)<br>Draft: 7.3 m (23 ft 11 in)</p>"
+  },
+  {
+   "id": "b135",
+   "type": "image",
+   "src": "images/c108f33586c4.webp"
+  },
+  {
+   "id": "b136",
+   "type": "text",
+   "html": "<p><em><strong>&quot;Sovereign&quot; Class Attack Submarine (2016-Present)</strong></em></p>\n<p><em><strong>(Dosan Ahn Changho Sub-Class)</strong></em></p>\n<p>Displacement: 3,600 tons</p>\n<p>Length: 89.3 m (292 ft 11 in)</p>\n<p>Beam: 9.6 m (31 ft 5 in)</p>\n<p>Draft: 7.7 m (25 ft 3 in)</p>\n<hr>\n<p><strong>Ground Vehicles:</strong></p>\n<p>Tanks:</p>"
+  },
+  {
+   "id": "b137",
+   "type": "image",
+   "src": "images/5d49c440e75b.webp"
+  },
+  {
+   "id": "b138",
+   "type": "text",
+   "html": "<p><em><strong>T-1 &quot;Sentinel&quot; Main Battle Tank (2000-2027)</strong></em></p>\n<ul>\n<li>Laser Range Finder and FCS Produced In Collaboration With SAGEM</li>\n<li>First Generation Night Vision Sensors</li>\n<li>Vennsan licensed Ceramic/Composite Blocks Installed</li>\n<li>Hull Made Locally Through multiple Vennsan Defense Firms</li>\n<li>First Generation T-1&#39;s Installed With Licensed 105 mm Main Gun</li>\n</ul>"
+  },
+  {
+   "id": "b139",
+   "type": "image",
+   "src": "images/f54758e0e023.webp"
+  },
+  {
+   "id": "b140",
+   "type": "text",
+   "html": "<p><em><strong>T-1A2 &quot;Sentinel&quot; Main Battle Tank (2016-Present)</strong></em></p>\n<ul>\n<li>Laser Range Finder and FCS Produced In Collaboration With SAGEM</li>\n<li>Second Generation Night Vision Sensors</li>\n<li>Vennsan licensed Ceramic/Composite Blocks Installed</li>\n<li>Hull Made Locally Through multiple Vennsan Defense Firms</li>\n<li>Upgraded Rheinmetall 120mm Gun installed</li>\n</ul>"
+  },
+  {
+   "id": "b141",
+   "type": "image",
+   "src": "images/99356731a298.webp"
+  },
+  {
+   "id": "b142",
+   "type": "text",
+   "html": "<p><em><strong>T-1A3 &quot;Sentinel&quot; Main Battle Tank (2032-Present)</strong></em></p>\n<ul>\n<li>Laser Range Finder and FCS Produced In Collaboration With SAGEM</li>\n<li>Second Generation Night Vision Sensors</li>\n<li>Vennsan licensed Ceramic/Composite Blocks Installed</li>\n<li>Hull Made Locally Through multiple Vennsan Defense Firms</li>\n<li>Unmanned turret installed with an armored crew capsule in the hull</li>\n<li>Main gun upgraded with an autoloader</li>\n<li>Iron Curtain Active Protection System flush mounted onto the turret armor</li>\n<li>Hybrid electric drive mode capability for Silent Watch operations and lower thermal signatures</li>\n</ul>\n<hr>\n<p>AFV&#39;s:</p>"
+  },
+  {
+   "id": "b143",
+   "type": "image",
+   "src": "images/45ef09e36e9b.webp"
+  },
+  {
+   "id": "b144",
+   "type": "text",
+   "html": "<p><em><strong>VS-25 Viper IFV/APC (2032-Present)</strong></em></p>\n<ul>\n<li>Fitted with the Iron Fist APS</li>\n<li>Unmanned 30mm turret installed</li>\n<li>Airburst programmable ammunition capability for engaging drones and infantry behind cover</li>\n<li>Vennsan made Amphibious waterjets installed</li>\n</ul>\n<hr>\n<p>Air Defense systems:</p>"
+  },
+  {
+   "id": "b145",
+   "type": "image",
+   "src": "images/569d43fde1e4.webp"
+  },
+  {
+   "id": "b146",
+   "type": "text",
+   "html": "<p><strong>Lanza NG (1999-Present)</strong></p>\n<ul>\n<li>Ground launched short to medium SAM variant of the original Lanza I/II/III missiles</li>\n<li>Carried on a basic 8x8 mobile TEL truck within quad canister pods</li>\n<li>Maximum engagement range of 10-27nmi with a maximum ceiling of 50,000 feet depending on variant</li>\n</ul>"
+  },
+  {
+   "id": "b147",
+   "type": "image",
+   "src": "images/1ed930ac1e55.webp"
+  },
+  {
+   "id": "b148",
+   "type": "text",
+   "html": "<p><strong>HELWS-1 Shield (2030-Present)</strong></p>\n<ul>\n<li>First Vennsan counter UAV laser weapon system</li>\n<li>Indigenous 100kw fiber laser installed</li>\n<li>EO/IR tracking and beam director turret installed</li>\n<li>Mounted on mobile containerized platforms and heavy 8x8 tactical trucks</li>\n</ul>\n<hr>"
+  }
+ ],
+ "v": 1796513336634,
+ "by": "mxb1njdpe7qsm"
+}

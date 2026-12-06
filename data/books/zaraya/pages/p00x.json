@@ -1,0 +1,11 @@
+{
+ "blocks": [
+  {
+   "id": "b0",
+   "type": "text",
+   "html": "<p>Length: 17.62 m</p>\n<p>Wingspan: 12.91 m</p>\n<p>Height: 5.0 m</p>\n<p>Wing area: 46.1 m2</p>\n<p>Empty weight: 27,800 lbs</p>\n<p>Gross weight: 39k lbs</p>\n<p>Max takeoff weight: 61k lbs</p>\n<p>Internal fuel : 13k lbs</p>\n<p>Internal powerplant: 2x 12k lbf thrust each dry, 20k lbf with afterburner</p>\n<p>Max speed: Mach 1.9</p>\n<p>Supercruise speed: Mach 1.05 with six air to air missiles</p>\n<p>Range: 1200 nmi</p>\n<p>Combat range: 700 nmi</p>\n<p>Ferry range: 2500 nmi</p>\n<p>Surface ceiling: 52k ft</p>\n<p>Rate of climb: 58k ft/per minute</p>\n<p>Wing load: 75 lb/ per sq ft</p>\n<p>Thrust to weight: 1.02</p>\n<p>Gun: 1x 30 mm autocanon with 145 rounds</p>\n<p>Max hard points: 12 external hardpoints, one on each wingtip, three under each wing, two under fuselage and one under each air intake</p>\n<p>Avionics:</p>\n<ul>\n<li><p>ECRS Mk2</p>\n</li>\n<li><p>Northrop Grumman/ITT ALQ-165 self-protection jammer system</p>\n</li>\n<li><p>BAE Systems AN/ALE-55 towed decoy</p>\n</li>\n<li><p>Thales/SAGEM Optronique Secteur Frontal Infrared search and track system</p>\n</li>\n<li><p>Sniper ATP</p>\n</li>\n</ul>\n<p>A single seat Carrier Fighter with traditional horizontal stabilizers and wing configuration but with frontal canards. It&#39;s air intakes sit below the cockpit with rectangular, variable geometry air intakes with internal computer controlled ramps. They sit just in front of the trapezoidal mid mounted slightly swept wings.</p>"
+  }
+ ],
+ "v": 1796513336634,
+ "by": "mxb1njdpe7qsm"
+}

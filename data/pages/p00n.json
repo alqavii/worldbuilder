@@ -1,0 +1,71 @@
+{
+ "blocks": [
+  {
+   "id": "b0",
+   "type": "text",
+   "html": "<p><strong>North America:</strong></p>\n<p><strong>Positive:</strong></p>"
+  },
+  {
+   "id": "b1",
+   "type": "image",
+   "src": "images/cf4ad6a4b786.webp"
+  },
+  {
+   "id": "b2",
+   "type": "text",
+   "html": "<p>Canada</p>\n<p>Description:</p>\n<p>The Republic of Vennsa and Canada have had a</p>"
+  },
+  {
+   "id": "b3",
+   "type": "image",
+   "src": "images/4973899559fe.webp"
+  },
+  {
+   "id": "b4",
+   "type": "text",
+   "html": "<p>The Republic of Costa Rica</p>"
+  },
+  {
+   "id": "b5",
+   "type": "image",
+   "src": "images/18e4ba0c5dee.webp"
+  },
+  {
+   "id": "b6",
+   "type": "text",
+   "html": "<p>The Republic of Guatemala</p>"
+  },
+  {
+   "id": "b7",
+   "type": "image",
+   "src": "images/f36440db2134.webp"
+  },
+  {
+   "id": "b8",
+   "type": "text",
+   "html": "<p>The Republic of Panama</p>"
+  },
+  {
+   "id": "b9",
+   "type": "image",
+   "src": "images/50fba0714f81.webp"
+  },
+  {
+   "id": "b10",
+   "type": "text",
+   "html": "<p>The United Mexican States</p>"
+  },
+  {
+   "id": "b11",
+   "type": "image",
+   "src": "images/aa6341a7fb14.webp"
+  },
+  {
+   "id": "b12",
+   "type": "text",
+   "html": "<p>The United States of America</p>\n<p><strong>Neutral:</strong></p>\n<p>Antigua and Barbuda</p>\n<p>Barbados</p>\n<p>Belize</p>\n<p>The Commonwealth of The Bahamas</p>\n<p>The Commonwealth of Dominica</p>\n<p>The Dominican Republic</p>\n<p>The Federation of Saint Kitts and Nevis</p>\n<p>Grenada</p>\n<p>Jamaica</p>\n<p>The Republic of El Salvador</p>\n<p>The Republic of Haiti</p>\n<p>The Republic of Honduras</p>\n<p>The Republic of Trinidad and Tobago</p>\n<p>Saint Lucia</p>\n<p>Saint Vincent and the Grenadines</p>\n<p><strong>Hostile:</strong></p>\n<p>The Republic of Cuba</p>\n<p>The Republic of Nicaragua</p>\n<hr>\n<p><strong>South America:</strong></p>\n<p><strong>Positive:</strong></p>\n<p>The Federative Republic of Brazil</p>\n<p>The Republic of Chile</p>\n<p>The Republic of Colombia</p>\n<p>The Republic of Paraguay</p>\n<p><strong>Neutral:</strong></p>\n<p>The Argentine Republic</p>\n<p>The Bolivarian Republic of Venezuela</p>\n<p>The Co-operative Republic of Guyana</p>\n<p>The Oriental Republic of Uruguay</p>\n<p>The Plurinational State of Bolivia</p>\n<p>The Republic of Ecuador</p>\n<p>The Republic of Peru</p>\n<p>The Republic of Suriname</p>\n<p><strong>Hostile:</strong></p>\n<p>None</p>\n<hr>\n<p><strong>Europe:</strong></p>\n<p><strong>Positive:</strong></p>\n<p>The Czech Republic</p>\n<p>The Federal Republic of Germany</p>\n<p>The French Republic</p>\n<p>Georgia</p>\n<p>The Grand Duchy of Luxembourg</p>\n<p>Iceland</p>\n<p>Ireland</p>\n<p>The Italian Republic</p>\n<p>The Kingdom of Belgium</p>\n<p>The Kingdom of Denmark</p>\n<p>The Kingdom of the Netherlands</p>\n<p>The Kingdom of Norway</p>\n<p>The Kingdom of Spain</p>\n<p>The Kingdom of Sweden</p>\n<p>The Portuguese Republic</p>\n<p>The Republic of Albania</p>\n<p>The Republic of Estonia</p>\n<p>The Republic of Finland</p>\n<p>The Republic of Latvia</p>\n<p>The Republic of Lithuania</p>\n<p>The Republic of Moldova</p>\n<p>The Republic of Poland</p>\n<p>Romania</p>\n<p>Ukraine</p>\n<p>The United Kingdom of Great Britain and Northern Ireland</p>\n<p><strong>Neutral:</strong></p>\n<p>Bosnia and Herzegovina</p>\n<p>The Hellenic Republic</p>\n<p>The Holy See</p>\n<p>Hungary</p>\n<p>Montenegro</p>\n<p>The Most Serene Republic of San Marino</p>\n<p>The Principality of Andorra</p>\n<p>The Principality of Liechtenstein</p>\n<p>The Principality of Monaco</p>\n<p>The Republic of Armenia</p>\n<p>The Republic of Austria</p>\n<p>The Republic of Azerbaijan</p>\n<p>The Republic of Bulgaria</p>\n<p>The Republic of Croatia</p>\n<p>The Republic of Cyprus</p>\n<p>The Republic of Kosovo</p>\n<p>The Republic of Malta</p>\n<p>The Republic of North Macedonia</p>\n<p>The Republic of Serbia</p>\n<p>The Republic of Slovenia</p>\n<p>The Slovak Republic</p>\n<p>The Swiss Confederation</p>\n<p><strong>Hostile:</strong></p>\n<p>The Republic of Belarus</p>\n<p>The Russian Federation</p>\n<hr>\n<p><strong>Asia:</strong></p>\n<p><strong>Positive:</strong></p>\n<p>The Democratic Republic of Timor-Leste</p>\n<p>Japan</p>\n<p>The Republic of China (Taiwan)</p>\n<p>The Republic of Indonesia</p>\n<p>The Republic of Korea</p>\n<p>The Republic of the Philippines</p>\n<p>The Republic of Singapore</p>\n<p>The Socialist Republic of Viet Nam</p>\n<p><strong>Neutral:</strong></p>\n<p>The Democratic Socialist Republic of Sri Lanka</p>\n<p>The Federal Democratic Republic of Nepal</p>\n<p>The Islamic Republic of Pakistan</p>\n<p>The Kingdom of Bhutan</p>\n<p>The Kingdom of Cambodia</p>\n<p>The Kingdom of Thailand</p>\n<p>The Kyrgyz Republic</p>\n<p>The Lao People&#39;s Democratic Republic</p>\n<p>Malaysia</p>\n<p>Mongolia</p>\n<p>The Nation of Brunei, the Abode of Peace</p>\n<p>The People&#39;s Republic of Bangladesh</p>\n<p>The Republic of India</p>\n<p>The Republic of Kazakhstan</p>\n<p>The Republic of Maldives</p>\n<p>The Republic of Tajikistan</p>\n<p>The Republic of Uzbekistan</p>\n<p>Turkmenistan</p>\n<p><strong>Hostile:</strong></p>\n<p>The Democratic People&#39;s Republic of Korea</p>\n<p>The Islamic Emirate of Afghanistan</p>\n<p>The People&#39;s Republic of China</p>\n<p>The Republic of the Union of Myanmar</p>\n<hr>\n<p><strong>Middle East:</strong></p>\n<p><strong>Positive:</strong></p>\n<p>The Arab Republic of Egypt</p>\n<p>The Hashemite Kingdom of Jordan</p>\n<p>The Republic of Türkiye</p>\n<p>The State of Kuwait</p>\n<p>The United Arab Emirates</p>\n<p><strong>Neutral:</strong></p>\n<p>The Kingdom of Bahrain</p>\n<p>The Kingdom of Saudi Arabia</p>\n<p>The Lebanese Republic</p>\n<p>The Republic of Iraq</p>\n<p>The Republic of Yemen</p>\n<p>The State of Israel</p>\n<p>The State of Palestine</p>\n<p>The State of Qatar</p>\n<p>The Sultanate of Oman</p>\n<p>The Syrian Arab Republic</p>\n<p><strong>Hostile:</strong></p>\n<p>The Islamic Republic of Iran</p>\n<hr>\n<p><strong>Africa:</strong></p>\n<p><strong>Positive:</strong></p>\n<p>The Kingdom of Eswatini</p>\n<p>The Kingdom of Morocco</p>\n<p>The Republic of Djibouti</p>\n<p>The Republic of Ghana</p>\n<p>The Republic of Kenya</p>\n<p><strong>Neutral:</strong></p>\n<p>The Democratic Republic of the Congo</p>\n<p>The Democratic Republic of São Tomé and Príncipe</p>\n<p>The Federal Democratic Republic of Ethiopia</p>\n<p>The Federal Republic of Nigeria</p>\n<p>The Federal Republic of Somalia</p>\n<p>The Gabonese Republic</p>\n<p>The Islamic Republic of Mauritania</p>\n<p>The Kingdom of Lesotho</p>\n<p>The People&#39;s Democratic Republic of Algeria</p>\n<p>The Republic of Angola</p>\n<p>The Republic of Benin</p>\n<p>The Republic of Botswana</p>\n<p>The Republic of Burundi</p>\n<p>The Republic of Cabo Verde</p>\n<p>The Republic of Cameroon</p>\n<p>The Republic of Chad</p>\n<p>The Republic of the Congo</p>\n<p>The Republic of Côte d&#39;Ivoire</p>\n<p>The Republic of Equatorial Guinea</p>\n<p>The Republic of The Gambia</p>\n<p>The Republic of Guinea</p>\n<p>The Republic of Guinea-Bissau</p>\n<p>The Republic of Liberia</p>\n<p>The Republic of Madagascar</p>\n<p>The Republic of Malawi</p>\n<p>The Republic of Mauritius</p>\n<p>The Republic of Mozambique</p>\n<p>The Republic of Namibia</p>\n<p>The Republic of Rwanda</p>\n<p>The Republic of Senegal</p>\n<p>The Republic of Seychelles</p>\n<p>The Republic of Sierra Leone</p>\n<p>The Republic of South Africa</p>\n<p>The Republic of South Sudan</p>\n<p>The Republic of the Sudan</p>\n<p>The Republic of Tunisia</p>\n<p>The Republic of Uganda</p>\n<p>The Republic of Zambia</p>\n<p>The Republic of Zimbabwe</p>\n<p>The State of Libya</p>\n<p>The Togolese Republic</p>\n<p>The Union of the Comoros</p>\n<p>The United Republic of Tanzania</p>\n<p><strong>Hostile:</strong></p>\n<p>Burkina Faso</p>\n<p>The Central African Republic</p>\n<p>The Republic of Mali</p>\n<p>The Republic of the Niger</p>\n<p>The State of Eritrea</p>\n<hr>\n<p><strong>Oceania:</strong></p>\n<p><strong>Positive:</strong></p>\n<p>The Commonwealth of Australia</p>\n<p>The Federated States of Micronesia</p>\n<p>The Independent State of Papua New Guinea</p>\n<p>New Zealand</p>\n<p>The Republic of Fiji</p>\n<p>The Republic of the Marshall Islands</p>\n<p>The Republic of Palau</p>\n<p>Tuvalu</p>\n<p><strong>Neutral:</strong></p>\n<p>The Independent State of Samoa</p>\n<p>The Kingdom of Tonga</p>\n<p>The Republic of Kiribati</p>\n<p>The Republic of Nauru</p>\n<p>The Republic of Vanuatu</p>\n<p>Solomon Islands</p>\n<p><strong>Hostile:</strong></p>\n<p>None</p>\n<hr>"
+  }
+ ],
+ "v": 1796513336634,
+ "by": "mxb1njdpe7qsm"
+}

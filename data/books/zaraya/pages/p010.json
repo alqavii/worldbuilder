@@ -1,0 +1,11 @@
+{
+ "blocks": [
+  {
+   "id": "b0",
+   "type": "text",
+   "html": "<p><strong>Air to Air</strong></p>\n<p>Imports:</p>\n<p>AIM9s, AIM7s, IRIS-Ts, Meteors</p>\n<p><strong>Air to Surface</strong></p>\n<p>Imports:</p>\n<p>SEAD/DEAD:</p>\n<p>HARM</p>\n<p>Bunker Busters:</p>\n<p>Storm Shadows</p>\n<p>General Strikes/CAS/Deep Strikes:</p>\n<p>Brimstone</p>\n<p>Indigenous:</p>\n<p>General Strikes/CAS/Deep Strikes (slightly heavier, eg for tanks):</p>\n<p>Arrow</p>\n<p><strong>Anti-Ship Missile</strong></p>\n<p>Indigenous:</p>\n<p>Air to Ship:</p>\n<p>Name: Khanda AO</p>\n<p>Sea Skimming (3m)</p>\n<p>Range: 60km</p>\n<p>SAPHE – Semi AP + HE</p>\n<p>Speed: 0.9 Mach</p>\n<p>Length: 4.4m</p>\n<p>Weight: 552kg</p>\n<p>Warhead: 145kg</p>\n<p>Targeting: Imaging Infrared</p>\n<p>Surface to Ship:</p>\n<p>Name: Khanda SO</p>\n<p>Just slightly bigger with range of 100km</p>\n<p>Ship to Ship:</p>\n<p>Name: Khanda</p>\n<p>VLS Launch – Cold Launch</p>\n<p><strong>Surface to Air</strong></p>"
+  }
+ ],
+ "v": 1796513336634,
+ "by": "mxb1njdpe7qsm"
+}

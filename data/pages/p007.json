@@ -1,0 +1,146 @@
+{
+ "blocks": [
+  {
+   "id": "b0",
+   "type": "image",
+   "src": "images/66ebfc4112b4.webp"
+  },
+  {
+   "id": "b1",
+   "type": "text",
+   "html": "<ol>\n<li>E (1960–1965)</li>\n</ol>\n<p>Party: Independent</p>\n<p>Biography:</p>\n<p>Presidential Summary:</p>\n<hr>"
+  },
+  {
+   "id": "b2",
+   "type": "image",
+   "src": "images/11aaac2067da.webp"
+  },
+  {
+   "id": "b3",
+   "type": "text",
+   "html": "<ol>\n<li>D (1965-1975)</li>\n</ol>\n<p>Party: SDL</p>\n<p>Biography:</p>\n<p>Presidential Summary:</p>\n<hr>"
+  },
+  {
+   "id": "b4",
+   "type": "image",
+   "src": "images/d78bcd9910c1.webp"
+  },
+  {
+   "id": "b5",
+   "type": "text",
+   "html": "<ol>\n<li>D (1975-1982)</li>\n</ol>\n<p>Party: NAP<br>Biography:<br>Presidential Summary: Dies in office</p>\n<hr>"
+  },
+  {
+   "id": "b6",
+   "type": "image",
+   "src": "images/33a65b77bd77.webp"
+  },
+  {
+   "id": "b7",
+   "type": "text",
+   "html": "<ol>\n<li>D (1982-1985)</li>\n</ol>\n<p>Party: NAP<br>Biography:<br>Presidential Summary:</p>\n<hr>"
+  },
+  {
+   "id": "b8",
+   "type": "image",
+   "src": "images/f9fec1a17c69.webp"
+  },
+  {
+   "id": "b9",
+   "type": "text",
+   "html": "<ol>\n<li>D (1985-1995)</li>\n</ol>\n<p>Party: SDL<br>Biography:<br>Presidential Summary:</p>\n<hr>"
+  },
+  {
+   "id": "b10",
+   "type": "image",
+   "src": "images/4221834896e0.webp"
+  },
+  {
+   "id": "b11",
+   "type": "text",
+   "html": "<ol>\n<li>D (1995-2000)</li>\n</ol>\n<p>Party: SDL<br>Biography:<br>Presidential Summary:</p>\n<hr>"
+  },
+  {
+   "id": "b12",
+   "type": "image",
+   "src": "images/10564dd8fb99.webp"
+  },
+  {
+   "id": "b13",
+   "type": "text",
+   "html": "<ol>\n<li>D (2000-2005)</li>\n</ol>\n<p>Party: NAP<br>Biography:<br>Presidential Summary:</p>\n<hr>"
+  },
+  {
+   "id": "b14",
+   "type": "image",
+   "src": "images/132a16882bf3.webp"
+  },
+  {
+   "id": "b15",
+   "type": "text",
+   "html": "<ol>\n<li>D (2005-2015)</li>\n</ol>\n<p>Party: NAP<br>Biography:<br>Presidential Summary:</p>\n<hr>"
+  },
+  {
+   "id": "b16",
+   "type": "image",
+   "src": "images/7c95b6f8d3a5.webp"
+  },
+  {
+   "id": "b17",
+   "type": "text",
+   "html": "<ol>\n<li>D (2015-2017)</li>\n</ol>\n<p>Party: SDL<br>Biography:<br>Presidential Summary: coalition collapses with PRA and DUP</p>\n<hr>"
+  },
+  {
+   "id": "b18",
+   "type": "image",
+   "src": "images/f074da07dbf5.webp"
+  },
+  {
+   "id": "b19",
+   "type": "text",
+   "html": "<ol>\n<li>D (2017-2018)</li>\n</ol>\n<p>Party: PRA<br>Biography:<br>Presidential Summary: removed over scandal with Chinese money</p>\n<hr>"
+  },
+  {
+   "id": "b20",
+   "type": "image",
+   "src": "images/e2b4a0b40d98.webp"
+  },
+  {
+   "id": "b21",
+   "type": "text",
+   "html": "<ol>\n<li>D (2018-2020)</li>\n</ol>\n<p>Party: NAP<br>Biography:<br>Presidential Summary: finishing term, loses election</p>\n<hr>"
+  },
+  {
+   "id": "b22",
+   "type": "image",
+   "src": "images/3683c8d813b9.webp"
+  },
+  {
+   "id": "b23",
+   "type": "text",
+   "html": "<ol>\n<li>D (2020-2022)</li>\n</ol>\n<p>Party: DUP</p>\n<p>Biography:</p>\n<p>Presidential Summary: vote of no confidence</p>\n<hr>"
+  },
+  {
+   "id": "b24",
+   "type": "image",
+   "src": "images/a6a93c720bec.webp"
+  },
+  {
+   "id": "b25",
+   "type": "text",
+   "html": "<ol>\n<li>D (2022-2030)</li>\n</ol>\n<p>Party: SDL<br>Biography:<br>Presidential Summary:</p>\n<hr>"
+  },
+  {
+   "id": "b26",
+   "type": "image",
+   "src": "images/f289a94a2cf6.webp"
+  },
+  {
+   "id": "b27",
+   "type": "text",
+   "html": "<ol>\n<li>W (2030-Present)</li>\n</ol>\n<p>Party: SDL</p>\n<p>Biography:</p>\n<p>Presidential Summary:</p>"
+  }
+ ],
+ "v": 1796513336634,
+ "by": "mxb1njdpe7qsm"
+}

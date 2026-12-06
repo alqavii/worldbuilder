@@ -482,10 +482,28 @@
         }
         return { city: best, dist: bd };
       };
+      /* rail segments by 1-cell grid square, sampled every half cell along each segment: a point within 0.3 of a
+         segment is within 0.55 of one of its samples, so the 3x3 squares around it hold every segment that can
+         match (testing every rail segment of the map for every building took seconds at start-up) */
+      const railHash = new Map();
+      for (let si = 0; si < railSegs.length; si++) {
+        const s = railSegs[si], n = Math.max(1, Math.ceil(Math.hypot(s[2] - s[0], s[3] - s[1]) / 0.5));
+        for (let k = 0; k <= n; k++) {
+          const key = (Math.floor(s[0] + (s[2] - s[0]) * k / n) + 2000) * 8192 + (Math.floor(s[1] + (s[3] - s[1]) * k / n) + 2000);
+          let arr = railHash.get(key);
+          if (!arr) { arr = []; railHash.set(key, arr); }
+          if (arr[arr.length - 1] !== si) arr.push(si);
+        }
+      }
       const nearRailCheck = (x, y) => {
-        for (let i = 0; i < railSegs.length; i++) {
-          const s = railSegs[i];
-          if (segDistSq(x, y, s[0], s[1], s[2], s[3]) < 0.09) return true;
+        const gx = Math.floor(x), gy = Math.floor(y);
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const arr = railHash.get((gx + dx + 2000) * 8192 + (gy + dy + 2000));
+          if (!arr) continue;
+          for (let i = 0; i < arr.length; i++) {
+            const s = railSegs[arr[i]];
+            if (segDistSq(x, y, s[0], s[1], s[2], s[3]) < 0.09) return true;
+          }
         }
         return false;
       };

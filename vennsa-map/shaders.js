@@ -47,7 +47,31 @@ uniform sampler2D uRelA,uRelB,uPal,uBlend,uEnv,uEnv2;
 uniform vec4 uFlags,uSun,uStyle;
 uniform ivec2 uMapI;
 uniform float uBorderPx,uShowBlend,uViewMode;
+/* PASS 0 is the whole terrain in one program. On Windows the browser hands shaders to Direct3D, whose compiler
+   took the best part of a minute (or longer) over it, long enough for Chrome to reset the GPU, so where float
+   render targets exist the same maths runs as four small programs that pass exact float results through
+   textures: 1 heights, 2 terrain surface (and where a city goes), 3 city picture, 4 final picture. */
+#ifndef PASS
+#define PASS 0
+#endif
+#if PASS==2
+layout(location=0) out vec4 o;layout(location=1) out vec4 o2;layout(location=2) out vec4 o3;
+#else
 out vec4 o;
+#endif
+#if PASS!=0
+uniform vec2 uFC,uIO; // uFC: this draw's pixel -> picture pixel; uIO: picture pixel -> intermediate texel
+/* the picture pixel, added up as integers: as a float add it can be folded into the view maths, and the
+   rounding would then depend on where a band starts */
+#define FC (vec2(ivec2(gl_FragCoord.xy)+ivec2(uFC))+.5)
+#endif
+#if PASS==2
+uniform sampler2D uIH;
+#elif PASS==3
+uniform sampler2D uIR,uIM;
+#elif PASS==4
+uniform sampler2D uIH,uIS,uIR,uIM,uIC;
+#endif
 const vec3 BLANK=vec3(206,202,193)/255.;
 
 int tl(usampler2D T,ivec2 i){return int(texelFetch(T,clamp(i,ivec2(0),uMapI-1),0).r);}
@@ -588,6 +612,7 @@ bool isUrbanK(int kd){return kd==11||kd==22||kd==23;}
 /* block-scale patch noise: urban edges interlock in whole patches instead of alpha-blending */
 float urbanDither(vec2 p){return vn(p*5.5)*.6+vn(p*19.)*.4;}
 
+#if PASS==0||PASS==2||PASS==4
 vec3 landCol(vec2 p,float pc,float s){
   vec3 c=uViewMode>.5&&uViewMode<1.5||uViewMode>2.5?vec3(.95,.94,.91):BLANK;
   vec2 uv=p/uMap;
@@ -595,6 +620,7 @@ vec3 landCol(vec2 p,float pc,float s){
   vec3 env=(texture(uEnv,uv).rgb*255.-128.)/127.;
   vec2 env2=texture(uEnv2,uv).rg;
   float tempC=-25.+env2.r*65.,snowCov=env2.g;
+#if PASS==0
   /* centre + two gradient taps through one Hgt call site (three inlined copies were a big part of the compile time) */
   float e=max(pc,.012);
   vec2 h0=vec2(0.);float hx=0.,hy=0.;
@@ -603,6 +629,12 @@ vec3 landCol(vec2 p,float pc,float s){
     vec2 hh=Hgt(p+(k==1?vec2(e,0.):k==2?vec2(0.,e):vec2(0.)),pc);
     if(k==0)h0=hh;else if(k==1)hx=hh.x;else hy=hh.x;
   }
+#else
+  ivec2 ic=ivec2(gl_FragCoord.xy-uIO);
+  vec4 hh=texelFetch(uIH,ic,0);
+  float e=max(pc,.012);
+  vec2 h0=hh.xy;float hx=hh.z,hy=hh.w;
+#endif
   vec2 g=vec2(hx-h0.x,hy-h0.x)/e;
   float sl=length(g);
   float D=texture(uRelB,uv).b;
@@ -611,6 +643,12 @@ vec3 landCol(vec2 p,float pc,float s){
   if(uzone<=0)uzone=1;
 
   if(uFlags.x>.5||uViewMode>2.5){
+#if PASS==4
+    vec4 sk=texelFetch(uIS,ic,0);
+    c=sk.rgb;int kdMain=int(sk.a);
+    float waterFrac=texelFetch(uIM,ic,0).x;
+    if(texelFetch(uIR,ic,0).w>=0.)c=texelFetch(uIC,ic,0).rgb;
+#else
     vec2 w=vec2(fbm(p*.3,pc*.3,9),fbm(p*.3+vec2(31.7,-12.3),pc*.3,9))-.5;
     vec2 w2=bl>.01?vec2(gfbm(p*.85,pc*.85,8),gfbm(p*.85+vec2(8.,3.),pc*.85,8))*bl*5.0:vec2(0.);
     vec2 pw=p+w*(1.6+bl*4.2)+w2;
@@ -702,8 +740,18 @@ vec3 landCol(vec2 p,float pc,float s){
         /* urban fringe: whole patches switch to city, never a translucent city layer over the land */
         if(D>.40+.30*urbanDither(p+5.3)){cityArg=vec4(1.,1.,1.,D);cityUz=uzone;}
       }
+#if PASS==0
       if(cityArg.w>=0.)c=city(p,pc,cityArg.w,cityArg.rgb,cityUz);
+#endif
     }
+#endif
+#if PASS==2
+    o=vec4(c,float(kdMain)); // the surface pass stops here: colour + kind, city request, water share + city zone
+    o2=uViewMode<.5||(uViewMode>1.5&&uViewMode<2.5)?cityArg:vec4(-1.);
+    o3=vec4(waterFrac,float(cityUz),0.,0.);
+  }
+  return c;
+#else
     if(snowCov>.01&&waterFrac<.5){
       float snNoise=fbm(p*1.4,pc*1.4,5)*.28+vn(p/5.)*.16-.22;
       float cliffKeep=1.-smoothstep(1.15,2.35,sl);
@@ -778,9 +826,55 @@ vec3 landCol(vec2 p,float pc,float s){
   }
   if(uShowBlend>.5&&bl>.01)c=mix(c,vec3(1.,.82,.3),bl*.45*step(.5,fract((gl_FragCoord.x+gl_FragCoord.y)/(9.*uScale))));
   return clamp(c,0.,1.);
+#endif
 }
+#endif
 
+#if PASS!=0
+/* the same map position and pixel size as the one-program main() works out */
+void pixelAt(out vec2 p,out float pc){
+  pc=1./(uView.z*uScale);
+  p=uOrigin+vec2(FC.x,uRes.y-FC.y)*pc;
+  if(uGeo.x>.5){
+    vec2 f=vec2(FC.x,uRes.y-FC.y)/uRes;
+    p=geoToCell(vec2(mix(uGeoBox.x,uGeoBox.y,f.x),latOf(mix(uGeoBox.z,uGeoBox.w,f.y))));
+    pc=uGeo.z;
+  }
+}
+#endif
+#if PASS==1
 void main(){
+  vec2 p;float pc;pixelAt(p,pc);
+  o=vec4(0.);
+  if(landS(p,pc,uStyle.z)>-pc){
+    float e=max(pc,.012);
+    vec2 h0=vec2(0.);float hx=0.,hy=0.;
+    int n3=3+LOOP0;
+    for(int k=0;k<n3;k++){
+      vec2 hh=Hgt(p+(k==1?vec2(e,0.):k==2?vec2(0.,e):vec2(0.)),pc);
+      if(k==0)h0=hh;else if(k==1)hx=hh.x;else hy=hh.x;
+    }
+    o=vec4(h0,hx,hy);
+  }
+}
+#elif PASS==2
+void main(){
+  vec2 p;float pc;pixelAt(p,pc);
+  o=vec4(0.,0.,0.,14.);o2=vec4(-1.);o3=vec4(0.);
+  float s=landS(p,pc,uStyle.z);
+  if(s>-pc)landCol(p,pc,max(s,0.));
+}
+#elif PASS==3
+void main(){
+  vec2 p;float pc;pixelAt(p,pc);
+  ivec2 ic=ivec2(gl_FragCoord.xy-uIO);
+  vec4 ca=texelFetch(uIR,ic,0);
+  o=vec4(0.);
+  if(ca.w>=0.)o=vec4(city(p,pc,ca.w,ca.rgb,int(texelFetch(uIM,ic,0).y)),1.);
+}
+#else
+void main(){
+#if PASS==0
   float pc=1./(uView.z*uScale);
   vec2 p=uOrigin+vec2(gl_FragCoord.x,uRes.y-gl_FragCoord.y)*pc;
   if(uGeo.x>.5){
@@ -788,6 +882,9 @@ void main(){
     p=geoToCell(vec2(mix(uGeoBox.x,uGeoBox.y,f.x),latOf(mix(uGeoBox.z,uGeoBox.w,f.y))));
     pc=uGeo.z;
   }
+#else
+  vec2 p;float pc;pixelAt(p,pc);
+#endif
   float s=landS(p,pc,uStyle.z),aa=pc;
   vec3 sea=vec3(0),ld=vec3(0);
   if(s<aa)sea=ocean(p,max(0.,-s),pc);
@@ -796,6 +893,7 @@ void main(){
   o=vec4(mix(sea,ld,m),1.);
   if(uGeo.x>.5)o.a=max(m,(1.-smoothstep(0.,9.,-s))*.85)*geoMask(p);
 }
+#endif
 `;
 
     const VS_FULL = `#version 300 es
@@ -1468,7 +1566,10 @@ void main(){
   o=vec4(col*a,a);
 }`;
 
-    return { GEO_GLSL, GLSL_COMMON, VS_FULL, FS_TERRAIN, VS_RIVER, FS_RIVER, VS_ROAD, FS_ROAD, VS_POLY, FS_POLY };
+    /* the four pass programs (see PASS in FS_TERRAIN) */
+    const TERRAIN_PASSES = [1, 2, 3, 4].map(n => FS_TERRAIN.replace('#version 300 es\n', '#version 300 es\n#define PASS ' + n + '\n'));
+
+    return { GEO_GLSL, GLSL_COMMON, VS_FULL, FS_TERRAIN, TERRAIN_PASSES, VS_RIVER, FS_RIVER, VS_ROAD, FS_ROAD, VS_POLY, FS_POLY };
   }
 
   global.VMShaders = { build, ...build(121, 679) };

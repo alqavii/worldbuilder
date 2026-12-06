@@ -198,10 +198,12 @@
     gl.texImage2D(gl.TEXTURE_2D, 0, fmt, w, h, 0, f2, type, data);
     return t;
   }
-  /* The terrain shader is large; some drivers take many seconds to build it. Where the browser can build
-     shaders in the background (KHR_parallel_shader_compile) the page stays usable meanwhile and the map
-     appears once it is ready; elsewhere it is built just after start-up, as before. */
-  let glPending = false;
+  /* The terrain is drawn by four small programs (heights, terrain surfaces, city detail, final picture) that
+     hand exact float results to each other through textures. As one shader it took Windows (Direct3D)
+     drivers minutes to build, long enough for Chrome to reset the GPU process. Browsers that can't render
+     to float textures use the one-shader version. Where the browser builds shaders in the background
+     (KHR_parallel_shader_compile) the page stays usable meanwhile. */
+  let glPending = false, glLost = false, glGen = 0, PPass = null, UPs = [], IT = null;
   function startProg(vs, fs) {
     const mk = (t, src) => { const sh = gl.createShader(t); gl.shaderSource(sh, src); gl.compileShader(sh); return sh; };
     const p = gl.createProgram(), a = mk(gl.VERTEX_SHADER, vs), b = mk(gl.FRAGMENT_SHADER, fs);
@@ -210,26 +212,32 @@
   function endProg(o) {
     if (!gl.getProgramParameter(o.p, gl.LINK_STATUS)) {
       const log = gl.getShaderInfoLog(o.a) || gl.getShaderInfoLog(o.b) || gl.getProgramInfoLog(o.p);
-      throw new Error(log || (gl.isContextLost() ? 'The graphics driver stopped responding while preparing the map; reload the page to retry.' : 'shader build failed'));
+      throw new Error(log || (gl.isContextLost() ? 'The graphics driver stopped responding while preparing the map.' : 'shader build failed'));
     }
     return o.p;
   }
-  if (gl) {
+  /* Create every GPU object and start building the shaders. Runs at start-up and again whenever the browser
+     hands back a lost context (driver reset / GPU process restart); glReady then re-uploads all map data. */
+  function initGL() {
+    const gen = ++glGen, t0 = performance.now();
+    PT = PR = PRoad = PPoly = PPass = IT = null; U = {}; UR = {}; URd = {}; UP = {}; UPs = []; glErr = '';
     try {
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
       const pext = gl.getExtension('KHR_parallel_shader_compile');
-      const jobs = [startProg(SH.VS_FULL, SH.FS_TERRAIN), startProg(SH.VS_RIVER, SH.FS_RIVER), startProg(SH.VS_ROAD, SH.FS_ROAD), startProg(SH.VS_POLY, SH.FS_POLY)];
+      const terr = floatTargetsOk() ? SH.TERRAIN_PASSES.map(fs => startProg(SH.VS_FULL, fs)) : [startProg(SH.VS_FULL, SH.FS_TERRAIN)];
+      const jobs = [...terr, startProg(SH.VS_RIVER, SH.FS_RIVER), startProg(SH.VS_ROAD, SH.FS_ROAD), startProg(SH.VS_POLY, SH.FS_POLY)];
       glPending = true;
       const finish = () => {
         glPending = false;
         try {
           const ps = jobs.map(endProg);
           setupPrograms(ps);
+          console.info(`map renderer ready in ${Math.round(performance.now() - t0)} ms (${PPass ? 'split' : 'single'} terrain shader)`);
           glReady();
         } catch (e) { PT = null; glErr = String(e && e.message || e); askO(); postState(); }
       };
       const poll = () => {
-        if (gl.isContextLost()) { glPending = false; glErr = 'The graphics driver stopped responding while preparing the map; reload the page to retry.'; askO(); postState(); return; }
+        if (gen !== glGen || gl.isContextLost()) return; // superseded, or lost: the restore handler starts over
         if (pext && !jobs.every(j => gl.getProgramParameter(j.p, pext.COMPLETION_STATUS_KHR))) { setTimeout(poll, 60); return; }
         finish();
       };
@@ -246,10 +254,49 @@
       vao = gl.createVertexArray(); vaoRoad = gl.createVertexArray(); vaoPoly = gl.createVertexArray();
       rbuf = gl.createBuffer(); roadBuf = gl.createBuffer(); parkBuf = gl.createBuffer(); bldBuf = gl.createBuffer();
     } catch (e) { glPending = false; glErr = String(e && e.message || e); }
+  }
+  if (gl) {
+    initGL();
+    glc.addEventListener('webglcontextlost', e => {
+      e.preventDefault(); // ask the browser to give the context back, instead of leaving the map dead until a reload
+      console.warn('map renderer: graphics context lost; waiting for the browser to restore it');
+      glLost = true; glPending = false; PT = null; glGen++; askO(); postState();
+    });
+    glc.addEventListener('webglcontextrestored', () => {
+      // everything below belonged to the old context (initGL clears the terrain programs and their intermediate textures)
+      glLost = false; PC = null; UC = {}; fbA = fbB = fbL = null; cacheOk = false; rivMesh = {pc:-1, gs:[]};
+      initGL(); askO(); postState();
+    });
   } else glErr = 'WebGL2 is not available';
+  /* can this browser draw into the float textures the terrain programs pass between them? */
+  function floatTargetsOk() {
+    if (/[?&]renderer=single(&|$)/.test(location.search)) return false; // force the one-shader version (troubleshooting)
+    if (!gl.getExtension('EXT_color_buffer_float') || gl.getParameter(gl.MAX_DRAW_BUFFERS) < 3 || gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) < 14) return false;
+    const t = [0, 1, 2].map(() => mkTex(gl.RGBA32F, gl.RGBA, gl.FLOAT, 4, 4, gl.NEAREST, null)), fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb); t.forEach((x, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, x, 0));
+    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fb); t.forEach(x => gl.deleteTexture(x));
+    return ok;
+  }
+  const TERR_U = ['uRes','uOrigin','uView','uScale','uWorldScale','uMap','uSdf','uTerr','uProv','uRelA','uRelB','uPal','uFlags','uMapI','uBorderPx','uBlend','uShowBlend','uEnv','uEnv2','uViewMode','uSun','uStyle','uGeo','uGeoBox','uGeoRef','uGeoKm'];
+  const TERR_TEX = ['uSdf','uTerr','uProv','uRelA','uRelB','uPal','uBlend','uEnv','uEnv2']; // texture units 0-8, in every terrain program
+  /* texture units 9+ of each pass program: the intermediate results it reads */
+  const PASS_IN = [[], ['uIH'], ['uIR','uIM'], ['uIH','uIS','uIR','uIM','uIC']];
   function setupPrograms(ps) {
-    [PT, PR, PRoad, PPoly] = ps;
-      for (const n of ['uRes','uOrigin','uView','uScale','uWorldScale','uMap','uSdf','uTerr','uProv','uRelA','uRelB','uPal','uFlags','uMapI','uBorderPx','uBlend','uShowBlend','uEnv','uEnv2','uViewMode','uSun','uStyle','uGeo','uGeoBox','uGeoRef','uGeoKm']) U[n] = gl.getUniformLocation(PT, n);
+    const nT = ps.length - 3;
+    [PR, PRoad, PPoly] = ps.slice(nT);
+    if (nT === 4) {
+      PPass = ps.slice(0, 4); PT = PPass[3];
+      UPs = PPass.map((P, i) => {
+        const u = {}; for (const n of TERR_U.concat(['uFC','uIO'], PASS_IN[i])) u[n] = gl.getUniformLocation(P, n);
+        gl.useProgram(P); TERR_TEX.forEach((n, k) => gl.uniform1i(u[n], k)); PASS_IN[i].forEach((n, k) => gl.uniform1i(u[n], 9 + k));
+        return u;
+      });
+      U = UPs[3];
+    } else {
+      PT = ps[0];
+      for (const n of TERR_U) U[n] = gl.getUniformLocation(PT, n);
+    }
       for (const n of ['uRes','uOrigin','uView','uScale','uWorldScale','uMap','uSdf','uSeed','uViewMode','uCoastRough','uGeo','uGeoBox','uGeoRef','uGeoKm']) UR[n] = gl.getUniformLocation(PR, n);
       for (const n of ['uRes','uOrigin','uView','uScale','uWorldScale','uMap','uSdf','uViewMode','uPass','uCoastRough','uGeo','uGeoBox','uGeoRef','uGeoKm']) URd[n] = gl.getUniformLocation(PRoad, n);
       for (const n of ['uRes','uOrigin','uView','uScale','uWorldScale','uMap','uSdf','uCoastRough','uViewMode','uGeo','uGeoBox','uGeoRef','uGeoKm']) UP[n] = gl.getUniformLocation(PPoly, n);
@@ -567,21 +614,78 @@
     return V.overlay;
   }
 
-  function drawGL(w, h, vx, vy, vk, sc, geo) {
+  /* intermediate textures for one band of TB rows (plus a row above and below, so slopes and contour widths
+     at a band's edge see the same neighbours as in one draw): heights; terrain colour + kind, the city request
+     (tint, density), water share + city zone; the city picture */
+  const TB = 128;
+  function passTargets(w) {
+    if (IT && IT.w >= w) return IT;
+    if (IT) { for (const t of IT.tex) gl.deleteTexture(t); for (const f of IT.fbs) gl.deleteFramebuffer(f); IT = null; }
+    const ih = TB + 2, tex = [0, 1, 2, 3, 4].map(() => mkTex(gl.RGBA32F, gl.RGBA, gl.FLOAT, w, ih, gl.NEAREST, null));
+    const [tH, tS, tR, tM, tC] = tex;
+    const mk = ts => {
+      const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+      ts.forEach((t, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0));
+      gl.drawBuffers(ts.map((_, i) => gl.COLOR_ATTACHMENT0 + i));
+      const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE; gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      return ok ? fb : null;
+    };
+    const fbs = [mk([tH]), mk([tS, tR, tM]), mk([tC])];
+    IT = {w, ih, tex, fbs, tH, tS, tR, tM, tC};
+    if (fbs.some(f => !f)) { console.error('map renderer: float render targets incomplete'); for (const t of tex) gl.deleteTexture(t); for (const f of fbs) if (f) gl.deleteFramebuffer(f); IT = null; }
+    return IT;
+  }
+  /* the terrain into framebuffer fb (limited to clip = [x, y, w, h] in GL pixels, or all of it), band by band:
+     heights -> terrain surface (+ where a city goes) -> city picture -> final picture */
+  function drawTerrainPasses(w, h, setU, fb, clip) {
+    const x0 = clip ? Math.max(0, clip[0]) : 0, y0 = clip ? Math.max(0, clip[1]) : 0, x1 = clip ? Math.min(w, clip[0] + clip[2]) : w, y1 = clip ? Math.min(h, clip[1] + clip[3]) : h;
+    if (x1 <= x0 || y1 <= y0) return;
+    const it = passTargets(w); if (!it) return;
+    PPass.forEach((P, i) => { gl.useProgram(P); setU(UPs[i]); });
+    const unitTex = (unit, t) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); };
+    const ix0 = Math.max(0, x0 - 1), ix1 = Math.min(w, x1 + 1);
+    gl.enable(gl.SCISSOR_TEST);
+    for (let y = y0; y < y1; y += TB) {
+      const yb = Math.min(y1, y + TB), off = Math.max(0, y - 1), ihb = Math.min(h, yb + 1) - off; // intermediate row 0 = picture row off
+      const pass = (i, target, ins) => {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, target); gl.useProgram(PPass[i]); const u = UPs[i];
+        gl.uniform2f(u.uFC, 0, off); gl.uniform2f(u.uIO, 0, 0);
+        ins.forEach((t, k) => unitTex(9 + k, t)); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      };
+      gl.viewport(0, 0, it.w, it.ih); gl.scissor(ix0, 0, ix1 - ix0, ihb);
+      pass(0, it.fbs[0], []);
+      pass(1, it.fbs[1], [it.tH]);
+      pass(2, it.fbs[2], [it.tR, it.tM]);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, w, h); gl.scissor(x0, y, x1 - x0, yb - y);
+      gl.useProgram(PPass[3]); const u = UPs[3]; gl.uniform2f(u.uFC, 0, 0); gl.uniform2f(u.uIO, 0, off);
+      [it.tH, it.tS, it.tR, it.tM, it.tC].forEach((t, k) => unitTex(9 + k, t));
+      gl.drawArrays(gl.TRIANGLES, 0, 3); gl.flush();
+    }
+    for (let k = 9; k < 14; k++) unitTex(k, null);
+    gl.activeTexture(gl.TEXTURE0);
+    if (clip) gl.scissor(clip[0], clip[1], clip[2], clip[3]); else gl.disable(gl.SCISSOR_TEST);
+  }
+
+  /* fb / clip: the framebuffer the caller bound and the scissor box it set (null = none); the split terrain
+     draws elsewhere in between and restores both */
+  function drawGL(w, h, vx, vy, vk, sc, geo, fb = null, clip = null) {
     if (!PT) return;
     const vm = viewModeNum(), E = S.env || defaultEnv();
     const ox = -vx / vk, oy = -vy / vk, ws = E.worldScale || 1.0;
     const az = E.sunAz * Math.PI / 180, alt = E.sunAlt * Math.PI / 180;
     const sx = Math.cos(alt) * Math.sin(az), sy = -Math.cos(alt) * Math.cos(az), sz = Math.sin(alt);
     const ov = activeOverlay();
-    gl.viewport(0, 0, w, h); gl.useProgram(PT); gl.bindVertexArray(vao);
+    gl.viewport(0, 0, w, h); gl.bindVertexArray(vao);
     const bind = (u, t, unit) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(u, unit); };
-    gl.uniform2f(U.uRes, w, h); gl.uniform2f(U.uOrigin, ox, oy); gl.uniform3f(U.uView, vx, vy, vk); gl.uniform1f(U.uScale, sc); gl.uniform1f(U.uWorldScale, ws); gl.uniform2f(U.uMap, W, H); gl.uniform2i(U.uMapI, W, H); gl.uniform1f(U.uBorderPx, 1.15 * sc);
-    gl.uniform4f(U.uFlags, V.terrain ? 1 : 0, showProv() ? 1 : 0, V.alpha, V.borders ? 1 : 0);
-    gl.uniform1f(U.uViewMode, vm); gl.uniform4f(U.uSun, sx, sy, sz, E.relief); gl.uniform4f(U.uStyle, E.softness, E.contours ? 1 : 0, E.coastRough, ov);
-    bind(U.uSdf, tSdf, 0); bind(U.uTerr, tTerr, 1); bind(U.uProv, tProv, 2); bind(U.uRelA, tRelA, 3); bind(U.uRelB, tRelB, 4); bind(U.uPal, tPal, 5); bind(U.uBlend, tBlend, 6); bind(U.uEnv, tEnv, 7); bind(U.uEnv2, tEnv2, 8);
-    gl.uniform1f(U.uShowBlend, tool === 'blend' && !exporting ? 1 : 0); geoUni(U, geo);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const setU = u => {
+      gl.uniform2f(u.uRes, w, h); gl.uniform2f(u.uOrigin, ox, oy); gl.uniform3f(u.uView, vx, vy, vk); gl.uniform1f(u.uScale, sc); gl.uniform1f(u.uWorldScale, ws); gl.uniform2f(u.uMap, W, H); gl.uniform2i(u.uMapI, W, H); gl.uniform1f(u.uBorderPx, 1.15 * sc);
+      gl.uniform4f(u.uFlags, V.terrain ? 1 : 0, showProv() ? 1 : 0, V.alpha, V.borders ? 1 : 0);
+      gl.uniform1f(u.uViewMode, vm); gl.uniform4f(u.uSun, sx, sy, sz, E.relief); gl.uniform4f(u.uStyle, E.softness, E.contours ? 1 : 0, E.coastRough, ov);
+      gl.uniform1f(u.uShowBlend, tool === 'blend' && !exporting ? 1 : 0); geoUni(u, geo);
+    };
+    [tSdf, tTerr, tProv, tRelA, tRelB, tPal, tBlend, tEnv, tEnv2].forEach((t, k) => { gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, t); });
+    if (PPass) drawTerrainPasses(w, h, setU, fb, clip);
+    else { gl.useProgram(PT); setU(U); TERR_TEX.forEach((n, k) => gl.uniform1i(U[n], k)); gl.drawArrays(gl.TRIANGLES, 0, 3); }
 
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     if ((V.roads || V.rail) && parkCount) drawPolyPass(parkBuf, parkCount, w, h, vx, vy, vk, sc, geo, vm, ox, oy);
@@ -628,7 +732,7 @@
   function exportGL(s) {
     exporting = true; const w = Math.round(W * s), h = Math.round(H * s), fb = gl.createFramebuffer(), rb = gl.createRenderbuffer();
     gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, w, h); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, rb);
-    flushGL(); gl.enable(gl.SCISSOR_TEST); for (let y = 0; y < h; y += 384) { gl.scissor(0, y, w, Math.min(384, h - y)); drawGL(w, h, 0, 0, s, 1); gl.flush(); } gl.disable(gl.SCISSOR_TEST);
+    flushGL(); gl.enable(gl.SCISSOR_TEST); for (let y = 0; y < h; y += 384) { const cl = [0, y, w, Math.min(384, h - y)]; gl.scissor(...cl); drawGL(w, h, 0, 0, s, 1, undefined, fb, cl); gl.flush(); } gl.disable(gl.SCISSOR_TEST);
     const px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fb); gl.deleteRenderbuffer(rb);
     const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'), id = x.createImageData(w, h); for (let y = 0; y < h; y++) id.data.set(px.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4); x.putImageData(id, 0, 0);
     exporting = false; needGL = true; ask(); return c;
@@ -643,7 +747,7 @@
     gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, rb);
     const geo = {region:q.region === 'harper' ? 1 : 0, box:q.box, ref:q.ref, km:q.km, pc:q.pc * (q.w / w)};
     try {
-      flushGL(); gl.enable(gl.SCISSOR_TEST); for (let y = 0; y < h; y += 384) { gl.scissor(0, y, w, Math.min(384, h - y)); drawGL(w, h, 0, 0, 1, 1, geo); gl.flush(); } gl.disable(gl.SCISSOR_TEST);
+      flushGL(); gl.enable(gl.SCISSOR_TEST); for (let y = 0; y < h; y += 384) { const cl = [0, y, w, Math.min(384, h - y)]; gl.scissor(...cl); drawGL(w, h, 0, 0, 1, 1, geo, fb, cl); gl.flush(); } gl.disable(gl.SCISSOR_TEST);
       const px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
       const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'), id = x.createImageData(w, h); for (let y = 0; y < h; y++) id.data.set(px.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4); x.putImageData(id, 0, 0);
       return new Promise(r => c.toBlob(r, 'image/png'));
@@ -687,10 +791,10 @@
     gl.uniform2f(UC.uOff, ox, oy); gl.uniform2f(UC.uDst, w, h); gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
   /* draw the map into the bound target, limited to screen rects (top-left origin, device px), in bands so no single draw runs long */
-  function drawRects(rs, w, h, vx, vy, vk, sc) {
-    gl.enable(gl.SCISSOR_TEST);
+  function drawRects(fb, rs, w, h, vx, vy, vk, sc) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.enable(gl.SCISSOR_TEST);
     for (const [x0, y0, x1, y1] of rs) for (let y = y0; y < y1; y += 256) {
-      const yb = Math.min(y1, y + 256); gl.scissor(x0, h - yb, x1 - x0, yb - y); drawGL(w, h, vx, vy, vk, sc); gl.flush();
+      const yb = Math.min(y1, y + 256), cl = [x0, h - yb, x1 - x0, yb - y]; gl.scissor(...cl); drawGL(w, h, vx, vy, vk, sc, undefined, fb, cl); gl.flush();
     }
     gl.disable(gl.SCISSOR_TEST);
   }
@@ -709,22 +813,22 @@
     let scr = rects.map(toScreen).filter(Boolean), area = 0; for (const r of scr) area += (r[2] - r[0]) * (r[3] - r[1]);
     if (scr.length > 6 || area > w * h) { let a0 = w, b0 = h, a1 = 0, b1 = 0; for (const r of scr) { a0 = Math.min(a0, r[0]); b0 = Math.min(b0, r[1]); a1 = Math.max(a1, r[2]); b1 = Math.max(b1, r[3]); } scr = [[a0, b0, a1, b1]]; area = (a1 - a0) * (b1 - b0); }
     if (same && !(lowQ && area > w * h * .35)) {
-      if (scr.length) { gl.bindFramebuffer(gl.FRAMEBUFFER, fbA.fb); drawRects(scr, w, h, px, py, k, dpr); }
+      if (scr.length) drawRects(fbA.fb, scr, w, h, px, py, k, dpr);
     } else if (slide) {
       blitTex(fbA, fbB, w, h, dx, -dy); const t = fbA; fbA = fbB; fbB = t;
       const strips = [];
       if (dx > 0) strips.push([0, 0, dx, h]); else if (dx < 0) strips.push([w + dx, 0, w, h]);
       if (dy > 0) strips.push([0, 0, w, dy]); else if (dy < 0) strips.push([0, h + dy, w, h]);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fbA.fb); drawRects(strips.concat(scr), w, h, px, py, k, dpr); cV = {px, py, k};
+      drawRects(fbA.fb, strips.concat(scr), w, h, px, py, k, dpr); cV = {px, py, k};
     } else if (lowQ) {
       /* moving fast: a quarter-cost preview; the full-quality frame follows when it settles */
       const sl = Math.max(.5, dpr * .5), lw = Math.max(1, Math.round(cw * sl)), lh = Math.max(1, Math.round(ch * sl));
       if (!fbL || fbL.w !== lw || fbL.h !== lh) { fbL = dropFbo(fbL); fbL = mkFbo(lw, lh); }
       cacheOk = false;
-      if (fbL) { gl.bindFramebuffer(gl.FRAMEBUFFER, fbL.fb); drawGL(lw, lh, px, py, k, lw / cw); blitTex(fbL, null, w, h, 0, 0); return; }
+      if (fbL) { gl.bindFramebuffer(gl.FRAMEBUFFER, fbL.fb); drawGL(lw, lh, px, py, k, lw / cw, undefined, fbL.fb); blitTex(fbL, null, w, h, 0, 0); return; }
       gl.bindFramebuffer(gl.FRAMEBUFFER, null); drawGL(w, h, px, py, k, dpr); return;
     } else {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fbA.fb); drawRects([[0, 0, w, h]], w, h, px, py, k, dpr); cacheOk = true; cV = {px, py, k};
+      drawRects(fbA.fb, [[0, 0, w, h]], w, h, px, py, k, dpr); cacheOk = true; cV = {px, py, k};
     }
     blitTex(fbA, null, w, h, 0, 0);
   }
@@ -1014,7 +1118,7 @@
     if (baseDirty) {
       baseDirty = false;
       octx.setTransform(1, 0, 0, 1, 0, 0); octx.clearRect(0, 0, ovc.width, ovc.height); octx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      if (!PT) { octx.fillStyle = '#fff'; octx.font = '600 16px Barlow,sans-serif'; octx.textAlign = 'center'; octx.fillText(glPending ? 'Preparing the map renderer…' : 'This browser can’t run the map renderer (WebGL2 is needed). ' + glErr, cw / 2, ch / 2); }
+      if (!PT) { octx.fillStyle = '#fff'; octx.font = '600 16px Barlow,sans-serif'; octx.textAlign = 'center'; octx.fillText(glLost ? 'The graphics driver reset — restoring the map…' : glPending ? 'Preparing the map renderer…' : 'This browser can’t run the map renderer (WebGL2 is needed). ' + glErr, cw / 2, ch / 2); }
       else {
         drawInset(octx, t); drawVectors(octx, t, true);
         if (tab === 'gen' || tool === 'climate') drawWindCompass(octx);
@@ -1613,7 +1717,7 @@
   function postState() {
     if (!RENDER || parent === window) return;
     const provs = S.provinces.map(p => { const st = stat.p[p.id] || {}; return {id:p.id, name:p.name, color:p.color, km:st.km || 0, lx:st.lx, ly:st.ly}; });
-    parent.postMessage({type:'vennsa-state', ok:PT ? true : glPending ? null : false, err:glErr, live:!!(db && db.http), state:{title:S.title, cities:S.cities, labels:S.labels, provinces:provs, updated:S.updated}, geo:geoRef(), hulls:coast.hulls(), outlines:coast.outlines()}, location.origin);
+    parent.postMessage({type:'vennsa-state', ok:PT ? true : glPending || glLost ? null : false, err:glErr, live:!!(db && db.http), state:{title:S.title, cities:S.cities, labels:S.labels, provinces:provs, updated:S.updated}, geo:geoRef(), hulls:coast.hulls(), outlines:coast.outlines()}, location.origin);
   }
   if (RENDER) {
     let q = Promise.resolve();

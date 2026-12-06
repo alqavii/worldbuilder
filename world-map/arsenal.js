@@ -170,7 +170,7 @@ const weapons={
 
   /* ---- Vennsa (lore ranges, in nautical miles) ---- */
   tartarus:{n:'TBMN-50 Tartarus',k:'bm',nmi:1900,vs:'LS',nuc:1,note:'Optionally nuclear, MaRV; silo-based (service entry 2036)'},
-  retribution:{n:'UGM-28 Retribution',k:'bm',nmi:1100,vs:'LS',nuc:1,note:'Submarine-launched; optional nuclear warhead from 2033'},
+  retribution:{n:'UGM-28 Retribution',k:'lacm',nmi:1100,m:.8,vs:'LS',nuc:1,note:'Submarine-launched; optional nuclear warhead from 2033'},
   vendaval:{n:'SCM-1 Vendaval',k:'lacm',nmi:750,m:.8,vs:'L',note:'Ground, ship and torpedo-tube launched'},
   monsoon:{n:'ALCM-28 Monsoon',k:'lacm',nmi:270,m:.8,vs:'L'},
   hammerhead:{n:'MSM-30 Hammerhead',k:'asm',nmi:240,m:3.8,vs:'S'},

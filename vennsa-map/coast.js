@@ -357,7 +357,25 @@
       return JSON.stringify({ type: 'FeatureCollection', features }, null, 2);
     }
 
-    return { rings, sdf2x, coarseSdf, W, H, W2: W * 2, H2: H * 2, hulls, outlines, drawCoast, toSVG, toGeoJSON };
+    /* where the cells sit on the globe, fitted to the notes: km per cell from each landmass's coastline area, and the
+       reference cell chosen so the area-weighted mean latitude and longitude of the land is its noted centre point.
+       Same mapping as the shaders' cellToGeo (equal-area: one cell is km × km wherever it is). */
+    function geoRef(notes) {
+      const KMDEG = 111.19508, out = { cal: 1 };
+      const simp = (F, x0, y0, x1, y1) => (y1 - y0) * (F(x0, y0) + 4 * F((x0 + x1) / 2, (y0 + y1) / 2) + F(x1, y1)) / 6;
+      for (const r of ['main', 'harper']) {
+        const rs = rings.filter(R => !!R.isHarper === (r === 'harper') && R.pts.length >= 3), N = notes[r];
+        if (!rs.length || !N) continue;
+        /* ∫∫ f dA as ∮ F dy around every ring (Green's theorem): land counts up and lakes down, whichever way a ring runs */
+        const integ = F => { let tot = 0; for (const R of rs) { const c = R.pts; let a = 0, s = 0; for (let i = 0; i < c.length; i++) { const [x0, y0] = c[i], [x1, y1] = c[(i + 1) % c.length]; a += (x0 + x1) / 2 * (y1 - y0); s += simp(F, x0, y0, x1, y1); } tot += (R.isHole ? -1 : 1) * Math.sign(a) * s; } return tot; };
+        const A = integ(x => x), cy = integ((x, y) => x * y) / A, km = Math.sqrt(N.km2 / A);
+        const w = y => 1 / Math.cos((N.lat + (cy - y) * km / KMDEG) * Math.PI / 180);
+        out[r] = { lat: N.lat, lon: N.lon, cy, km, cx: integ((x, y) => x * x / 2 * w(y)) / integ((x, y) => x * w(y)) };
+      }
+      return out;
+    }
+
+    return { rings, sdf2x, coarseSdf, W, H, W2: W * 2, H2: H * 2, hulls, outlines, geoRef, drawCoast, toSVG, toGeoJSON };
   }
 
   global.VMCoast = { buildCoast, chamferSdf };

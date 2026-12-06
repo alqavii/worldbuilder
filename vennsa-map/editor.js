@@ -1162,11 +1162,14 @@
   try { if (!RENDER && localStorage.getItem(KEY + '-before-sync')) $('#keepLocal').hidden = false; } catch (e) {}
 
   /* ---------- render-only mode (/vennsa-map/?render=1) ---------- */
-  const GEO = {main:{lat:MC.lat,lon:MC.lon,cx:MC.x,cy:MC.y,km:KMM}, harper:{lat:HC.lat,lon:HC.lon,cx:HC.x,cy:HC.y,km:KMH}, W, H, HX, HY};
+  /* where Vennsa sits on the globe: the notes' areas (112,628 and 427 sq mi) and centre points, fitted to the coastline */
+  const NOTES = {main:{km2:291705, lat:MC.lat, lon:MC.lon}, harper:{km2:1106, lat:HC.lat, lon:HC.lon}}, KMDEG = 111.19508;
+  function geoRef() { if (!coast._geo) { const g = coast.geoRef ? coast.geoRef(NOTES) : {}; coast._geo = {main:g.main || {lat:MC.lat,lon:MC.lon,cx:MC.x,cy:MC.y,km:KMM}, harper:g.harper || {lat:HC.lat,lon:HC.lon,cx:HC.x,cy:HC.y,km:KMH}, cal:g.cal || 0, W, H, HX, HY}; } return coast._geo; }
+  function cellGeo(x, y) { const g = geoRef()[inH(x, y) ? 'harper' : 'main'], lat = g.lat + (g.cy - y) * g.km / KMDEG; return [g.lon + (x - g.cx) * g.km / (KMDEG * Math.cos(lat * Math.PI / 180)), lat]; }
   function postState() {
     if (!RENDER || parent === window) return;
     const provs = S.provinces.map(p => { const st = stat.p[p.id] || {}; return {id:p.id, name:p.name, color:p.color, km:st.km || 0, lx:st.lx, ly:st.ly}; });
-    parent.postMessage({type:'vennsa-state', ok:!!PT, err:glErr, live:!!(db && db.http), state:{title:S.title, cities:S.cities, labels:S.labels, provinces:provs, updated:S.updated}, geo:GEO, hulls:coast.hulls(), outlines:coast.outlines()}, location.origin);
+    parent.postMessage({type:'vennsa-state', ok:!!PT, err:glErr, live:!!(db && db.http), state:{title:S.title, cities:S.cities, labels:S.labels, provinces:provs, updated:S.updated}, geo:geoRef(), hulls:coast.hulls(), outlines:coast.outlines()}, location.origin);
   }
   if (RENDER) {
     let q = Promise.resolve();
@@ -1592,7 +1595,7 @@
     const tt = $('#ttl'); if (tt) { let b = snap(); tt.oninput = () => { S.title = tt.value; }; tt.onchange = () => { pushJson(b); b = snap(); }; }
     const ej = $('#expJ'); if (ej) ej.onclick = exportJson; const ep = $('#expP'); if (ep) ep.onclick = exportPng;
     const eSvg = $('#expSvg'); if (eSvg) eSvg.onclick = () => saveLink('vennsa-coastline.svg', new Blob([coast.toSVG(W, H)], {type:'image/svg+xml'}));
-    const eGeo = $('#expGeo'); if (eGeo) eGeo.onclick = () => saveLink('vennsa-coastline.geojson', new Blob([coast.toGeoJSON((x,y)=>{const h=inH(x,y),kk=h?KMH:KMM,c=h?HC:MC,lat=c.lat-(y-c.y)*kk/111.32,lon=c.lon+(x-c.x)*kk/(111.32*Math.cos(lat*Math.PI/180));return[lon>180?lon-360:lon,lat]})], {type:'application/geo+json'}));
+    const eGeo = $('#expGeo'); if (eGeo) eGeo.onclick = () => saveLink('vennsa-coastline.geojson', new Blob([coast.toGeoJSON((x,y)=>{const [lon,lat]=cellGeo(x,y);return[lon>180?lon-360:lon,lat]})], {type:'application/geo+json'}));
     const im = $('#imp'); if (im) im.onclick = () => $('#file').click();
     const pa = $('#paste'); if (pa) pa.onclick = () => { $('#io').innerHTML = `<textarea class="io" id="pt" placeholder="Paste the contents of a Vennsa map file here"></textarea><div class="row2"><button class="btn pri" id="pgo">Load pasted map</button></div>`; $('#pgo').onclick = () => importText($('#pt').value); };
     const cp = $('#clrP'); if (cp) cp.onclick = () => twoStep(cp, () => { const b = snapBuf(); prov.fill(0); S.provinces = []; activeProv = 0; pushFullBuf(b); after(); });
@@ -1627,7 +1630,7 @@
     pushJson(b); panel(); ask();
   }
   function lineKm(L) { let d = 0; for (let i = 1; i < L.pts.length; i++) { const [a,b] = L.pts[i - 1], [c,e] = L.pts[i]; d += Math.hypot(c - a, e - b) * (inH(a, b) ? KMH : KMM); } return d; }
-  function geo(x, y) { const h = inH(x, y), kk = h ? KMH : KMM, c = h ? HC : MC, lat = c.lat - (y - c.y) * kk / 111.32; let lon = c.lon + (x - c.x) * kk / (111.32 * Math.cos(lat * Math.PI / 180)); const ew = lon > 180 ? 'W' : 'E'; if (lon > 180) lon = 360 - lon; return `${Math.abs(lat).toFixed(2)}°${lat >= 0 ? 'N' : 'S'}, ${lon.toFixed(2)}°${ew}`; }
+  function geo(x, y) { let [lon, lat] = cellGeo(x, y); const ew = lon > 180 ? 'W' : 'E'; if (lon > 180) lon = 360 - lon; return `${Math.abs(lat).toFixed(2)}°${lat >= 0 ? 'N' : 'S'}, ${lon.toFixed(2)}°${ew}`; }
   function simplify(p, eps) {
     if (p.length < 3) return p; let dm = 0, ix = 0; const [a,b] = p[0], [c,d] = p[p.length - 1], L = Math.hypot(c - a, d - b) || 1;
     for (let i = 1; i < p.length - 1; i++) { const dd = Math.abs((d - b) * p[i][0] - (c - a) * p[i][1] + c * b - d * a) / L; if (dd > dm) { dm = dd; ix = i; } }

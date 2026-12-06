@@ -36,12 +36,12 @@
   const TOPO_STYLES = [['volcanic_arc','Volcanic Arc'],['alpine','Alpine Folded Ridges'],['shield','Shield Massif'],['canyon','Canyons & Mesas'],['highlands','Rolling Highlands']];
   const LK = {river:['River',.9]};
   const LS = {region:'Region',water:'Water',feature:'Feature'};
-  const defaultEnv = () => ({wind:270,rain:1.0,shadow:1.0,baseTemp:11,latGrad:14,snowSeason:0.35,sunAz:315,sunAlt:50,relief:1.0,softness:1.0,coastRough:0.28,contours:false});
+  const defaultEnv = () => ({wind:270,rain:1.0,shadow:1.0,baseTemp:11,latGrad:14,snowSeason:0.35,sunAz:315,sunAlt:50,relief:1.0,softness:1.25,coastRough:0.28,contours:false,worldScale:1.0});
 
   const blank = () => ({
     v:1, tv:4, title:'Republic of Vennsa', provinces:[],
     terrains: TERR0.map(([id,name,color,tex])=>({id,name,color,color2:DEFAULT_C2[tex]||color,variance:0.45,tex})),
-    lines:[], roads:[], parks:[], districts:[],
+    lines:[], roads:[], parks:[], districts:[], infra:[],
     cities:[{id:'c1',name:'Kalon City',kind:'capital',x:827,y:257,style:'grid',notes:''}],
     labels:[], env:defaultEnv(), seq:2, updated:0
   });
@@ -52,12 +52,12 @@
   const tempL = new Uint8Array(EN).fill(145), snowL = new Uint8Array(EN).fill(0);
   const landHalf = new Uint8Array(EN), sdfHalf = new Float32Array(EN);
 
-  const V = {mode:'sat',terrain:true,roads:true,buildings:true,coastStroke:true,overlay:0,provFill:false,borders:true,provLabels:true,lines:true,cities:true,labels:true,alpha:.45};
+  const V = {mode:'sat',terrain:true,roads:true,rail:true,buildings:true,infra:true,districtLabels:true,coastStroke:true,overlay:0,provFill:false,borders:true,provLabels:true,lines:true,cities:true,labels:true,alpha:.45};
   let tab='prov', layer='prov', tool='lasso', brush=12, protect=false;
   let brushEdge='hard'; // hard | organic
   let activeProv=0, activeTerr=1, gradTerr2=3, gradMode='linear', gradTarget='biome', gradBand=45, gradE0=128, gradE1=230, scatterDens=0.65;
   let lineKind='river', riverMode='draw', roadKind='arterial', roadMode='poly', roadSnap=true;
-  let polyMode='park', distStyle='european';
+  let polyMode='park', distStyle='midrise', infraType='airport_intl', infraRot='auto';
   let coastMode='add';
   let cityKind='city', cityMode='place', cityStyle='grid', citySize='city', labelStyle='region';
   let pending=null, sel=null, selVi=-1, openProv=0;
@@ -65,7 +65,9 @@
   let genOpts = {
     preset:'pacific_volcanic', scope:'whole', topo:'volcanic_arc', seed:101, mScale:1.15, jag:1.05,
     minFlow:180, meander:0.35, wScale:1.0, preserveUrban:true,
-    cityTarget:'c1', cityStyle:'european', citySize:'city', cityDetail:'full', paintCityTerr:true, includePiers:true, includeAirport:false
+    cityTarget:'c1', cityPreset:'us_metro', cityStyle:'grid', citySize:'city', cityDetail:'full',
+    paintCityTerr:true, includePiers:true, includeStation:true, includeMetro:true, includeAirport:false,
+    irregularity:0.48, imperfection:0.52, density:0.78, sprawl:0.68, greenery:0.35, historic:0.20, industrial:0.40, sizeScale:1.05
   };
 
   const $ = s => document.querySelector(s);
@@ -239,10 +241,10 @@
   } else glErr = 'WebGL2 is not available';
   function setupPrograms(ps) {
     [PT, PR, PRoad, PPoly] = ps;
-      for (const n of ['uRes','uView','uScale','uMap','uSdf','uTerr','uProv','uRelA','uRelB','uPal','uFlags','uMapI','uBorderPx','uBlend','uShowBlend','uEnv','uEnv2','uViewMode','uSun','uStyle','uGeo','uGeoBox','uGeoRef','uGeoKm']) U[n] = gl.getUniformLocation(PT, n);
-      for (const n of ['uRes','uView','uScale','uMap','uSdf','uSeed','uViewMode','uCoastRough','uGeo','uGeoBox','uGeoRef','uGeoKm']) UR[n] = gl.getUniformLocation(PR, n);
-      for (const n of ['uRes','uView','uScale','uMap','uSdf','uViewMode','uPass','uCoastRough','uGeo','uGeoBox','uGeoRef','uGeoKm']) URd[n] = gl.getUniformLocation(PRoad, n);
-      for (const n of ['uRes','uView','uScale','uViewMode','uGeo','uGeoBox','uGeoRef','uGeoKm']) UP[n] = gl.getUniformLocation(PPoly, n);
+      for (const n of ['uRes','uOrigin','uView','uScale','uWorldScale','uMap','uSdf','uTerr','uProv','uRelA','uRelB','uPal','uFlags','uMapI','uBorderPx','uBlend','uShowBlend','uEnv','uEnv2','uViewMode','uSun','uStyle','uGeo','uGeoBox','uGeoRef','uGeoKm']) U[n] = gl.getUniformLocation(PT, n);
+      for (const n of ['uRes','uOrigin','uView','uScale','uWorldScale','uMap','uSdf','uSeed','uViewMode','uCoastRough','uGeo','uGeoBox','uGeoRef','uGeoKm']) UR[n] = gl.getUniformLocation(PR, n);
+      for (const n of ['uRes','uOrigin','uView','uScale','uWorldScale','uMap','uSdf','uViewMode','uPass','uCoastRough','uGeo','uGeoBox','uGeoRef','uGeoKm']) URd[n] = gl.getUniformLocation(PRoad, n);
+      for (const n of ['uRes','uOrigin','uView','uScale','uViewMode','uGeo','uGeoBox','uGeoRef','uGeoKm']) UP[n] = gl.getUniformLocation(PPoly, n);
   }
   /* once the shaders exist, upload everything that changed meanwhile and draw */
   function glReady() {
@@ -312,7 +314,7 @@
     }
     if (roadDirty) {
       roadDirty = false;
-      const data = VMStreets.buildRoadMesh(S.roads, land, S.lines, W, H);
+      const data = VMStreets.buildRoadMesh(S.roads, land, S.lines, W, H, { showRoads: V.roads, showRail: V.rail });
       roadCount = data.length / 9;
       gl.bindBuffer(gl.ARRAY_BUFFER, roadBuf); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
     }
@@ -323,7 +325,7 @@
       else {
         polyDirty = false; polyLast = performance.now();
         const res = VMStreets.deriveBuildingsAndParks(S.roads, S.parks, S.cities, S.districts, land, W, H);
-        parkCount = res.parkData.length / 7; bldCount = res.bldData.length / 7;
+        parkCount = res.parkData.length / 9; bldCount = res.bldData.length / 9;
         gl.bindBuffer(gl.ARRAY_BUFFER, parkBuf); gl.bufferData(gl.ARRAY_BUFFER, res.parkData, gl.STATIC_DRAW);
         gl.bindBuffer(gl.ARRAY_BUFFER, bldBuf); gl.bufferData(gl.ARRAY_BUFFER, res.bldData, gl.STATIC_DRAW);
       }
@@ -386,7 +388,17 @@
       for (let x = 0; x < ww; x++) { b[o + x] = cs[x] / n; cs[x] += a[oa + x] - a[os + x]; }
     }
   }
-  const styleIdOf = s => s === 'european' ? 2 : s === 'asian' ? 3 : s === 'coastal' ? 4 : s === 'industrial' ? 5 : 1;
+  const styleIdOf = s => {
+    if (s === 'cbd') return 6;
+    if (s === 'historic' || s === 'european') return 2;
+    if (s === 'asian') return 3;
+    if (s === 'port' || s === 'coastal') return 4;
+    if (s === 'industrial' || s === 'transit') return 5;
+    if (s === 'residential' || s === 'suburbs') return 7;
+    if (s === 'civic') return 8;
+    if (s === 'airport') return 9;
+    return 1;
+  };
   function reliefCalc(R) {
     if (!PT) return;
     R = R || {x0:0, y0:0, x1:W - 1, y1:H - 1};
@@ -480,13 +492,23 @@
     }
     for (const D of S.districts || []) {
       const pts = D.pts; if (!pts || pts.length < 3) continue;
-      const sid = styleIdOf(D.style);
+      const zKey = D.zone || D.style || 'midrise';
+      const sid = styleIdOf(zKey);
+      const zMeta = VMStreets.DISTRICT_ZONES[zKey];
+      const zDens = zMeta ? Math.round(zMeta.density * 255) : 0;
       let pa = H, pb = 0; for (const p of pts) { pa = Math.min(pa, p[1]); pb = Math.max(pb, p[1]); }
       for (let y = Math.max(R.y0, Math.floor(pa)); y <= Math.min(R.y1, Math.ceil(pb)); y++) {
         const yc = y + .5, xs = [];
         for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xa,ya] = pts[j], [xb,yb] = pts[i]; if ((ya <= yc) !== (yb <= yc)) xs.push(xa + (yc - ya) / (yb - ya) * (xb - xa)); }
         xs.sort((m,n) => m - n);
-        for (let q = 0; q + 1 < xs.length; q += 2) { const xa = Math.max(R.x0, Math.ceil(xs[q] - .5)), xb = Math.min(R.x1, Math.floor(xs[q + 1] - .5)); for (let x = xa; x <= xb; x++) relB[(y * W + x) * 4 + 3] = sid; }
+        for (let q = 0; q + 1 < xs.length; q += 2) {
+          const xa = Math.max(R.x0, Math.ceil(xs[q] - .5)), xb = Math.min(R.x1, Math.floor(xs[q + 1] - .5));
+          for (let x = xa; x <= xb; x++) {
+            const idx = (y * W + x) * 4;
+            relB[idx + 3] = sid;
+            if (zDens && relB[idx + 2] > 20) relB[idx + 2] = Math.max(relB[idx + 2], zDens);
+          }
+        }
       }
     }
     gl.pixelStorei(gl.UNPACK_ROW_LENGTH, W); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, R.x0); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, R.y0);
@@ -511,15 +533,15 @@
   function geoUni(u, g) { gl.uniform4f(u.uGeo, g ? 1 : 0, g ? g.region : 0, g ? g.pc : 0, 0); if (g) { gl.uniform4f(u.uGeoBox, ...g.box); gl.uniform4f(u.uGeoRef, ...g.ref); gl.uniform1f(u.uGeoKm, g.km); } }
   const viewModeNum = () => V.mode === 'map' ? 1 : V.mode === 'hybrid' ? 2 : V.mode === 'topo' ? 3 : V.mode === 'pol' ? 4 : 0;
 
-  function drawPolyPass(buf, count, w, h, vx, vy, vk, sc, geo, vm) {
+  function drawPolyPass(buf, count, w, h, vx, vy, vk, sc, geo, vm, ox, oy) {
     if (!PPoly || !count) return;
     gl.useProgram(PPoly); gl.bindVertexArray(vaoPoly); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    const lPos = gl.getAttribLocation(PPoly, 'aPos'), lCol = gl.getAttribLocation(PPoly, 'aCol'), lKind = gl.getAttribLocation(PPoly, 'aKind');
-    gl.enableVertexAttribArray(lPos); gl.enableVertexAttribArray(lCol); gl.enableVertexAttribArray(lKind);
-    gl.vertexAttribPointer(lPos, 2, gl.FLOAT, false, 28, 0); gl.vertexAttribPointer(lCol, 4, gl.FLOAT, false, 28, 8); gl.vertexAttribPointer(lKind, 1, gl.FLOAT, false, 28, 24);
-    gl.uniform2f(UP.uRes, w, h); gl.uniform3f(UP.uView, vx, vy, vk); gl.uniform1f(UP.uScale, sc); gl.uniform1f(UP.uViewMode, vm); geoUni(UP, geo);
+    const lPos = gl.getAttribLocation(PPoly, 'aPos'), lCol = gl.getAttribLocation(PPoly, 'aCol'), lKind = gl.getAttribLocation(PPoly, 'aKind'), lUV = gl.getAttribLocation(PPoly, 'aUV');
+    gl.enableVertexAttribArray(lPos); gl.enableVertexAttribArray(lCol); gl.enableVertexAttribArray(lKind); gl.enableVertexAttribArray(lUV);
+    gl.vertexAttribPointer(lPos, 2, gl.FLOAT, false, 36, 0); gl.vertexAttribPointer(lCol, 4, gl.FLOAT, false, 36, 8); gl.vertexAttribPointer(lKind, 1, gl.FLOAT, false, 36, 24); gl.vertexAttribPointer(lUV, 2, gl.FLOAT, false, 36, 28);
+    gl.uniform2f(UP.uRes, w, h); gl.uniform2f(UP.uOrigin, ox, oy); gl.uniform3f(UP.uView, vx, vy, vk); gl.uniform1f(UP.uScale, sc); gl.uniform1f(UP.uViewMode, vm); geoUni(UP, geo);
     gl.drawArrays(gl.TRIANGLES, 0, count);
-    gl.disableVertexAttribArray(lPos); gl.disableVertexAttribArray(lCol); gl.disableVertexAttribArray(lKind);
+    gl.disableVertexAttribArray(lPos); gl.disableVertexAttribArray(lCol); gl.disableVertexAttribArray(lKind); gl.disableVertexAttribArray(lUV);
   }
 
   function activeOverlay() {
@@ -536,12 +558,13 @@
   function drawGL(w, h, vx, vy, vk, sc, geo) {
     if (!PT) return;
     const vm = viewModeNum(), E = S.env || defaultEnv();
+    const ox = -vx / vk, oy = -vy / vk, ws = E.worldScale || 1.0;
     const az = E.sunAz * Math.PI / 180, alt = E.sunAlt * Math.PI / 180;
     const sx = Math.cos(alt) * Math.sin(az), sy = -Math.cos(alt) * Math.cos(az), sz = Math.sin(alt);
     const ov = activeOverlay();
     gl.viewport(0, 0, w, h); gl.useProgram(PT); gl.bindVertexArray(vao);
     const bind = (u, t, unit) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(u, unit); };
-    gl.uniform2f(U.uRes, w, h); gl.uniform3f(U.uView, vx, vy, vk); gl.uniform1f(U.uScale, sc); gl.uniform2f(U.uMap, W, H); gl.uniform2i(U.uMapI, W, H); gl.uniform1f(U.uBorderPx, 1.15 * sc);
+    gl.uniform2f(U.uRes, w, h); gl.uniform2f(U.uOrigin, ox, oy); gl.uniform3f(U.uView, vx, vy, vk); gl.uniform1f(U.uScale, sc); gl.uniform1f(U.uWorldScale, ws); gl.uniform2f(U.uMap, W, H); gl.uniform2i(U.uMapI, W, H); gl.uniform1f(U.uBorderPx, 1.15 * sc);
     gl.uniform4f(U.uFlags, V.terrain ? 1 : 0, showProv() ? 1 : 0, V.alpha, V.borders ? 1 : 0);
     gl.uniform1f(U.uViewMode, vm); gl.uniform4f(U.uSun, sx, sy, sz, E.relief); gl.uniform4f(U.uStyle, E.softness, E.contours ? 1 : 0, E.coastRough, ov);
     bind(U.uSdf, tSdf, 0); bind(U.uTerr, tTerr, 1); bind(U.uProv, tProv, 2); bind(U.uRelA, tRelA, 3); bind(U.uRelB, tRelB, 4); bind(U.uPal, tPal, 5); bind(U.uBlend, tBlend, 6); bind(U.uEnv, tEnv, 7); bind(U.uEnv2, tEnv2, 8);
@@ -549,9 +572,9 @@
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    if (V.roads && parkCount) drawPolyPass(parkBuf, parkCount, w, h, vx, vy, vk, sc, geo, vm);
+    if ((V.roads || V.rail) && parkCount) drawPolyPass(parkBuf, parkCount, w, h, vx, vy, vk, sc, geo, vm, ox, oy);
     if (V.lines && S.lines.length) {
-      gl.useProgram(PR); gl.uniform2f(UR.uRes, w, h); gl.uniform3f(UR.uView, vx, vy, vk); gl.uniform1f(UR.uScale, sc); gl.uniform2f(UR.uMap, W, H);
+      gl.useProgram(PR); gl.uniform2f(UR.uRes, w, h); gl.uniform2f(UR.uOrigin, ox, oy); gl.uniform3f(UR.uView, vx, vy, vk); gl.uniform1f(UR.uScale, sc); gl.uniform1f(UR.uWorldScale, ws); gl.uniform2f(UR.uMap, W, H);
       gl.uniform1f(UR.uViewMode, vm); gl.uniform1f(UR.uCoastRough, E.coastRough); bind(UR.uSdf, tSdf, 0); geoUni(UR, geo);
       gl.bindBuffer(gl.ARRAY_BUFFER, rbuf);
       const lp = gl.getAttribLocation(PR, 'aPos'), lu = gl.getAttribLocation(PR, 'aUV'), lh = gl.getAttribLocation(PR, 'aHw');
@@ -573,18 +596,18 @@
       for (let k0 = 0, i = 0; i < gs.length; k0 += gs[i].p.length * 2, i++) { gl.uniform1f(UR.uSeed, gs[i].seed); gl.drawArrays(gl.TRIANGLE_STRIP, k0, gs[i].p.length * 2); }
       gl.disableVertexAttribArray(lp); gl.disableVertexAttribArray(lu); gl.disableVertexAttribArray(lh);
     }
-    if (V.roads && roadCount && PRoad) {
+    if ((V.roads || V.rail) && roadCount && PRoad) {
       gl.useProgram(PRoad); gl.bindVertexArray(vaoRoad); gl.bindBuffer(gl.ARRAY_BUFFER, roadBuf);
       const lC = gl.getAttribLocation(PRoad, 'aCenter'), lN = gl.getAttribLocation(PRoad, 'aNormal'), lS = gl.getAttribLocation(PRoad, 'aSide'), lA = gl.getAttribLocation(PRoad, 'aAlong'), lM = gl.getAttribLocation(PRoad, 'aMeta');
       gl.enableVertexAttribArray(lC); gl.enableVertexAttribArray(lN); gl.enableVertexAttribArray(lS); gl.enableVertexAttribArray(lA); gl.enableVertexAttribArray(lM);
       gl.vertexAttribPointer(lC, 2, gl.FLOAT, false, 36, 0); gl.vertexAttribPointer(lN, 2, gl.FLOAT, false, 36, 8); gl.vertexAttribPointer(lS, 1, gl.FLOAT, false, 36, 16); gl.vertexAttribPointer(lA, 1, gl.FLOAT, false, 36, 20); gl.vertexAttribPointer(lM, 4, gl.FLOAT, false, 36, 24);
-      gl.uniform2f(URd.uRes, w, h); gl.uniform3f(URd.uView, vx, vy, vk); gl.uniform1f(URd.uScale, sc); gl.uniform2f(URd.uMap, W, H);
+      gl.uniform2f(URd.uRes, w, h); gl.uniform2f(URd.uOrigin, ox, oy); gl.uniform3f(URd.uView, vx, vy, vk); gl.uniform1f(URd.uScale, sc); gl.uniform1f(URd.uWorldScale, ws); gl.uniform2f(URd.uMap, W, H);
       gl.uniform1f(URd.uViewMode, vm); gl.uniform1f(URd.uCoastRough, E.coastRough); bind(URd.uSdf, tSdf, 0); geoUni(URd, geo);
       if (vm > .5) { gl.uniform1f(URd.uPass, 0); gl.drawArrays(gl.TRIANGLES, 0, roadCount); gl.uniform1f(URd.uPass, 1); gl.drawArrays(gl.TRIANGLES, 0, roadCount); }
       else { gl.uniform1f(URd.uPass, 1); gl.drawArrays(gl.TRIANGLES, 0, roadCount); }
       gl.disableVertexAttribArray(lC); gl.disableVertexAttribArray(lN); gl.disableVertexAttribArray(lS); gl.disableVertexAttribArray(lA); gl.disableVertexAttribArray(lM);
     }
-    if (V.roads && V.buildings && bldCount) drawPolyPass(bldBuf, bldCount, w, h, vx, vy, vk, sc, geo, vm);
+    if (V.roads && V.buildings && bldCount) drawPolyPass(bldBuf, bldCount, w, h, vx, vy, vk, sc, geo, vm, ox, oy);
     gl.disable(gl.BLEND);
   }
   const showProv = () => V.provFill || V.mode === 'pol' || tab === 'prov';
@@ -693,7 +716,8 @@
     }
     blitTex(fbA, null, w, h, 0, 0);
   }
-  function fit() { k = Math.min(cw / W, ch / H) * .94; px = snapPx((cw - W * k) / 2); py = snapPx((ch - H * k) / 2); ask(); }
+  function updateZoomRead() { const el = $('#zread'); if (el) el.textContent = k >= 100 ? `${Math.round(k)}×` : k >= 10 ? `${k.toFixed(1)}×` : `${k.toFixed(2)}×`; }
+  function fit() { k = Math.min(cw / W, ch / H) * .94; px = snapPx((cw - W * k) / 2); py = snapPx((ch - H * k) / 2); updateZoomRead(); ask(); }
   new ResizeObserver(() => {
     const r = stage.getBoundingClientRect(); cw = r.width; ch = r.height; dpr = window.devicePixelRatio || 1;
     cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
@@ -701,11 +725,11 @@
   }).observe(stage);
   let panR = null; // unsnapped view offset while a drag-pan is in progress
   function zoomAt(f, sx, sy) {
-    moved = true; interact(); const nk = Math.min(400, Math.max(.25, k * f));
+    moved = true; interact(); const nk = Math.min(4500, Math.max(.15, k * f));
     // zoom from the exact (unsnapped) offset when mid-pan, and keep the pan's running offset in sync so the next move doesn't jump back
     const bx = panR ? panR[0] : px, by = panR ? panR[1] : py, nx = sx - (sx - bx) * nk / k, ny = sy - (sy - by) * nk / k;
     if (panR) { panR[0] = nx; panR[1] = ny; }
-    px = snapPx(nx); py = snapPx(ny); k = nk; ask();
+    px = snapPx(nx); py = snapPx(ny); k = nk; updateZoomRead(); ask();
   }
   const toMap = (sx, sy) => [(sx - px) / k, (sy - py) / k];
 
@@ -788,14 +812,68 @@
   function drawCity(c, C, t, hi) {
     const [,r0,f0,wt] = CK[C.kind] || CK.city, s = fs(t), r = r0 * s, x = t.x + C.x * t.k, y = t.y + C.y * t.k;
     if (offView(x, y, 260)) return;
+    const fadeDot = t.k > 18 ? Math.max(0.15, 1 - (t.k - 18) / 26) : 1;
+    c.save();
     if (hi) { c.fillStyle = 'rgba(255,214,102,.4)'; c.beginPath(); c.arc(x, y, r + 8, 0, 7); c.fill(); }
+    c.globalAlpha = fadeDot;
     c.lineWidth = Math.max(1.2, 1.6 * s); c.strokeStyle = '#0b1118';
     if (C.kind === 'capital') { c.beginPath(); c.arc(x, y, r + 2 * s, 0, 7); c.fillStyle = '#fff'; c.fill(); c.stroke(); c.fillStyle = '#d1495b'; star(c, x, y, r * .95, r * .42); c.fill(); }
     else if (C.kind === 'base') { c.beginPath(); c.moveTo(x, y - r * 1.2); c.lineTo(x + r * 1.1, y + r * .8); c.lineTo(x - r * 1.1, y + r * .8); c.closePath(); c.fillStyle = '#7fc48f'; c.fill(); c.stroke(); }
     else if (C.kind === 'landmark') { c.beginPath(); c.moveTo(x, y - r); c.lineTo(x + r, y); c.lineTo(x, y + r); c.lineTo(x - r, y); c.closePath(); c.fillStyle = '#f2c57c'; c.fill(); c.stroke(); }
     else { c.beginPath(); c.arc(x, y, r, 0, 7); c.fillStyle = C.kind === 'port' ? '#8fd0ff' : C.kind === 'town' ? '#e8e4dc' : '#fff'; c.fill(); c.stroke(); }
+    c.globalAlpha = t.k > 30 ? Math.max(0.45, 1 - (t.k - 30) / 40) : 1;
     c.font = `${wt} ${f0 * s}px "Barlow Condensed",Barlow,sans-serif`; c.textBaseline = 'middle'; c.textAlign = 'left';
     halo(c, C.kind === 'capital' ? C.name.toUpperCase() : C.name, x + r + 5 * s, y, '#fff', 3.4 * s);
+    c.restore();
+  }
+  function drawDistrictLabels(c, t) {
+    if (!V.districtLabels || t.k < 10 || !S.districts || !S.districts.length) return;
+    const isLight = V.mode === 'map' || V.mode === 'topo' || V.mode === 'pol';
+    const placed = [];
+    c.save(); c.textAlign = 'center'; c.textBaseline = 'middle';
+    const z = Math.min(13, Math.max(9.5, 8.5 + Math.log2(t.k) * 0.7));
+    c.font = `600 ${z}px "Barlow Condensed",Barlow,sans-serif`;
+    if ('letterSpacing' in c) c.letterSpacing = '1.4px';
+    for (const D of S.districts) {
+      if (!D.pts || D.pts.length < 3 || !D.name) continue;
+      let cx = 0, cy = 0; for (const p of D.pts) { cx += p[0]; cy += p[1]; } cx /= D.pts.length; cy /= D.pts.length;
+      const sx = t.x + cx * t.k, sy = t.y + cy * t.k;
+      if (offView(sx, sy, 140)) continue;
+      if (placed.some(q => Math.hypot(q[0] - sx, q[1] - sy) < 76)) continue;
+      placed.push([sx, sy]);
+      const txt = D.name.toUpperCase();
+      if (isLight) { c.lineWidth = 2.5; c.strokeStyle = 'rgba(255,255,255,.85)'; c.strokeText(txt, sx, sy); c.fillStyle = '#4a5562'; c.fillText(txt, sx, sy); }
+      else halo(c, txt, sx, sy, 'rgba(240,244,248,.86)', 2.4);
+    }
+    if ('letterSpacing' in c) c.letterSpacing = '0px';
+    c.restore();
+  }
+  function drawInfra(c, t, live) {
+    if (!V.infra || !S.infra || !S.infra.length) return;
+    const placed = [];
+    c.save(); c.textBaseline = 'middle';
+    for (const F of S.infra) {
+      const meta = VMStreets.INFRA_TYPES[F.kind] || { icon: 'pin', minK: 2.0, cat: 'air' };
+      if (t.k < meta.minK && !(live && sel && sel.t === 'infra' && sel.id === F.id)) continue;
+      const sx = t.x + F.x * t.k, sy = t.y + F.y * t.k;
+      if (offView(sx, sy, 120)) continue;
+      const isSel = live && sel && sel.t === 'infra' && sel.id === F.id;
+      if (!isSel && placed.some(q => Math.hypot(q[0] - sx, q[1] - sy) < 22)) continue;
+      placed.push([sx, sy]);
+      const col = meta.cat === 'air' ? '#2563eb' : meta.cat === 'rail' ? '#d1495b' : meta.cat === 'sea' ? '#0d9488' : '#64748b';
+      if (isSel) { c.fillStyle = 'rgba(255,214,102,.45)'; c.beginPath(); c.arc(sx, sy, 13, 0, 7); c.fill(); }
+      c.fillStyle = col; c.strokeStyle = '#fff'; c.lineWidth = 1.6;
+      c.beginPath(); c.roundRect(sx - 8, sy - 8, 16, 16, 4); c.fill(); c.stroke();
+      c.fillStyle = '#fff'; c.font = '700 9.5px Barlow,sans-serif'; c.textAlign = 'center';
+      const glyph = meta.icon === 'plane' || meta.icon === 'jet' ? '✈' : meta.icon === 'train' || meta.icon === 'metro' || meta.icon === 'yard' ? '🚆' : meta.icon === 'anchor' || meta.icon === 'ferry' || meta.icon === 'naval' ? '⚓' : meta.icon === 'sail' ? '⛵' : '◆';
+      c.fillText(glyph, sx, sy + 0.5);
+      if (t.k >= meta.minK * 1.6 && F.name) {
+        c.font = '600 10.5px Barlow,sans-serif'; c.textAlign = 'left';
+        const lbl = F.code ? F.code : F.name;
+        halo(c, lbl, sx + 11, sy, '#f4f7fa', 2.6);
+      }
+    }
+    c.restore();
   }
   function star(c, x, y, R, r) { c.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, d = i % 2 ? r : R; c.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d); } c.closePath(); }
   function labelFont(L, s) { const z = L.size * s; return L.style === 'region' ? `600 ${z}px "Barlow Condensed",Barlow,sans-serif` : `italic 500 ${z}px "Barlow Condensed",Barlow,sans-serif`; }
@@ -853,8 +931,10 @@
       c.restore();
     }
     drawRoadLabels(c, t);
+    drawDistrictLabels(c, t);
     if (V.provLabels) drawProvLabels(c, t);
     if (V.labels) for (const L of S.labels) drawLabel(c, L, t, live && sel && sel.t === 'label' && sel.id === L.id);
+    drawInfra(c, t, live);
     if (V.cities) for (const C of S.cities) drawCity(c, C, t, live && sel && sel.t === 'city' && sel.id === C.id);
   }
   function drawWindCompass(c) {
@@ -897,8 +977,8 @@
     c.restore();
   }
   function scaleBar(c, t, x, y, z = 1) {
-    const kmpx = KMM / t.k; let best = 10;
-    for (const v of [.01,.02,.05,.1,.2,.5,1,2,5,10,20,25,50,100,200,250]) { if (v / kmpx >= 60 * z && v / kmpx <= 170 * z) { best = v; break; } if (v / kmpx < 60 * z) best = v; }
+    const kmpx = (KMM * ((S.env && S.env.worldScale) || 1.0)) / t.k; let best = 10;
+    for (const v of [.002,.005,.01,.02,.05,.1,.2,.5,1,2,5,10,20,25,50,100,200,250,500]) { if (v / kmpx >= 60 * z && v / kmpx <= 170 * z) { best = v; break; } if (v / kmpx < 60 * z) best = v; }
     const L = best / kmpx, lab = best < 1 ? `${Math.round(best * 1000)} m (${Math.round(best * 3281)} ft)` : `${best} km (${Math.round(best * .621)} mi)`;
     c.fillStyle = 'rgba(6,10,16,.62)'; c.fillRect(x - 8 * z, y - 22 * z, L + 16 * z, 34 * z); c.fillStyle = '#fff'; c.fillRect(x, y, L, 4 * z); c.fillRect(x, y - 5 * z, 2 * z, 9 * z); c.fillRect(x + L - 2 * z, y - 5 * z, 2 * z, 9 * z);
     c.font = `600 ${12 * z}px Barlow,sans-serif`; c.textAlign = 'center'; c.textBaseline = 'bottom'; c.fillText(lab, x + L / 2, y - 3 * z); return L;
@@ -1180,6 +1260,7 @@
     }
 
     const tA = activeTerr, tB = gradTerr2;
+    const smoothstep = (e0, e1, v) => { const u = Math.max(0, Math.min(1, (v - e0) / (e1 - e0))); return u * u * (3 - 2 * u); };
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const i = y * W + x; if (!land[i]) continue;
       let t;
@@ -1189,10 +1270,13 @@
         if (perp > gradBand) continue;
         t = Math.max(0, Math.min(1, ((x - x0) * vx + (y - y0) * vy) / len2));
       }
-      const jit = (Math.sin(x * .23 + y * .17) * 0.5 + Math.cos(x * .11 - y * .29) * 0.5) * 0.14;
-      const chosen = (t + jit) < 0.5 ? tA : tB;
+      const nMacro = (Math.sin(x * .07 + y * .05) * 0.5 + Math.cos(x * .04 - y * .08) * 0.5) * 0.14;
+      const nMed = (Math.sin(x * .23 + y * .17) * 0.5 + Math.cos(x * .19 - y * .29) * 0.5) * 0.10;
+      const nFine = ((Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1 + 1) % 1;
+      const pB = smoothstep(0.05, 0.95, t + nMacro + nMed);
+      const chosen = nFine < pB ? tB : tA;
       if (!protect || terr[i] === 0) terr[i] = chosen;
-      if (t > 0.12 && t < 0.88) blendL[i] = Math.max(blendL[i], Math.round((1 - Math.abs(t - 0.5) * 2.6) * 230));
+      blendL[i] = Math.max(blendL[i], Math.round(Math.sin(t * Math.PI) * 255));
     }
     relAll(); raster(); stats(); pushFullBuf(before);
   }
@@ -1412,8 +1496,8 @@
   async function getLayer(name, n) { const docs = await Promise.all(Array.from({length:n}, (_,i) => db.doc(`maps/vennsa-${name}-${i}`).get())); const ps = docs.map(d => d.exists ? String(d.data().rle || '') : ''); last[name] = ps; return ps.join(''); }
   async function saveAll() {
     saveT = 0; if (RENDER) return;
-    const vecStr = JSON.stringify({roads:S.roads, parks:S.parks, districts:S.districts});
-    const metaCore = {...S, roads:undefined, parks:undefined, districts:undefined};
+    const vecStr = JSON.stringify({roads:S.roads, parks:S.parks, districts:S.districts, infra:S.infra});
+    const metaCore = {...S, roads:undefined, parks:undefined, districts:undefined, infra:undefined};
     const meta = JSON.stringify(metaCore), pr = rleC('prov', prov), te = rleC('terr', terr), bs = rleC('blend', blendL), ln = coastEdited ? rleC('land', land) : '', ep = packEnvPng(), ep2 = packEnv2Png();
     let local = false;
     try { localStorage.setItem(KEY, JSON.stringify({meta:snap(), pr, te, bl:bs, ln, envPng:ep, env2Png:ep2})); local = true; } catch (e) {}
@@ -1453,7 +1537,7 @@
     unpackEnv2Png(o.env2Png || '');
     S = {
       v:1, tv:4, title:o.title || 'Republic of Vennsa', provinces:o.provinces, terrains:migrate(o.terrains, o.tv),
-      lines:(o.lines || []).filter(l => l.kind === 'river'), roads:o.roads || [], parks:o.parks || [], districts:o.districts || [],
+      lines:(o.lines || []).filter(l => l.kind === 'river'), roads:o.roads || [], parks:o.parks || [], districts:o.districts || [], infra:o.infra || [],
       cities:o.cities || [], labels:o.labels || [], env:{...defaultEnv(), ...(o.env || {})},
       seq:o.seq || 100, updated:o.updated || Date.now()
     };
@@ -1587,7 +1671,7 @@
     else if (tool === 'coast') h = `<b>Coastline</b> <span class="seg" id="cmod"><button data-k="add" class="${coastMode==='add'?'on':''}">Add Land</button><button data-k="carve" class="${coastMode==='carve'?'on':''}">Carve Sea</button></span> ${size} Vector outline updates on release`;
     else if (tool === 'line') h = `<b>River</b> <span class="seg" id="rmd"><button data-k="draw" class="${riverMode==='draw'?'on':''}">Draw</button><button data-k="auto" class="${riverMode==='auto'?'on':''}">Auto-flow downhill</button></span> ${riverMode === 'auto' ? 'Click high ground to trace river to sea' : 'Drag from source toward sea'}`;
     else if (tool === 'road') h = `<b>Street / Road</b> <select id="rkd">${Object.entries(VMStreets.ROAD_CLASSES).map(([k,v])=>`<option value="${k}" ${k===roadKind?'selected':''}>${v.label}</option>`).join('')}</select> <span class="seg" id="rdm"><button data-k="poly" class="${roadMode==='poly'?'on':''}">Polyline</button><button data-k="free" class="${roadMode==='free'?'on':''}">Freehand</button></span> <label class="ck" style="min-height:0"><input type="checkbox" id="rsnp" ${roadSnap?'checked':''}> Snap</label>`;
-    else if (tool === 'poly') h = `<b>Zone</b> <span class="seg" id="pmd"><button data-k="park" class="${polyMode==='park'?'on':''}">Park / Plaza</button><button data-k="district" class="${polyMode==='district'?'on':''}">Urban District</button><button data-k="airport" class="${polyMode==='airport'?'on':''}">Place Airport</button></span> ${polyMode==='district'?`<select id="dsty">${CITY_STYLES.map(([k,n])=>`<option value="${k}" ${k===distStyle?'selected':''}>${n}</option>`).join('')}</select>`:''} ${polyMode==='airport'?'Click map to place runway':'Click corners, double-click/Enter to close'}`;
+    else if (tool === 'poly') h = `<b>Zone &amp; Infra</b> <span class="seg" id="pmd"><button data-k="park" class="${polyMode==='park'?'on':''}">Park / Plaza</button><button data-k="district" class="${polyMode==='district'?'on':''}">Urban District</button><button data-k="infra" class="${polyMode==='infra'?'on':''}">Infrastructure</button></span> ${polyMode==='district'?`<select id="dsty">${Object.entries(VMStreets.DISTRICT_ZONES).map(([k,v])=>`<option value="${k}" ${k===distStyle?'selected':''}>${v.label}</option>`).join('')}</select>`:''} ${polyMode==='infra'?`<select id="ityp">${Object.entries(VMStreets.INFRA_TYPES).map(([k,v])=>`<option value="${k}" ${k===infraType?'selected':''}>${v.label}</option>`).join('')}</select> <label>Rot <select id="irot"><option value="auto" ${infraRot==='auto'?'selected':''}>Auto</option>${[0,30,45,60,90,120,135,150].map(a=>`<option value="${a}" ${String(infraRot)===String(a)?'selected':''}>${a}°</option>`).join('')}</select></label>`:''} ${polyMode==='infra'?'Click map to place facility':'Click corners, double-click/Enter to close'}`;
     else if (tool === 'city') h = pending ? `<b>Place</b> Click the map to place <span class="chipc">${esc(pending[0])}</span>` : `<b>City</b> <span class="seg" id="cmd"><button data-k="place" class="${cityMode==='place'?'on':''}">Marker</button><button data-k="grow" class="${cityMode==='grow'?'on':''}">Place & Grow Streets</button></span> <select id="ck">${Object.entries(CK).map(([k,v])=>`<option value="${k}" ${k===cityKind?'selected':''}>${v[0]}</option>`).join('')}</select> ${cityMode==='grow'?`<select id="cst">${CITY_STYLES.map(([k,n])=>`<option value="${k}" ${k===cityStyle?'selected':''}>${n}</option>`).join('')}</select>`:''}`;
     else if (tool === 'label') h = `<b>Label</b> <span class="seg" id="ls">${Object.entries(LS).map(([k,v])=>`<button data-k="${k}" class="${k===labelStyle?'on':''}">${v}</button>`).join('')}</span> Click to add text`;
     else if (tool === 'select') h = `<b>Select</b> Drag vertices, click `+` midpoints to add nodes, Alt/Right-click vertex to delete.`;
@@ -1618,6 +1702,8 @@
     const rsnp = $('#rsnp'); if (rsnp) rsnp.onchange = e => { roadSnap = e.target.checked; };
     const pmd = $('#pmd'); if (pmd) pmd.onclick = e => { const b = e.target.closest('button'); if (b) { polyMode = b.dataset.k; polyDraw = null; opts(); ask(); } };
     const dsty = $('#dsty'); if (dsty) dsty.onchange = e => { distStyle = e.target.value; };
+    const ityp = $('#ityp'); if (ityp) ityp.onchange = e => { infraType = e.target.value; };
+    const irot = $('#irot'); if (irot) irot.onchange = e => { infraRot = e.target.value; };
     const cmd = $('#cmd'); if (cmd) cmd.onclick = e => { const b = e.target.closest('button'); if (b) { cityMode = b.dataset.k; opts(); } };
     const ck = $('#ck'); if (ck) ck.onchange = e => { cityKind = e.target.value; };
     const cst = $('#cst'); if (cst) cst.onchange = e => { cityStyle = e.target.value; };
@@ -1664,25 +1750,46 @@
       }).join('')}</ul>` : `<div class="empty">No provinces yet. Add one, then draw it onto the map.</div>`;
       h += `<div class="sum" id="psum"></div>`;
     } else if (tab === 'terr') {
-      h = `<div class="card"><b>Biome blending &amp; overlays</b><label class="f">Biome edge softness: <span id="softV">${E.softness.toFixed(2)}</span><input type="range" id="soft" min="0" max="2" step="0.05" value="${E.softness}"></label><label class="f">Data overlay<select id="ovSel">${[['0','None'],['1','Elevation'],['2','Moisture / Rainfall'],['3','Intra-biome Variance'],['4','Temperature Map'],['5','Snowfall / Snowpack']].map(([v,n])=>`<option value="${v}" ${+v===V.overlay?'selected':''}>${n}</option>`).join('')}</select></label></div>`;
+      h = `<div class="card"><b>Biome blending &amp; overlays</b><label class="f">Biome edge softness: <span id="softV">${E.softness.toFixed(2)}</span><input type="range" id="soft" min="0" max="3" step="0.05" value="${E.softness}"></label><button class="btn" id="softAll">Soften All Biome Edges</button><label class="f">Data overlay<select id="ovSel">${[['0','None'],['1','Elevation'],['2','Moisture / Rainfall'],['3','Intra-biome Variance'],['4','Temperature Map'],['5','Snowfall / Snowpack']].map(([v,n])=>`<option value="${v}" ${+v===V.overlay?'selected':''}>${n}</option>`).join('')}</select></label></div>`;
       h += `<div class="row2"><button class="btn" id="addT">+ Add terrain type</button></div><ul class="list" id="cl">${S.terrains.map(o => catRow(o, o.id === activeTerr, area(stat.t[o.id] || 0), o.id === activeTerr ? `<div class="more"><label class="f">Looks like<select data-f="tex">${SURF_OPTS.map(([v,n])=>`<option value="${v}" ${v===o.tex?'selected':''}>${n}</option>`).join('')}</select></label><div class="row2" style="margin:2px 0;align-items:center"><label class="f" style="flex:1">Variance tone<input type="color" data-f="color2" value="${esc(o.color2||DEFAULT_C2[o.tex]||o.color)}" style="width:100%;height:32px"></label><label class="f" style="flex:2">Variance amount<input type="range" data-f="variance" min="0" max="1" step="0.05" value="${o.variance??0.45}"></label></div></div>` : '')).join('')}</ul><div class="sum" id="tsum"></div>`;
     } else if (tab === 'gen') {
       h = `<div class="card"><b>Quick Start: 1-Click Island Base</b><label class="f">Preset<select id="gPreset">${Object.entries(VMGen.BASE_PRESETS).map(([k,v])=>`<option value="${k}" ${k===genOpts.preset?'selected':''}>${v.label}</option>`).join('')}</select></label><button class="btn pri" id="gAll">Build Full Realistic Base</button><label class="f">Generation scope<select id="gScope">${[['whole','Whole island'],['unpainted','Unpainted land only'],['prov','Active province only']].map(([k,n])=>`<option value="${k}" ${k===genOpts.scope?'selected':''}>${n}</option>`).join('')}</select></label></div>`;
       h += `<div class="card"><b>1. Topology &amp; Erosion</b><label class="f">Seed<input type="number" id="gSeed" value="${genOpts.seed}"></label><label class="f">Topology style<select id="gTopo">${TOPO_STYLES.map(([k,n])=>`<option value="${k}" ${k===genOpts.topo?'selected':''}>${n}</option>`).join('')}</select></label><label class="f">Mountain height: ${genOpts.mScale.toFixed(2)}<input type="range" id="gMsc" min="0.3" max="2" step="0.05" value="${genOpts.mScale}"></label><label class="f">Jaggedness: ${genOpts.jag.toFixed(2)}<input type="range" id="gJag" min="0.4" max="2" step="0.05" value="${genOpts.jag}"></label><div class="row2"><button class="btn pri" id="gRel">Generate Relief</button><button class="btn" id="gErode">Hydraulic Erosion</button><button class="btn" id="gTherm">Thermal Erosion</button></div></div>`;
       h += `<div class="card"><b>2. Wind, Climate, Temperature &amp; Snowfall</b><label class="f">Wind direction: <span id="gWindV">${E.wind}°</span><input type="range" id="gWind" min="0" max="360" step="5" value="${E.wind}"></label><label class="f">Raininess: <span id="gRainV">${E.rain.toFixed(2)}</span><input type="range" id="gRain" min="0.3" max="2" step="0.05" value="${E.rain}"></label><label class="f">Rain shadow: <span id="gShadV">${E.shadow.toFixed(2)}</span><input type="range" id="gShad" min="0.2" max="2" step="0.05" value="${E.shadow}"></label><label class="f">Base temperature: <span id="gTempV">${(E.baseTemp??11)}°C</span><input type="range" id="gTemp" min="-12" max="28" step="1" value="${E.baseTemp??11}"></label><label class="f">North–South gradient: <span id="gLatV">${(E.latGrad??14)}°C</span><input type="range" id="gLat" min="0" max="30" step="1" value="${E.latGrad??14}"></label><label class="f">Snowfall / Winter: <span id="gSnowV">${Math.round((E.snowSeason??0.35)*100)}%</span><input type="range" id="gSnow" min="0" max="1" step="0.05" value="${E.snowSeason??0.35}"></label><label class="ck"><input type="checkbox" id="gPresU" ${genOpts.preserveUrban?'checked':''}> Preserve existing cities</label><div class="row2"><button class="btn" id="gClim">Simulate Climate &amp; Snow</button><button class="btn pri" id="gBio">Auto-Paint Biomes</button></div></div>`;
       h += `<div class="card"><b>3. Hydrology Rivers</b><label class="f">Min watershed flow: ${genOpts.minFlow}<input type="range" id="gFlow" min="60" max="450" step="10" value="${genOpts.minFlow}"></label><label class="f">Meander: ${genOpts.meander.toFixed(2)}<input type="range" id="gMean" min="0" max="1" step="0.05" value="${genOpts.meander}"></label><div class="row2"><button class="btn pri" id="gRiv">Generate Rivers</button></div></div>`;
-      h += `<div class="card"><b>4. Cities &amp; Street Networks</b><label class="f">Target city<select id="gCtgt">${S.cities.map(c=>`<option value="${c.id}" ${c.id===genOpts.cityTarget?'selected':''}>${esc(c.name)}</option>`).join('')}<option value="click" ${genOpts.cityTarget==='click'?'selected':''}>Click map to place new…</option></select></label><label class="f">Layout style<select id="gCsty">${CITY_STYLES.map(([k,n])=>`<option value="${k}" ${k===genOpts.cityStyle?'selected':''}>${n}</option>`).join('')}</select></label><label class="f">City size<select id="gCsiz">${[['town','Town'],['small','Small City'],['city','Major City'],['metro','Metropolis']].map(([k,n])=>`<option value="${k}" ${k===genOpts.citySize?'selected':''}>${n}</option>`).join('')}</select></label><label class="f">Street detail<select id="gCdet"><option value="full" ${genOpts.cityDetail==='full'?'selected':''}>Full street grid + buildings</option><option value="major" ${genOpts.cityDetail==='major'?'selected':''}>Major arterials only</option></select></label><label class="ck"><input type="checkbox" id="gPTerr" ${genOpts.paintCityTerr?'checked':''}> Paint urban terrain</label><label class="ck"><input type="checkbox" id="gPiers" ${genOpts.includePiers?'checked':''}> Include harbor piers</label><label class="ck"><input type="checkbox" id="gAir" ${genOpts.includeAirport?'checked':''}> Include airport</label><div class="row2"><button class="btn pri" id="gCityGo">Generate / Regenerate City</button><button class="btn warn" id="gCityClr">Clear City Streets</button></div><div class="row2"><button class="btn" id="gNetH">Connect Cities (Highways)</button><button class="btn" id="gNetR">Connect (Rail)</button></div><div class="row2"><button class="btn" id="gSug">Suggest Settlements</button></div></div>`;
+      h += `<div class="card"><b>4. Cities, Districts &amp; Infrastructure</b>
+        <label class="f">Target city<select id="gCtgt">${S.cities.map(c=>`<option value="${c.id}" ${c.id===genOpts.cityTarget?'selected':''}>${esc(c.name)}</option>`).join('')}<option value="click" ${genOpts.cityTarget==='click'?'selected':''}>Click map to place new…</option></select></label>
+        <label class="f">City preset<select id="gCpre">${Object.entries(VMStreets.CITY_PRESETS).map(([k,v])=>`<option value="${k}" ${k===genOpts.cityPreset?'selected':''}>${v.label}</option>`).join('')}</select></label>
+        <div class="row2" style="margin:0"><label class="f" style="flex:1">City size<select id="gCsiz">${[['hamlet','Hamlet'],['town','Town'],['small','Small City'],['city','Major City'],['metro','Metropolis'],['megacity','Megacity']].map(([k,n])=>`<option value="${k}" ${k===genOpts.citySize?'selected':''}>${n}</option>`).join('')}</select></label>
+        <label class="f" style="flex:1">Street detail<select id="gCdet"><option value="full" ${genOpts.cityDetail==='full'?'selected':''}>Full + Buildings</option><option value="major" ${genOpts.cityDetail==='major'?'selected':''}>Arterials only</option></select></label></div>
+        <label class="f">Footprint irregularity: <span id="gIrrV">${Math.round(genOpts.irregularity*100)}%</span><input type="range" id="gIrr" min="0" max="1" step="0.05" value="${genOpts.irregularity}"></label>
+        <label class="f">Grid imperfection / breaks: <span id="gImpV">${Math.round(genOpts.imperfection*100)}%</span><input type="range" id="gImp" min="0" max="1" step="0.05" value="${genOpts.imperfection}"></label>
+        <label class="f">Core density: <span id="gDenV">${Math.round(genOpts.density*100)}%</span><input type="range" id="gDen" min="0.2" max="1" step="0.05" value="${genOpts.density}"></label>
+        <label class="f">Suburban sprawl: <span id="gSprV">${Math.round(genOpts.sprawl*100)}%</span><input type="range" id="gSpr" min="0" max="1" step="0.05" value="${genOpts.sprawl}"></label>
+        <label class="f">Parks &amp; greenery: <span id="gGrnV">${Math.round(genOpts.greenery*100)}%</span><input type="range" id="gGrn" min="0" max="1" step="0.05" value="${genOpts.greenery}"></label>
+        <label class="f">Historic quarter: <span id="gHisV">${Math.round(genOpts.historic*100)}%</span><input type="range" id="gHis" min="0" max="1" step="0.05" value="${genOpts.historic}"></label>
+        <label class="f">Industrial / port share: <span id="gIndV">${Math.round(genOpts.industrial*100)}%</span><input type="range" id="gInd" min="0" max="1" step="0.05" value="${genOpts.industrial}"></label>
+        <label class="f">City scale multiplier: <span id="gSszV">${genOpts.sizeScale.toFixed(2)}×</span><input type="range" id="gSsz" min="0.5" max="2" step="0.05" value="${genOpts.sizeScale}"></label>
+        <label class="ck"><input type="checkbox" id="gPTerr" ${genOpts.paintCityTerr?'checked':''}> Paint irregular urban terrain</label>
+        <label class="ck"><input type="checkbox" id="gStat" ${genOpts.includeStation?'checked':''}> Train station &amp; rail yard</label>
+        <label class="ck"><input type="checkbox" id="gMetr" ${genOpts.includeMetro?'checked':''}> Urban metro / light rail</label>
+        <label class="ck"><input type="checkbox" id="gPiers" ${genOpts.includePiers?'checked':''}> Port / marina (if coastal)</label>
+        <label class="ck"><input type="checkbox" id="gAir" ${genOpts.includeAirport?'checked':''}> Airport complex</label>
+        <div class="row2"><button class="btn pri" id="gCityGo">Generate / Regenerate City</button><button class="btn warn" id="gCityClr">Clear City</button></div>
+        <div class="row2"><button class="btn" id="gNetH">Highways</button><button class="btn" id="gNetR">Mainline Rail</button><button class="btn" id="gNetHsr">High-Speed Rail</button><button class="btn" id="gNetF">Ferry Routes</button></div>
+        <div class="row2"><button class="btn" id="gSug">Suggest Settlements</button></div></div>`;
     } else if (tab === 'feat') {
       const it = findSel();
       if (it) {
         const [t, o] = it;
-        h += `<div class="card"><b>${t==='city'?'Selected place':t==='label'?'Selected label':t==='road'?'Selected road':t==='park'?'Selected park/feature':t==='district'?'Selected district':'Selected river'}</b>`;
-        if (t === 'city') h += `<label class="f">Name<input id="sn" value="${esc(o.name)}"></label><label class="f">Type<select id="sk">${Object.entries(CK).map(([k,v])=>`<option value="${k}" ${k===o.kind?'selected':''}>${v[0]}</option>`).join('')}</select></label><label class="f">Urban style<select id="scsSel">${CITY_STYLES.map(([k,n])=>`<option value="${k}" ${k===(o.style||'grid')?'selected':''}>${n}</option>`).join('')}</select></label><label class="f">Notes<textarea id="so">${esc(o.notes)}</textarea></label><div class="note" style="margin:0">${geo(o.x, o.y)}</div><div class="row2"><button class="btn pri" id="growHere">Regenerate Streets</button><button class="btn" id="addAir">Add Airport</button><button class="btn warn" id="clrHere">Clear Streets</button></div>`;
+        h += `<div class="card"><b>${t==='city'?'Selected place':t==='label'?'Selected label':t==='road'?'Selected road':t==='park'?'Selected park/feature':t==='district'?'Selected district':t==='infra'?'Selected infrastructure':'Selected river'}</b>`;
+        if (t === 'city') h += `<label class="f">Name<input id="sn" value="${esc(o.name)}"></label><label class="f">Type<select id="sk">${Object.entries(CK).map(([k,v])=>`<option value="${k}" ${k===o.kind?'selected':''}>${v[0]}</option>`).join('')}</select></label><label class="f">Urban style<select id="scsSel">${CITY_STYLES.map(([k,n])=>`<option value="${k}" ${k===(o.style||'grid')?'selected':''}>${n}</option>`).join('')}</select></label><label class="f">Notes<textarea id="so">${esc(o.notes)}</textarea></label><div class="note" style="margin:0">${geo(o.x, o.y)}</div><div class="row2"><button class="btn pri" id="growHere">Regenerate City</button><button class="btn" id="addAir">+ Airport</button><button class="btn" id="addStn">+ Train Station</button><button class="btn" id="addPrt">+ Port</button><button class="btn warn" id="clrHere">Clear City</button></div>`;
+        if (t === 'infra') h += `<label class="f">Name<input id="sn" value="${esc(o.name)}"></label><label class="f">Type<select id="isk">${Object.entries(VMStreets.INFRA_TYPES).map(([k,v])=>`<option value="${k}" ${k===o.kind?'selected':''}>${v.label}</option>`).join('')}</select></label>${o.code!==undefined?`<label class="f">Code<input id="icd" value="${esc(o.code||'')}"></label>`:''}<div class="note" style="margin:0">${geo(o.x, o.y)}</div>`;
         if (t === 'label') h += `<label class="f">Text<input id="sn" value="${esc(o.text)}"></label><label class="f">Style<select id="sk">${Object.entries(LS).map(([k,v])=>`<option value="${k}" ${k===o.style?'selected':''}>${v}</option>`).join('')}</select></label><label class="f">Size<input id="sz" type="range" min="8" max="44" value="${o.size}"></label>`;
         if (t === 'line') h += `<label class="f">Name<input id="sn" value="${esc(o.name)}"></label><label class="f">Width at mouth: <span id="szv">${fmt(o.width * KMM * 1000)} m</span><input id="sz" type="range" min="0.15" max="4" step="0.05" value="${o.width}"></label><div class="note" style="margin:0">Length about ${fmt(lineKm(o))} km</div>${selVi>0&&selVi<o.pts.length-1?`<button class="btn" id="splitBtn">Split river at vertex #${selVi}</button>`:''}`;
         if (t === 'road') h += `<label class="f">Name<input id="sn" value="${esc(o.name)}"></label><label class="f">Shield (e.g. V-1)<input id="rsh" value="${esc(o.shield||'')}"></label><label class="f">Class<select id="sk">${Object.entries(VMStreets.ROAD_CLASSES).map(([k,v])=>`<option value="${k}" ${k===o.kind?'selected':''}>${v.label}</option>`).join('')}</select></label><div class="note" style="margin:0">Length about ${fmt(lineKm(o))} km</div>${selVi>0&&selVi<o.pts.length-1?`<button class="btn" id="splitBtn">Split road at vertex #${selVi}</button>`:''}`;
         if (t === 'park') h += `<label class="f">Name<input id="sn" value="${esc(o.name||'Park')}"></label>`;
-        if (t === 'district') h += `<label class="f">Name<input id="sn" value="${esc(o.name||'District')}"></label><label class="f">Style<select id="dSt">${CITY_STYLES.map(([k,n])=>`<option value="${k}" ${k===(o.style||'grid')?'selected':''}>${n}</option>`).join('')}</select></label>`;
+        if (t === 'district') h += `<label class="f">Name<input id="sn" value="${esc(o.name||'District')}"></label><label class="f">Zone<select id="dSt">${Object.entries(VMStreets.DISTRICT_ZONES).map(([k,v])=>`<option value="${k}" ${k===(o.zone||o.style||'midrise')?'selected':''}>${v.label}</option>`).join('')}</select></label>`;
         h += `<div class="row2" style="margin:0"><button class="btn warn" id="sdel">Delete</button><button class="btn" id="sdone">Done</button></div></div>`;
       }
       h += `<h3>Cities &amp; places</h3>`;
@@ -1697,13 +1804,17 @@
       if (S.parks.length || (S.districts||[]).length) {
         h += `<ul class="list" style="max-height:130px;overflow:auto">${S.parks.slice(0, 30).map(pk => `<li class="it${sel && sel.id === pk.id ? ' on' : ''}" data-sel="park:${pk.id}" style="grid-template-columns:22px minmax(0,1fr) auto"><span class="dot" style="background:#5fa878;border-radius:3px"></span><span>${esc(pk.name||'Park')}</span><span class="meta">${pk.kind||'park'}</span></li>`).join('')}${(S.districts||[]).map(d => `<li class="it${sel && sel.id === d.id ? ' on' : ''}" data-sel="district:${d.id}" style="grid-template-columns:22px minmax(0,1fr) auto"><span class="dot" style="background:#9c6ade;border-radius:3px"></span><span>${esc(d.name||'District')}</span><span class="meta">${d.style}</span></li>`).join('')}</ul>`;
       } else h += '<div class="empty">Use Zone tool (P) to draw parks or urban style districts.</div>';
+      h += `<h3>Infrastructure (${(S.infra||[]).length})</h3>`;
+      if ((S.infra||[]).length) {
+        h += `<ul class="list" style="max-height:140px;overflow:auto">${S.infra.slice(0, 60).map(f => `<li class="it${sel && sel.id === f.id ? ' on' : ''}" data-sel="infra:${f.id}" style="grid-template-columns:22px minmax(0,1fr) auto"><span class="dot" style="background:#2563eb;border-radius:3px"></span><span>${esc(f.name)}</span><span class="meta">${(VMStreets.INFRA_TYPES[f.kind]||{}).cat||f.kind}</span></li>`).join('')}</ul>`;
+      } else h += '<div class="empty">Use Zone &amp; Infra tool (P) to place airports, stations, or ports.</div>';
       h += `<h3>Rivers</h3>` + (S.lines.length ? `<ul class="list">${S.lines.map(l => `<li class="it${sel && sel.id === l.id ? ' on' : ''}" data-sel="line:${l.id}" style="grid-template-columns:22px minmax(0,1fr) auto"><span class="dot" style="background:#3b86c6;border-radius:3px"></span><span>${esc(l.name)}</span><span class="meta">${fmt(lineKm(l))} km</span></li>`).join('')}</ul>` : '<div class="empty">No rivers yet.</div>');
       h += `<h3>Labels</h3>` + (S.labels.length ? `<ul class="list">${S.labels.map(l => `<li class="it${sel && sel.id === l.id ? ' on' : ''}" data-sel="label:${l.id}" style="grid-template-columns:22px minmax(0,1fr) auto"><span style="font-weight:700">T</span><span>${esc(l.text)}</span><span class="meta">${LS[l.style]}</span></li>`).join('')}</ul>` : '<div class="empty">No labels yet.</div>');
     } else {
       h = `<h3>Map style</h3><div class="row2">${[['sat','Satellite'],['map','Map'],['hybrid','Hybrid'],['topo','Topo'],['pol','Political']].map(([m,n])=>`<button class="btn${V.mode===m?' pri':''}" data-mode="${m}">${n}</button>`).join('')}</div>`;
-      h += [['terrain','Terrain'],['roads','Streets & roads'],['buildings','Building footprints'],['coastStroke','Vector coastline (Map/Topo)'],['lines','Rivers'],['provFill','Province colours'],['borders','Province borders'],['provLabels','Province names'],['cities','Cities & places'],['labels','Labels']].map(([k,n]) => `<label class="ck"><input type="checkbox" data-v="${k}" ${V[k] ? 'checked' : ''}> ${n}</label>`).join('');
+      h += [['terrain','Terrain'],['roads','Streets & roads'],['rail','Rail & transit lines'],['buildings','Building footprints'],['infra','Infrastructure icons'],['districtLabels','District labels'],['coastStroke','Vector coastline (Map/Topo)'],['lines','Rivers'],['provFill','Province colours'],['borders','Province borders'],['provLabels','Province names'],['cities','Cities & places'],['labels','Labels']].map(([k,n]) => `<label class="ck"><input type="checkbox" data-v="${k}" ${V[k] ? 'checked' : ''}> ${n}</label>`).join('');
       h += `<label class="f" style="margin-top:6px">Province colour strength<input type="range" id="alpha" min="0.15" max="1" step="0.05" value="${V.alpha}"></label>`;
-      h += `<h3>Lighting &amp; Relief</h3><div class="card"><label class="f">Sun direction: ${E.sunAz}°<input type="range" id="sAz" min="0" max="360" step="5" value="${E.sunAz}"></label><label class="f">Sun altitude: ${E.sunAlt}°<input type="range" id="sAlt" min="12" max="85" step="1" value="${E.sunAlt}"></label><label class="f">Relief height: ${E.relief.toFixed(2)}<input type="range" id="sRel" min="0.2" max="2.5" step="0.05" value="${E.relief}"></label><label class="f">Coastline detail: ${E.coastRough.toFixed(2)}<input type="range" id="sCst" min="0" max="0.8" step="0.02" value="${E.coastRough}"></label><label class="ck"><input type="checkbox" id="sCnt" ${E.contours?'checked':''}> Elevation contour lines</label></div>`;
+      h += `<h3>Lighting, Relief &amp; Scale</h3><div class="card"><label class="f">Map scale multiplier: <span id="sWscV">${(E.worldScale||1).toFixed(2)}×</span><input type="range" id="sWsc" min="0.5" max="3" step="0.05" value="${E.worldScale||1}"></label><label class="f">Sun direction: ${E.sunAz}°<input type="range" id="sAz" min="0" max="360" step="5" value="${E.sunAz}"></label><label class="f">Sun altitude: ${E.sunAlt}°<input type="range" id="sAlt" min="12" max="85" step="1" value="${E.sunAlt}"></label><label class="f">Relief height: ${E.relief.toFixed(2)}<input type="range" id="sRel" min="0.2" max="2.5" step="0.05" value="${E.relief}"></label><label class="f">Coastline detail: ${E.coastRough.toFixed(2)}<input type="range" id="sCst" min="0" max="0.8" step="0.02" value="${E.coastRough}"></label><label class="ck"><input type="checkbox" id="sCnt" ${E.contours?'checked':''}> Elevation contour lines</label></div>`;
       h += `<h3>Save &amp; share</h3><label class="f">Title on exported image<input id="ttl" value="${esc(S.title)}"></label><div class="row2"><button class="btn pri" id="expP">Download image (.png)</button><button class="btn" id="expJ">Download map file</button></div><div class="row2"><button class="btn" id="expSvg">Coastline .svg</button><button class="btn" id="expGeo">Coastline .geojson</button></div><div class="row2"><button class="btn" id="imp">Open a map file…</button><button class="btn" id="paste">Paste map data</button></div><div id="io"></div>`;
       h += `<h3>Start over</h3><div class="row2"><button class="btn warn" id="clrP">Clear provinces</button><button class="btn warn" id="clrT">Clear terrain</button><button class="btn warn" id="clrR">Clear roads</button><button class="btn warn" id="clrE">Reset elevation/climate</button><button class="btn warn" id="rstCst">Reset coastline</button></div>`;
     }
@@ -1720,40 +1831,82 @@
     }
   }
   let focusBefore = null;
-  function paintCityFootprint(cx, cy, radius, seed) {
+  function paintCityFootprint(districts, cx, cy, radius, seed) {
     const byTex = {}; for (const t of S.terrains) if (!byTex[t.tex]) byTex[t.tex] = t.id;
     const idDown = byTex.downtown || byTex.urban, idUrb = byTex.urban || byTex.downtown, idSub = byTex.suburbs || byTex.urban;
     if (!idDown) return;
-    const x0 = Math.max(0, Math.floor(cx - radius - 2)), x1 = Math.min(W - 1, Math.ceil(cx + radius + 2));
-    const y0 = Math.max(0, Math.floor(cy - radius - 2)), y1 = Math.min(H - 1, Math.ceil(cy + radius + 2));
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-      const i = y * W + x; if (!land[i]) continue;
-      const d = Math.hypot(x - cx, y - cy) / radius + Math.sin(x * .4 + y * .3 + seed) * 0.14;
-      if (d < 0.35) terr[i] = idDown;
-      else if (d < 0.72) terr[i] = idUrb;
-      else if (d < 1.0) { terr[i] = idSub; blendL[i] = Math.max(blendL[i], 140); }
+    const pad = radius * 1.6 + 3;
+    const x0 = Math.max(0, Math.floor(cx - pad)), x1 = Math.min(W - 1, Math.ceil(cx + pad));
+    const y0 = Math.max(0, Math.floor(cy - pad)), y1 = Math.min(H - 1, Math.ceil(cy + pad));
+    const fillZone = (pts, tid, feather) => {
+      if (!pts || pts.length < 3) return;
+      let pa = H, pb = 0; for (const p of pts) { pa = Math.min(pa, p[1]); pb = Math.max(pb, p[1]); }
+      for (let y = Math.max(y0, Math.floor(pa)); y <= Math.min(y1, Math.ceil(pb)); y++) {
+        const yc = y + .5, xs = [];
+        for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xa,ya] = pts[j], [xb,yb] = pts[i]; if ((ya <= yc) !== (yb <= yc)) xs.push(xa + (yc - ya) / (yb - ya) * (xb - xa)); }
+        xs.sort((m,n) => m - n);
+        for (let q = 0; q + 1 < xs.length; q += 2) {
+          const xa = Math.max(x0, Math.ceil(xs[q] - .5)), xb = Math.min(x1, Math.floor(xs[q + 1] - .5));
+          for (let x = xa; x <= xb; x++) {
+            const i = y * W + x; if (!land[i]) continue;
+            terr[i] = tid;
+            if (feather) blendL[i] = Math.max(blendL[i], 145);
+          }
+        }
+      }
+    };
+    if (districts && districts.length) {
+      for (const D of districts) {
+        if (D.zone === 'airport') continue;
+        const tid = (D.zone === 'cbd' || D.zone === 'historic') ? idDown : (D.zone === 'residential' || D.zone === 'civic') ? idSub : idUrb;
+        fillZone(D.pts, tid, D.zone === 'residential' || D.zone === 'civic');
+      }
+    } else {
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+        const i = y * W + x; if (!land[i]) continue;
+        const d = Math.hypot(x - cx, y - cy) / radius + Math.sin(x * .4 + y * .3 + seed) * 0.14;
+        if (d < 0.35) terr[i] = idDown;
+        else if (d < 0.72) terr[i] = idUrb;
+        else if (d < 1.0) { terr[i] = idSub; blendL[i] = Math.max(blendL[i], 140); }
+      }
     }
     relMark(x0, y0, x1, y1); raster(x0, y0, x1, y1);
   }
   function clearCityStreets(cityId) {
     if (!cityId) return;
+    for (const d of (S.districts || [])) if (d.cityId === cityId) relPoly(d.pts);
     S.roads = S.roads.filter(r => r.cityId !== cityId);
     S.parks = S.parks.filter(p => p.cityId !== cityId);
+    S.districts = (S.districts || []).filter(d => d.cityId !== cityId);
+    S.infra = (S.infra || []).filter(f => f.cityId !== cityId);
   }
   function runGrowCity(cx, cy, name, style, size, detail, paintTerr, targetCity) {
-    const before = snapBuf(), oldR = targetCity && targetCity.radius || 12;
+    const before = snapBuf(), oldR = targetCity && targetCity.radius || 8;
     const cid = targetCity ? targetCity.id : ('c' + S.seq);
     if (targetCity) clearCityStreets(cid);
     const res = VMStreets.generateCity({
-      cx, cy, cityId: cid, style, size, detail, seed: genOpts.seed + S.seq, paintTerrain: paintTerr,
-      includePiers: genOpts.includePiers, includeAirport: genOpts.includeAirport,
+      cx, cy, cityId: cid, preset: genOpts.cityPreset, style, size, detail, seed: genOpts.seed + S.seq, paintTerrain: paintTerr,
+      includePiers: genOpts.includePiers, includePort: genOpts.includePiers,
+      includeStation: genOpts.includeStation, includeMetro: genOpts.includeMetro, includeAirport: genOpts.includeAirport,
+      irregularity: genOpts.irregularity, imperfection: genOpts.imperfection, density: genOpts.density,
+      sprawl: genOpts.sprawl, greenery: genOpts.greenery, historic: genOpts.historic, industrial: genOpts.industrial, sizeScale: genOpts.sizeScale,
+      windDeg: (S.env && S.env.wind) ?? 270,
       land, sdfBil, elevL, EW, EH, W, H, rivers: S.lines, cityName: name || 'City'
     });
     S.roads.push(...res.roads); S.parks.push(...res.parks);
-    if (targetCity) { targetCity.style = style; targetCity.radius = res.radius; }
-    if (paintTerr) paintCityFootprint(cx, cy, res.radius, genOpts.seed);
-    relCity({x:cx, y:cy}, Math.max(oldR, res.radius) + 3); markRoads(); pushFullBuf(before);
-    toast(`Generated ${res.roads.length} streets (${style})`);
+    if (res.districts) { S.districts = S.districts || []; S.districts.push(...res.districts); }
+    if (res.infra) { S.infra = S.infra || []; S.infra.push(...res.infra); }
+    if (targetCity) {
+      targetCity.style = style; targetCity.radius = res.radius;
+      targetCity.cfg = {
+        cityPreset: genOpts.cityPreset, cityStyle: style, citySize: size, cityDetail: detail,
+        irregularity: genOpts.irregularity, imperfection: genOpts.imperfection, density: genOpts.density,
+        sprawl: genOpts.sprawl, greenery: genOpts.greenery, historic: genOpts.historic, industrial: genOpts.industrial, sizeScale: genOpts.sizeScale
+      };
+    }
+    if (paintTerr) paintCityFootprint(res.districts, cx, cy, res.radius, genOpts.seed);
+    relCity({x:cx, y:cy}, Math.max(oldR, res.radius) * 1.6 + 3); markRoads(); pushFullBuf(before);
+    toast(`Generated ${res.districts ? res.districts.length : 0} districts & ${res.roads.length} streets`);
   }
 
   function bindPanel() {
@@ -1781,6 +1934,20 @@
       cl.addEventListener('change', () => { if (focusBefore) { pushJson(focusBefore); focusBefore = snap(); } });
     }
     const soft = $('#soft'); if (soft) soft.oninput = e => { S.env.softness = +e.target.value; $('#softV').textContent = S.env.softness.toFixed(2); ask(); };
+    const softAll = $('#softAll'); if (softAll) softAll.onclick = () => {
+      const b = snapBuf();
+      const rawB = new Float32Array(N), tmpB = new Float32Array(N);
+      for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+        const i = y * W + x; if (!land[i]) continue;
+        const t = terr[i]; if (terr[i - 1] !== t || terr[i + 1] !== t || terr[i - W] !== t || terr[i + W] !== t) rawB[i] = 255;
+      }
+      for (let pass = 0; pass < 5; pass++) {
+        for (let y = 2; y < H - 2; y++) { const o = y * W; for (let x = 2; x < W - 2; x++) tmpB[o + x] = (rawB[o + x - 2] + rawB[o + x - 1] + rawB[o + x] + rawB[o + x + 1] + rawB[o + x + 2]) * 0.2; }
+        for (let y = 2; y < H - 2; y++) { const o = y * W; for (let x = 2; x < W - 2; x++) rawB[o + x] = (tmpB[o + x - 2 * W] + tmpB[o + x - W] + tmpB[o + x] + tmpB[o + x + W] + tmpB[o + x + 2 * W]) * 0.2; }
+      }
+      for (let i = 0; i < N; i++) if (land[i]) blendL[i] = Math.max(blendL[i], Math.min(255, Math.round(rawB[i] * 1.45)));
+      relAll(); raster(); pushFullBuf(b); toast('Softened all biome transitions');
+    };
     const ovSel = $('#ovSel'); if (ovSel) ovSel.onchange = e => { V.overlay = +e.target.value; ask(); };
     const ap = $('#addP'); if (ap) ap.onclick = () => { const b = snap(), id = freeId(S.provinces); if (!id) return toast('255 provinces is the limit'); S.provinces.push({id,name:`Province ${S.provinces.length+1}`,color:PAL[(S.provinces.length)%PAL.length],capital:'',population:'',notes:''}); activeProv = id; openProv = id; colors(); pushJson(b); panel(); opts(); setTool('lasso'); const inp = document.querySelector(`.it[data-id="${id}"] .nm`); if (inp) { inp.focus(); inp.select(); } };
     const at = $('#addT'); if (at) at.onclick = () => { const b = snap(), id = freeId(S.terrains); if (!id) return; S.terrains.push({id,name:'New terrain',color:'#b9a27a',color2:'#8a7452',variance:0.45,tex:'generic'}); activeTerr = id; colors(); pushJson(b); panel(); opts(); const inp = document.querySelector(`.it[data-id="${id}"] .nm`); if (inp) { inp.focus(); inp.select(); } };
@@ -1805,11 +1972,37 @@
     const gPresU = $('#gPresU'); if (gPresU) gPresU.onchange = e => { genOpts.preserveUrban = e.target.checked; };
     const gFlow = $('#gFlow'); if (gFlow) gFlow.oninput = e => { genOpts.minFlow = +e.target.value; };
     const gMean = $('#gMean'); if (gMean) gMean.oninput = e => { genOpts.meander = +e.target.value; };
-    const gCtgt = $('#gCtgt'); if (gCtgt) gCtgt.onchange = e => { genOpts.cityTarget = e.target.value; };
-    const gCsty = $('#gCsty'); if (gCsty) gCsty.onchange = e => { genOpts.cityStyle = e.target.value; cityStyle = e.target.value; };
+    const gCtgt = $('#gCtgt'); if (gCtgt) gCtgt.onchange = e => {
+      genOpts.cityTarget = e.target.value;
+      const tgt = S.cities.find(c => c.id === genOpts.cityTarget);
+      if (tgt && tgt.cfg) { Object.assign(genOpts, tgt.cfg); panel(); }
+    };
+    const gCpre = $('#gCpre'); if (gCpre) gCpre.onchange = e => {
+      genOpts.cityPreset = e.target.value;
+      const cp = VMStreets.CITY_PRESETS[genOpts.cityPreset];
+      if (cp) {
+        Object.assign(genOpts, {
+          cityStyle: cp.style, irregularity: cp.irregularity, imperfection: cp.imperfection,
+          density: cp.density, sprawl: cp.sprawl, greenery: cp.greenery, historic: cp.historic,
+          industrial: cp.industrial, sizeScale: cp.sizeScale
+        });
+        cityStyle = cp.style; panel();
+      }
+    };
+    const bindRng = (id, key, vid, fmtFn) => { const el = $(id); if (el) el.oninput = e => { genOpts[key] = +e.target.value; const v = $(vid); if (v) v.textContent = fmtFn(genOpts[key]); }; };
+    bindRng('#gIrr', 'irregularity', '#gIrrV', v => Math.round(v * 100) + '%');
+    bindRng('#gImp', 'imperfection', '#gImpV', v => Math.round(v * 100) + '%');
+    bindRng('#gDen', 'density', '#gDenV', v => Math.round(v * 100) + '%');
+    bindRng('#gSpr', 'sprawl', '#gSprV', v => Math.round(v * 100) + '%');
+    bindRng('#gGrn', 'greenery', '#gGrnV', v => Math.round(v * 100) + '%');
+    bindRng('#gHis', 'historic', '#gHisV', v => Math.round(v * 100) + '%');
+    bindRng('#gInd', 'industrial', '#gIndV', v => Math.round(v * 100) + '%');
+    bindRng('#gSsz', 'sizeScale', '#gSszV', v => v.toFixed(2) + '×');
     const gCsiz = $('#gCsiz'); if (gCsiz) gCsiz.onchange = e => { genOpts.citySize = e.target.value; citySize = e.target.value; };
     const gCdet = $('#gCdet'); if (gCdet) gCdet.onchange = e => { genOpts.cityDetail = e.target.value; };
     const gPTerr = $('#gPTerr'); if (gPTerr) gPTerr.onchange = e => { genOpts.paintCityTerr = e.target.checked; };
+    const gStat = $('#gStat'); if (gStat) gStat.onchange = e => { genOpts.includeStation = e.target.checked; };
+    const gMetr = $('#gMetr'); if (gMetr) gMetr.onchange = e => { genOpts.includeMetro = e.target.checked; };
     const gPiers = $('#gPiers'); if (gPiers) gPiers.onchange = e => { genOpts.includePiers = e.target.checked; };
     const gAir = $('#gAir'); if (gAir) gAir.onchange = e => { genOpts.includeAirport = e.target.checked; };
 
@@ -1882,9 +2075,21 @@
     };
     const gNetR = $('#gNetR'); if (gNetR) gNetR.onclick = () => {
       if (S.cities.length < 2) return toast('Place at least 2 cities first');
-      const b = snap(), net = VMStreets.generateIntercityNetwork({cities:S.cities, mode:'rail', land, elevL, EW, EH, W, H, HX, HY, seed:genOpts.seed});
+      const b = snap(), net = VMStreets.generateIntercityNetwork({cities:S.cities, infra:S.infra||[], mode:'rail', land, elevL, EW, EH, W, H, HX, HY, seed:genOpts.seed});
       S.roads = S.roads.filter(r => !String(r.id || '').startsWith('net_r_'));
-      S.roads.push(...net); markRoads(); pushJson(b); toast(`Connected ${net.length} rail lines`);
+      S.roads.push(...net); markRoads(); pushJson(b); toast(`Connected ${net.length} mainline rail links`);
+    };
+    const gNetHsr = $('#gNetHsr'); if (gNetHsr) gNetHsr.onclick = () => {
+      if (S.cities.length < 2) return toast('Place at least 2 cities first');
+      const b = snap(), net = VMStreets.generateIntercityNetwork({cities:S.cities, infra:S.infra||[], mode:'hsr', land, elevL, EW, EH, W, H, HX, HY, seed:genOpts.seed});
+      S.roads = S.roads.filter(r => !String(r.id || '').startsWith('net_hsr_'));
+      S.roads.push(...net); markRoads(); pushJson(b); toast(`Connected ${net.length} high-speed rail lines`);
+    };
+    const gNetF = $('#gNetF'); if (gNetF) gNetF.onclick = () => {
+      if (S.cities.length < 2) return toast('Place at least 2 cities first');
+      const b = snap(), net = VMStreets.generateIntercityNetwork({cities:S.cities, infra:S.infra||[], mode:'ferry', land, elevL, EW, EH, W, H, HX, HY, seed:genOpts.seed});
+      S.roads = S.roads.filter(r => !String(r.id || '').startsWith('net_f_'));
+      S.roads.push(...net); markRoads(); pushJson(b); toast(`Connected ${net.length} ferry routes`);
     };
     const gSug = $('#gSug'); if (gSug) gSug.onclick = () => {
       const b = snap(), sug = VMGen.suggestCities(elevL, moistL, land, sdfArr, S.lines, S.cities, W, H, EW, EH, {count:5, defaultStyle:genOpts.cityStyle});
@@ -1905,11 +2110,15 @@
       const sn = $('#sn'); if (sn) { sn.oninput = () => { if (t === 'label') o.text = sn.value; else o.name = sn.value; roadLabelsCache = null; ask(); }; sn.onchange = () => { pushJson(before); before = snap(); panel(); }; }
       const rsh = $('#rsh'); if (rsh) { rsh.oninput = () => { o.shield = rsh.value; roadLabelsCache = null; ask(); }; rsh.onchange = () => { pushJson(before); before = snap(); panel(); }; }
       const sk = $('#sk'); if (sk) sk.onchange = () => { if (t === 'city') o.kind = sk.value; else if (t === 'label') o.style = sk.value; else if (t === 'road') { o.kind = sk.value; markRoads(); } else o.kind = sk.value; pushJson(before); before = snap(); ask(); panel(); };
-      const dSt = $('#dSt'); if (dSt) dSt.onchange = () => { o.style = dSt.value; relPoly(o.pts); markRoads(); pushJson(before); before = snap(); };
+      const dSt = $('#dSt'); if (dSt) dSt.onchange = () => { o.zone = dSt.value; o.style = dSt.value; relPoly(o.pts); markRoads(); pushJson(before); before = snap(); };
+      const isk = $('#isk'); if (isk) isk.onchange = () => { o.kind = isk.value; pushJson(before); before = snap(); askO(); panel(); };
+      const icd = $('#icd'); if (icd) { icd.oninput = () => { o.code = icd.value; askO(); }; icd.onchange = () => { pushJson(before); before = snap(); panel(); }; }
       const scsSel = $('#scsSel'); if (scsSel) scsSel.onchange = () => { o.style = scsSel.value; relCity(o); markRoads(); pushJson(before); before = snap(); };
       const growHere = $('#growHere'); if (growHere) growHere.onclick = () => runGrowCity(o.x, o.y, o.name, o.style || genOpts.cityStyle, genOpts.citySize, genOpts.cityDetail, genOpts.paintCityTerr, o);
-      const clrHere = $('#clrHere'); if (clrHere) clrHere.onclick = () => { const b = snap(); clearCityStreets(o.id); markRoads(); pushJson(b); panel(); toast(`Cleared ${o.name}’s streets`); };
-      const addAir = $('#addAir'); if (addAir) addAir.onclick = () => { const b = snap(), ap = VMStreets.generateAirport({cx:o.x, cy:o.y, radius:o.radius||10, cityId:o.id, cityName:o.name, land, sdfBil, elevL, EW, EH, W, H, seed:genOpts.seed, findSite:true}); S.parks.push(...ap.parks); S.roads.push(...ap.roads); markRoads(); pushJson(b); panel(); toast(`Added airport near ${o.name}`); };
+      const clrHere = $('#clrHere'); if (clrHere) clrHere.onclick = () => { const b = snap(); clearCityStreets(o.id); markRoads(); pushJson(b); panel(); toast(`Cleared ${o.name}’s streets & infra`); };
+      const addAir = $('#addAir'); if (addAir) addAir.onclick = () => { const b = snap(), ap = VMStreets.generateAirport({cx:o.x, cy:o.y, radius:o.radius||5, cityId:o.id, cityName:o.name, tier:'intl', windDeg:(S.env&&S.env.wind)??270, land, sdfBil, elevL, EW, EH, W, H, seed:genOpts.seed, findSite:true}); S.parks.push(...ap.parks); S.roads.push(...ap.roads); S.districts.push(...ap.districts); (S.infra=S.infra||[]).push(...ap.infra); relCity(o, (o.radius||5)*2.5); markRoads(); pushJson(b); panel(); toast(`Added airport near ${o.name}`); };
+      const addStn = $('#addStn'); if (addStn) addStn.onclick = () => { const b = snap(), st = VMStreets.generateTrainStation({cx:o.x + 0.5, cy:o.y + 0.3, cityId:o.id, cityName:o.name, tier:'main', seed:genOpts.seed}); S.parks.push(...st.parks); S.roads.push(...st.roads); (S.infra=S.infra||[]).push(...st.infra); markRoads(); pushJson(b); panel(); toast(`Added train station in ${o.name}`); };
+      const addPrt = $('#addPrt'); if (addPrt) addPrt.onclick = () => { const b = snap(), pt = VMStreets.generatePort({cx:o.x, cy:o.y, radius:o.radius||5, cityId:o.id, cityName:o.name, tier:'port_major', land, sdfBil, seed:genOpts.seed}); if (!pt.infra.length) return toast('No coastline nearby'); S.parks.push(...pt.parks); S.roads.push(...pt.roads); (S.infra=S.infra||[]).push(...pt.infra); markRoads(); pushJson(b); panel(); toast(`Added port for ${o.name}`); };
       const splitBtn = $('#splitBtn'); if (splitBtn) splitBtn.onclick = () => {
         const sp = VMStreets.splitPolylineAt(o.pts, selVi); if (!sp) return;
         const b = snap(); o.pts = sp[0];
@@ -1922,13 +2131,18 @@
       $('#sdel').onclick = () => { delSel(); }; $('#sdone').onclick = () => { sel = null; selVi = -1; panel(); ask(); };
     }
 
-    p.querySelectorAll('[data-v]').forEach(c => c.onchange = () => { V[c.dataset.v] = c.checked; raster(); });
+    p.querySelectorAll('[data-v]').forEach(c => c.onchange = () => {
+      V[c.dataset.v] = c.checked;
+      if (c.dataset.v === 'roads' || c.dataset.v === 'rail') roadDirty = true;
+      raster();
+    });
     p.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => {
       const m = b.dataset.mode; V.mode = m;
       if (m === 'pol') V.provFill = true; else if (m === 'sat') V.provFill = false;
       raster(); panel();
     });
     const al = $('#alpha'); if (al) al.oninput = () => { V.alpha = +al.value; ask(); };
+    const sWsc = $('#sWsc'); if (sWsc) sWsc.oninput = e => { S.env.worldScale = +e.target.value; const el = $('#sWscV'); if (el) el.textContent = S.env.worldScale.toFixed(2) + '×'; ask(); };
     const sAz = $('#sAz'); if (sAz) sAz.oninput = e => { S.env.sunAz = +e.target.value; ask(); };
     const sAlt = $('#sAlt'); if (sAlt) sAlt.oninput = e => { S.env.sunAlt = +e.target.value; ask(); };
     const sRel = $('#sRel'); if (sRel) sRel.oninput = e => { S.env.relief = +e.target.value; ask(); };
@@ -1943,7 +2157,7 @@
     const pa = $('#paste'); if (pa) pa.onclick = () => { $('#io').innerHTML = `<textarea class="io" id="pt" placeholder="Paste the contents of a Vennsa map file here"></textarea><div class="row2"><button class="btn pri" id="pgo">Load pasted map</button></div>`; $('#pgo').onclick = () => importText($('#pt').value); };
     const cp = $('#clrP'); if (cp) cp.onclick = () => twoStep(cp, () => { const b = snapBuf(); prov.fill(0); S.provinces = []; activeProv = 0; pushFullBuf(b); after(); });
     const ct = $('#clrT'); if (ct) ct.onclick = () => twoStep(ct, () => { const b = snapBuf(); terr.fill(0); blendL.fill(0); relAll(); raster(); pushFullBuf(b); after(); });
-    const cr = $('#clrR'); if (cr) cr.onclick = () => twoStep(cr, () => { const b = snap(); S.roads = []; S.parks = []; S.districts = []; markRoads(); pushJson(b); after(); });
+    const cr = $('#clrR'); if (cr) cr.onclick = () => twoStep(cr, () => { const b = snap(); S.roads = []; S.parks = []; S.districts = []; S.infra = []; relAll(); markRoads(); pushJson(b); after(); });
     const ce = $('#clrE'); if (ce) ce.onclick = () => twoStep(ce, () => { const b = snapBuf(); elevL.fill(128); moistL.fill(128); varL.fill(128); tempL.fill(145); snowL.fill(0); envDirty = true; pushFullBuf(b); after(); });
     const rcst = $('#rstCst'); if (rcst) rcst.onclick = () => twoStep(rcst, () => { const b = snapBuf(); land.set(CANON_LAND); coastEdited = false; rebuildCoast(); pushFullBuf(b); toast('Coastline reset'); });
   }
@@ -1962,14 +2176,14 @@
   /* ---------- features ---------- */
   function findSel() {
     if (!sel) return null;
-    const L = sel.t === 'city' ? S.cities : sel.t === 'label' ? S.labels : sel.t === 'road' ? S.roads : sel.t === 'park' ? S.parks : sel.t === 'district' ? (S.districts || []) : S.lines;
+    const L = sel.t === 'city' ? S.cities : sel.t === 'label' ? S.labels : sel.t === 'road' ? S.roads : sel.t === 'park' ? S.parks : sel.t === 'district' ? (S.districts || []) : sel.t === 'infra' ? (S.infra || []) : S.lines;
     const o = L.find(x => x.id === sel.id); return o ? [sel.t, o] : null;
   }
   function delSel() {
     const it = findSel(); if (!it) return;
-    const b = snap(), key = it[0] === 'city' ? 'cities' : it[0] === 'label' ? 'labels' : it[0] === 'road' ? 'roads' : it[0] === 'park' ? 'parks' : it[0] === 'district' ? 'districts' : 'lines';
+    const b = snap(), key = it[0] === 'city' ? 'cities' : it[0] === 'label' ? 'labels' : it[0] === 'road' ? 'roads' : it[0] === 'park' ? 'parks' : it[0] === 'district' ? 'districts' : it[0] === 'infra' ? 'infra' : 'lines';
     S[key] = S[key].filter(o => o.id !== sel.id); sel = null; selVi = -1;
-    if (key === 'roads' || key === 'parks' || key === 'districts') { if (key === 'districts') relPoly(it[1].pts); markRoads(); }
+    if (key === 'roads' || key === 'parks' || key === 'districts' || key === 'infra') { if (key === 'districts') relPoly(it[1].pts); markRoads(); }
     if (key === 'cities') relCity(it[1]);
     pushJson(b); panel(); ask();
   }
@@ -1983,6 +2197,7 @@
   }
   function hit(sx, sy) {
     if (V.cities) for (let i = S.cities.length - 1; i >= 0; i--) { const C = S.cities[i], x = px + C.x * k, y = py + C.y * k; if (Math.hypot(sx - x, sy - y) < 12) return {t:'city', id:C.id}; }
+    if (V.infra) for (let i = (S.infra||[]).length - 1; i >= 0; i--) { const F = S.infra[i], x = px + F.x * k, y = py + F.y * k; if (Math.hypot(sx - x, sy - y) < 12) return {t:'infra', id:F.id}; }
     if (V.labels) for (let i = S.labels.length - 1; i >= 0; i--) { const L = S.labels[i], s = fs({k}); ctx.font = labelFont(L, s); const w = ctx.measureText(L.text).width * (L.style === 'region' ? 1.4 : 1) / 2 + 6, hh = L.size * s * .7, x = px + L.x * k, y = py + L.y * k; if (Math.abs(sx - x) < w && Math.abs(sy - y) < hh) return {t:'label', id:L.id}; }
     if (V.roads) for (let i = S.roads.length - 1; i >= 0; i--) { const pts = S.roads[i].pts; for (let j = 1; j < pts.length; j++) { const ax = px + pts[j - 1][0] * k, ay = py + pts[j - 1][1] * k, bx = px + pts[j][0] * k, by = py + pts[j][1] * k, dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1; let t = ((sx - ax) * dx + (sy - ay) * dy) / l2; t = Math.max(0, Math.min(1, t)); if (Math.hypot(sx - ax - t * dx, sy - ay - t * dy) < 8) return {t:'road', id:S.roads[i].id}; } }
     if (V.lines) for (let i = S.lines.length - 1; i >= 0; i--) { const pts = smooth(S.lines[i]); for (let j = 1; j < pts.length; j++) { const ax = px + pts[j - 1][0] * k, ay = py + pts[j - 1][1] * k, bx = px + pts[j][0] * k, by = py + pts[j][1] * k, dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1; let t = ((sx - ax) * dx + (sy - ay) * dy) / l2; t = Math.max(0, Math.min(1, t)); if (Math.hypot(sx - ax - t * dx, sy - ay - t * dy) < 8) return {t:'line', id:S.lines[i].id}; } }
@@ -2009,7 +2224,7 @@
     if (!polyDraw || polyDraw.pts.length < 3) { polyDraw = null; askO(); return; }
     const b = snap(), ptsClean = polyDraw.pts.map(([x,y]) => [+x.toFixed(2), +y.toFixed(2)]);
     if (polyMode === 'district') {
-      const id = 'd' + S.seq++; S.districts.push({id, name:`District ${S.districts.length+1}`, style:distStyle, pts:ptsClean});
+      const id = 'd' + S.seq++; S.districts.push({id, name:`District ${S.districts.length+1}`, zone:distStyle, style:distStyle, pts:ptsClean});
       sel = {t:'district', id}; relPoly(ptsClean);
     } else {
       const id = 'pk' + S.seq++; S.parks.push({id, kind:'park', name:`Park ${S.parks.length+1}`, pts:ptsClean});
@@ -2057,10 +2272,32 @@
       askO(); return;
     }
     if (tool === 'poly') {
-      if (polyMode === 'airport') {
-        if (!inside || !land[yi * W + xi]) return toast('Click on land to place an airport');
-        const b = snap(), ap = VMStreets.generateAirport({cx:mxp, cy:myp, cityName:'Vennsa', land, sdfBil, elevL, EW, EH, W, H, seed:genOpts.seed, findSite:false});
-        S.parks.push(...ap.parks); markRoads(); pushJson(b); panel(); toast('Airport placed'); return;
+      if (polyMode === 'infra') {
+        if (!inside) return;
+        const b = snap();
+        const ang = infraRot === 'auto' ? null : (+infraRot * Math.PI) / 180;
+        let res = { parks: [], roads: [], districts: [], infra: [] };
+        if (infraType === 'airport_intl' || infraType === 'airport_reg' || infraType === 'airbase') {
+          if (!land[yi * W + xi]) return toast('Click on land to place an airport');
+          const tier = infraType === 'airport_intl' ? 'intl' : infraType === 'airbase' ? 'airbase' : 'reg';
+          res = VMStreets.generateAirport({cx:mxp, cy:myp, cityName:'Vennsa', tier, angle:ang, windDeg:(S.env&&S.env.wind)??270, land, sdfBil, elevL, EW, EH, W, H, seed:genOpts.seed + S.seq, findSite:false});
+        } else if (infraType === 'station_main' || infraType === 'station_local' || infraType === 'railyard') {
+          if (!land[yi * W + xi]) return toast('Click on land to place a station');
+          const tier = infraType === 'station_main' ? 'main' : infraType === 'railyard' ? 'railyard' : 'local';
+          res = VMStreets.generateTrainStation({cx:mxp, cy:myp, cityName:'Vennsa', tier, angle:ang ?? 0, seed:genOpts.seed + S.seq});
+        } else if (infraType === 'port_major' || infraType === 'marina' || infraType === 'ferry_term' || infraType === 'naval_base') {
+          res = VMStreets.generatePort({cx:mxp, cy:myp, cityName:'Vennsa', tier:infraType, angle:ang, land, sdfBil, seed:genOpts.seed + S.seq});
+        } else if (infraType === 'dam') {
+          res = VMStreets.generateDam({cx:mxp, cy:myp, angle:ang ?? 0, rivers:S.lines, seed:genOpts.seed + S.seq});
+        } else if (infraType === 'lighthouse') {
+          res = VMStreets.generateLighthouse({cx:mxp, cy:myp, sdfBil, seed:genOpts.seed + S.seq});
+        }
+        S.parks.push(...(res.parks || [])); S.roads.push(...(res.roads || []));
+        S.districts = (S.districts || []).concat(res.districts || []);
+        S.infra = (S.infra || []).concat(res.infra || []);
+        for (const D of (res.districts || [])) relPoly(D.pts);
+        if (res.infra && res.infra[0]) sel = {t:'infra', id:res.infra[0].id};
+        markRoads(); pushJson(b); panel(); toast(`Placed ${(VMStreets.INFRA_TYPES[infraType]||{}).label || 'facility'}`); return;
       }
       if (!polyDraw) polyDraw = {pts:[[mxp, myp]]}; else polyDraw.pts.push([mxp, myp]);
       askO(); return;
@@ -2100,7 +2337,7 @@
       }
       if (e.button === 2) { mode = 'pan'; last2 = p; stage.style.cursor = 'grabbing'; return; }
       const h = hit(...p); sel = h; selVi = -1; panel(); ask();
-      if (h && (h.t === 'city' || h.t === 'label')) { const o = findSel()[1]; drag = {o, b:snap(), dx:mxp - o.x, dy:myp - o.y, ox:o.x, oy:o.y, city:h.t === 'city', moved:false}; mode = 'drag'; }
+      if (h && (h.t === 'city' || h.t === 'label' || h.t === 'infra')) { const o = findSel()[1]; drag = {o, b:snap(), dx:mxp - o.x, dy:myp - o.y, ox:o.x, oy:o.y, city:h.t === 'city', moved:false}; mode = 'drag'; }
       else if (!h) { mode = 'pan'; last2 = p; }
     }
   });
@@ -2185,7 +2422,7 @@
     e.preventDefault(); const p = rel(e), f = e.deltaMode === 1 ? 16 : 1;
     if (e.shiftKey) { px = snapPx(px - (e.deltaX || e.deltaY) * f); ask(); return; }
     if (e.deltaX) { px = snapPx(px - e.deltaX * f); ask(); }
-    if (e.deltaY) zoomAt(Math.exp(-e.deltaY * f * (e.ctrlKey ? .01 : .0016)), p[0], p[1]);
+    if (e.deltaY) zoomAt(Math.exp(-e.deltaY * f * (e.ctrlKey ? .007 : e.altKey ? .00035 : .0011)), p[0], p[1]);
   }, {passive:false});
 
   function readout(x, y) {
@@ -2201,7 +2438,7 @@
     const snTxt = snPct > 5 ? ` · Snow ${snPct}%` : '';
     r.textContent = `${p ? p.name : 'No province'} · ${t ? t.name : 'Unpainted'} · ${elM} m · ${tC}°C${snTxt} · ${geo(x, y)}`;
   }
-  $('#zin').onclick = () => zoomAt(1.4, cw / 2, ch / 2); $('#zout').onclick = () => zoomAt(1 / 1.4, cw / 2, ch / 2); $('#zfit').onclick = () => { fit(); moved = false; };
+  $('#zin').onclick = () => zoomAt(1.28, cw / 2, ch / 2); $('#zout').onclick = () => zoomAt(1 / 1.28, cw / 2, ch / 2); $('#zfit').onclick = () => { fit(); moved = false; };
   $('#undo').onclick = doUndo; $('#redo').onclick = doRedo;
   window.addEventListener('keydown', e => {
     const typing = e.target.matches('input,textarea,select');

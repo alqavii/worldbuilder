@@ -1,8 +1,8 @@
 'use strict';
 /* Military forces planner for the world map: place aircraft, tankers, ships, submarines and missile batteries from
    ARSENAL (arsenal.js) on the globe and see their combat radius, ferry range, strike reach, missile rings, radar
-   coverage, tanker-extended reach, and who can hit whom. Deployments are scenarios kept in the shared store
-   (maps/world-forces), so everyone sees the same ones; a copy stays in this browser.
+   coverage, tanker-extended reach, and who can hit whom. Deployments are scenarios kept only in this browser;
+   a scenario is shared by sending a link or a file, which adds a copy for whoever opens it.
    Runs after the page's main script and uses its map, helpers and settings (map, O, saveO, setData, dest, circle…). */
 (()=>{
 const A=ARSENAL,W=A.weapons,PL=new Map(A.platforms.map(p=>[p.id,p])),CTY=new Map(A.countries.map(c=>[c.id,c]));
@@ -50,44 +50,55 @@ const fmtMin=m=>m<1?'<1 min':m<90?`${Math.round(m)} min`:`${Math.floor(m/60)} h 
 const compat=(tk,ar)=>!!ar&&(tk==='both'||tk===ar);
 const AR={boom:'Boom receptacle',probe:'Probe (hose and drogue)'},TK={boom:'Boom',probe:'Hose and drogue',both:'Boom and drogue'};
 
-/* ---------- the shared document ---------- */
-const PATH='maps/world-forces',LKEY='vennsa-world-forces-v1',ME=rid();
-let DOC={v:0,sides:{},scen:[]},seq=-1,saveT=0,saving=false,again=false,cloud=null,dragging=false,lastAct=Date.now();
-try{const l=JSON.parse(localStorage.getItem(LKEY)||'null');if(l&&l.doc&&Array.isArray(l.doc.scen))DOC=l.doc}catch(e){}
+/* ---------- this browser's scenarios ----------
+   Scenarios live only in this browser (localStorage), so trying things out never changes anyone else's map.
+   To share one, send a link (the scenario is packed into the address after #share=) or a file; opening
+   either adds a copy to that browser, and the two copies are independent from then on. */
+const LKEY='vennsa-world-forces-v2',OLD='vennsa-world-forces-v1',COPIED='vennsa-world-forces-shared-copied';
+const blank=()=>({v:0,scen:[]});
+const clone=o=>JSON.parse(JSON.stringify(o));
+const canon=o=>JSON.stringify(o,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort((a,b)=>a[0]<b[0]?-1:1)):v);
+const same=(a,b)=>canon(a)===canon(b);
+const okXY=p=>Array.isArray(p)&&p.length>=2&&Number.isFinite(+p[0])&&Number.isFinite(+p[1]);
+function cleanSides(x){const o={};if(x&&typeof x==='object')for(const [c,s] of Object.entries(x))if(SIDES[s])o[c]=s;return o}
+/* scenarios from this browser, a file or a link, made safe to draw (unknown kit is kept, just not drawn).
+   Sides belong to each scenario; older data kept one set for all, which every scenario now starts from. */
+function clean(d){if(!d||typeof d!=='object'||!Array.isArray(d.scen))return null;
+  const all=cleanSides(d.sides),out={v:+d.v||0,scen:[]},ids=new Set();
+  for(const s of d.scen){if(!s||typeof s!=='object')continue;let id=String(s.id||'')||rid();if(ids.has(id))id=rid();ids.add(id);
+    const us=[],uids=new Set();
+    for(const u of Array.isArray(s.units)?s.units:[]){if(!u||typeof u!=='object'||typeof u.t!=='string'||!okXY(u.p))continue;
+      const v={...u,id:String(u.id||'')||rid(),c:String(u.c||''),p:[+u.p[0],+u.p[1]],n:Math.max(1,Math.min(999,Math.round(+u.n)||1))};
+      if(uids.has(v.id))v.id=rid();uids.add(v.id);if('o' in v){if(okXY(v.o))v.o=[+v.o[0],+v.o[1]];else delete v.o}if('off' in v&&!Array.isArray(v.off))delete v.off;
+      for(const k of ['lab','at'])if(k in v&&typeof v[k]!=='string')delete v[k];us.push(v)}
+    out.scen.push({id,name:String(s.name||'Untitled').slice(0,60),sides:{...all,...cleanSides(s.sides)},units:us})}
+  return out}
+
+const readLocal=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}};
+let DOC=blank(),localOk=true,dragging=false,behind=false;
+const hadOld=!!readLocal(OLD);
+{const d=clean(readLocal(LKEY));if(d)DOC=d;else{const o=clean(readLocal(OLD)?.doc);if(o){DOC=o;keepLocal()}}}   // the old synced copy, kept on
+function keepLocal(){try{localStorage.setItem(LKEY,JSON.stringify(DOC));localOk=true}catch(e){localOk=false}saveNote()}
+/* another tab in this browser saved: show its version (each tab saves on every change, so it's the newest) */
+addEventListener('storage',e=>{if(e.key!==LKEY||!e.newValue)return;try{const d=clean(JSON.parse(e.newValue));if(!d||same(d.scen,DOC.scen))return;DOC=d;show()}catch(err){}});
 Object.assign(O,{fo:!!O.fo,foR:{...RDEF,...(O.foR||{})},foMode:O.foMode||'all',foBases:O.foBases!==false,foCty:CTY.has(O.foCty)?O.foCty:'USA',foTab:O.foTab||'air',foQ:''});
 const scen=()=>DOC.scen.find(s=>s.id===O.foScen)||DOC.scen[0]||null;
 const units=()=>scen()?.units||[];
 const byId=id=>units().find(u=>u.id===id);
-const sideOf=c=>DOC.sides?.[c]||CTY.get(c)?.side||'neutral';
+const sideOf=c=>scen()?.sides?.[c]||CTY.get(c)?.side||'neutral';
 const sideCol=c=>SIDES[sideOf(c)]?.col||SIDES.neutral.col;
 const hostile=(a,b)=>{const x=sideOf(a),y=sideOf(b);return x!==y&&x!=='neutral'&&y!=='neutral'};
-function ensureScen(){if(!DOC.scen.length){const s={id:rid(),name:'Scenario 1',units:[]};DOC.scen.push(s);O.foScen=s.id;saveO()}return scen()}
-function keepLocal(dirty){try{localStorage.setItem(LKEY,JSON.stringify({doc:DOC,dirty}))}catch(e){}}
-function commit(){DOC.v=Date.now();DOC.by=ME;keepLocal(true);clearTimeout(saveT);saveT=setTimeout(push,700);lastAct=Date.now();saveNote()}
-async function push(){saveT=0;if(saving){again=true;return}saving=true;saveNote();
-  try{const r=await fetch('/api/db',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({writes:[{path:PATH,data:DOC}]})});
-    if(!r.ok)throw new Error('db '+r.status);cloud=true;keepLocal(false)}
-  catch(e){cloud=false}
-  finally{saving=false;saveNote();if(again){again=false;push()}}}
-async function loadDoc(){let localDirty=false;try{localDirty=!!JSON.parse(localStorage.getItem(LKEY)||'{}').dirty}catch(e){}
-  try{const r=await fetch('/api/db?path='+encodeURIComponent(PATH),{cache:'no-store'});if(!r.ok)throw new Error('db '+r.status);const j=await r.json();
-    if(typeof j.seq==='number')seq=j.seq;cloud=true;
-    if(j.exists&&j.data&&Array.isArray(j.data.scen)&&!(localDirty&&DOC.v>(j.data.v||0))){DOC=j.data;keepLocal(false);render()}
-    else if(localDirty)push()}
-  catch(e){cloud=false}
-  saveNote();poll()}
-let pollT=0;
-function poll(){clearTimeout(pollT);if(cloud===false||document.hidden)return;const idle=Date.now()-lastAct;
-  pollT=setTimeout(async()=>{try{const r=await fetch(`/api/db?since=${seq}&watch=${PATH}`,{cache:'no-store'});if(r.ok){const j=await r.json();
-      if(typeof j.seq==='number')seq=Math.max(seq,j.seq);
-      for(const c of j.changes||[])if(c.path===PATH&&c.exists&&c.data&&Array.isArray(c.data.scen)&&c.data.by!==ME&&(c.data.v||0)>DOC.v&&!saveT&&!saving&&!dragging){
-        DOC=c.data;keepLocal(false);if(sel&&!byId(sel))sel=null;render();toast('Updated with someone else’s changes')}}}catch(e){}
-    poll()},idle<120000?5000:idle<900000?30000:120000)}
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()});
-addEventListener('pointerdown',()=>{const slow=Date.now()-lastAct>120000;lastAct=Date.now();if(slow)poll()},true);
-addEventListener('pagehide',()=>{if(saveT){clearTimeout(saveT);push()}});
+function ensureScen(){if(!DOC.scen.length){const s={id:rid(),name:'Scenario 1',sides:{},units:[]};DOC.scen.push(s);O.foScen=s.id;saveO()}return scen()}
+
+function commit(){DOC.v=Date.now();keepLocal()}
+/* someone typing in the unit card or dragging a marker keeps their view; it catches up when they stop */
+const typing=()=>{const a=document.activeElement;return !!a&&a.matches('input:not([type=checkbox]),textarea')&&!!a.closest('#fcard,#foName')};
+function show(){if(dragging||typing()){behind=true;return}behind=false;if(sel&&!byId(sel))sel=null;render()}
+document.addEventListener('focusout',()=>setTimeout(()=>{if(behind)show()},0));
 function saveNote(){const el=$('#foSave');if(!el)return;
-  el.textContent=saving||saveT?'Saving…':cloud===true?'Shared: everyone sees these scenarios, and edits show up within seconds.':cloud===false?'Saved in this browser only (the shared store isn’t reachable).':'Connecting to the shared store…'}
+  el.textContent=localOk?'Kept in this browser only: nobody else sees these scenarios unless you send them a share link or a file.'
+    :'Not saved: this browser’s storage is full. Export to a file now (under Files and backups), then delete some scenarios.';
+  el.classList.toggle('warn',!localOk)}
 
 /* ---------- map layers ---------- */
 for(const k of ['fring','fline','fbase'])if(!data[k])data[k]=EMPTY;
@@ -305,7 +316,7 @@ function sides(){const used=new Set(units().map(u=>u.c));
   $('#foSides').innerHTML=A.countries.map(c=>`<label class="srow"><span class="nm">${esc(c.n)}${used.has(c.id)?'':' <small>(none placed)</small>'}</span><select data-c="${c.id}">${Object.entries(SIDES).map(([k,s])=>`<option value="${k}" ${sideOf(c.id)===k?'selected':''}>${s.n}</option>`).join('')}</select></label>`).join('')}
 function scenUI(){const s=scen();$('#foScen').innerHTML=DOC.scen.length?DOC.scen.map(x=>`<option value="${x.id}" ${s&&x.id===s.id?'selected':''}>${esc(x.name)} (${x.units.length})</option>`).join(''):'<option>Scenario 1 (empty)</option>';
   $('#foName').value=s?s.name:'Scenario 1';$('#foDel').disabled=!s}
-function render(){const s=$('#s-fo');s.classList.toggle('on',O.fo);$('#t-fo').checked=O.fo;
+function render(){behind=false;const s=$('#s-fo');s.classList.toggle('on',O.fo);$('#t-fo').checked=O.fo;
   if(sel&&!byId(sel))sel=null;markers();rings();drawBases();card();scenUI();deployed();sides();catalogue();ringChips();hint();saveNote()}
 window.forcesRefresh=()=>{drawBases()};
 
@@ -319,10 +330,10 @@ $('#foRings').addEventListener('click',e=>{const b=e.target.closest('[data-r]');
 $('#foMode').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;O.foMode=b.dataset.m;saveO();ringChips();rings()});
 $('#foBases').onchange=e=>{O.foBases=e.target.checked;saveO();drawBases()};
 $('#foDep').addEventListener('click',e=>{const d=e.target.closest('[data-del]');if(d){removeUnit(d.dataset.del);return}const li=e.target.closest('li[data-u]');if(!li)return;const u=byId(li.dataset.u);if(u){select(u.id);flyTo(u)}});
-$('#foSides').addEventListener('change',e=>{const s=e.target.closest('select');if(!s)return;DOC.sides=DOC.sides||{};DOC.sides[s.dataset.c]=s.value;commit();render()});
+$('#foSides').addEventListener('change',e=>{const s=e.target.closest('select');if(!s)return;const x=ensureScen();x.sides=x.sides||{};x.sides[s.dataset.c]=s.value;commit();render()});
 $('#foScen').onchange=e=>{O.foScen=e.target.value;saveO();sel=null;setArm(null);render()};
 $('#foName').onchange=e=>{const s=ensureScen();s.name=e.target.value.trim().slice(0,60)||'Untitled';commit();scenUI()};
-$('#foNew').onclick=()=>{const s={id:rid(),name:`Scenario ${DOC.scen.length+1}`,units:[]};DOC.scen.push(s);O.foScen=s.id;saveO();sel=null;commit();render();$('#foName').select()};
+$('#foNew').onclick=()=>{const s={id:rid(),name:`Scenario ${DOC.scen.length+1}`,sides:{},units:[]};DOC.scen.push(s);O.foScen=s.id;saveO();sel=null;commit();render();$('#foName').select()};
 $('#foCopy').onclick=()=>{const c=scen();if(!c)return;const s=JSON.parse(JSON.stringify(c));s.id=rid();s.name=c.name+' (copy)';for(const u of s.units)u.id=rid();DOC.scen.push(s);O.foScen=s.id;saveO();sel=null;commit();render()};
 let delArm=0;
 $('#foDel').onclick=()=>{const s=scen();if(!s)return;const b=$('#foDel');
@@ -331,12 +342,67 @@ $('#foDel').onclick=()=>{const s=scen();if(!s)return;const b=$('#foDel');
   toast(`Deleted “${s.name}”`,()=>{DOC.scen.splice(i,0,s);O.foScen=s.id;saveO();commit();render()})};
 $('#foPreset').innerHTML='<option value="">Load a preset as a new scenario…</option>'+A.presets.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('');
 $('#foPreset').onchange=e=>{const pr=A.presets.find(p=>p.id===e.target.value);e.target.value='';if(!pr)return;
-  const s={id:rid(),name:pr.name,units:[]};for(const [t,c,where,n,lab] of pr.units){const P=plat(t);if(!P)continue;const p=locate(where),u={id:rid(),t,c,p:[p[0],p[1]],n:n||P.sq||1};
+  const s={id:rid(),name:pr.name,sides:{},units:[]};for(const [t,c,where,n,lab] of pr.units){const P=plat(t);if(!P)continue;const p=locate(where),u={id:rid(),t,c,p:[p[0],p[1]],n:n||P.sq||1};
     if(lab)u.lab=lab;if(typeof where==='string')u.at=where;if(P.cat==='tanker')u.o=dest(u.p,brgTo(u.p,[150,25]),Math.min(P.tk.r*.45,900));s.units.push(u)}
   DOC.scen.push(s);O.foScen=s.id;O.fo=true;if(s.units.length>20)O.foMode='sel';saveO();sel=null;commit();render();
   toast(`Loaded “${pr.name}”.${s.units.length>20?' Rings show for the unit you select (switch to All units under Rings).':''}${pr.note?' '+pr.note:''}`);
   if(pr.id==='ven36')GO.vennsa();else map.flyTo({center:[138,28],zoom:2.6,duration:1400})};
 $('#t-fo').onchange=e=>{O.fo=e.target.checked;saveO();if(!O.fo){setArm(null);sel=null}render()};
 
-render();loadDoc();
+/* ---------- sharing: links and files ---------- */
+/* add scenarios as new ones (fresh ids), never replacing anything; Undo takes them out again */
+function addScens(list,suffix,msg){const added=[];
+  for(const x of list){const s=clone(x);s.id=rid();for(const u of s.units)u.id=rid();s.name=(s.name+suffix).slice(0,60);DOC.scen.push(s);added.push(s.id)}
+  if(!added.length)return;O.foScen=added[0];O.fo=true;saveO();sel=null;commit();render();
+  toast(msg.replace('#',added.length).replace('(s)',added.length>1?'s':''),()=>{DOC.scen=DOC.scen.filter(s=>!added.includes(s.id));O.foScen=DOC.scen[0]?.id||null;saveO();commit();render()})}
+/* what a link carries: no ids, positions to ~10 m */
+const r4=p=>[+(+p[0]).toFixed(4),+(+p[1]).toFixed(4)];
+function strip(s){return{name:s.name,sides:s.sides||{},units:s.units.map(u=>{const{id,...v}=u;v.p=r4(v.p);if(v.o)v.o=r4(v.o);for(const k in v)if(v[k]==null||(k==='off'&&!v.off.length))delete v[k];return v})}}
+const b64u=a=>{let t='';for(let i=0;i<a.length;i+=0x8000)t+=String.fromCharCode(...a.subarray(i,i+0x8000));return btoa(t).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
+const unb64u=t=>{const s=atob(t.replace(/-/g,'+').replace(/_/g,'/'));const a=new Uint8Array(s.length);for(let i=0;i<s.length;i++)a[i]=s.charCodeAt(i);return a};
+async function streamed(bytes,ts,cap){const r=new Blob([bytes]).stream().pipeThrough(ts).getReader(),parts=[];let n=0;
+  for(;;){const{done,value}=await r.read();if(done)break;n+=value.length;if(n>cap){r.cancel();throw new Error('too big')}parts.push(value)}
+  return new Uint8Array(await new Blob(parts).arrayBuffer())}
+/* 'z' + deflated JSON, or 'j' + plain JSON where the browser can't compress */
+async function pack(obj){const raw=new TextEncoder().encode(JSON.stringify(obj));
+  if(typeof CompressionStream==='function')try{return 'z'+b64u(await streamed(raw,new CompressionStream('deflate-raw'),5e6))}catch(e){}
+  return 'j'+b64u(raw)}
+async function unpack(t){const bytes=unb64u(t.slice(1));
+  const raw=t[0]==='z'?await streamed(bytes,new DecompressionStream('deflate-raw'),5e6):t[0]==='j'?bytes:null;
+  if(!raw)throw new Error('format');return JSON.parse(new TextDecoder().decode(raw))}
+const fitScen=s=>{if(s&&s.units.length)fitTo(s.units.map(u=>u.p))};
+$('#foShare').onclick=async()=>{const s=scen(),inp=$('#foLink');if(!s||!s.units.length){toast('Place some units first, then share the scenario');return}
+  const url=`${location.origin}${location.pathname}#share=${await pack({k:'vennsa-world-forces',scen:[strip(s)]})}`;
+  inp.value=url;inp.hidden=false;inp.focus();inp.select();
+  $('#foLinkNote').textContent=url.length>8000?`This link is long (${fmt(url.length)} characters); some chat apps cut long links. If it doesn’t open properly, send a file instead (Files and backups).`:'';
+  if(navigator.share&&matchMedia('(pointer:coarse)').matches){try{await navigator.share({title:s.name,url});return}catch(e){if(e.name==='AbortError')return}}
+  try{await navigator.clipboard.writeText(url);toast(`Link to “${s.name}” copied. Opening it adds a copy; later edits aren’t shared.`)}
+  catch(e){toast('Copy the link from the box below the buttons')}};
+/* someone opened a share link: add the scenario (once; opening the same link again just shows it) */
+async function fromLink(){const m=location.hash.match(/^#share=([A-Za-z0-9_-]{2,})$/);if(!m)return;
+  history.replaceState(null,'',location.pathname+location.search);
+  try{const d=clean(await unpack(m[1]));if(!d||!d.scen.length)throw new Error('empty');
+    const fresh=d.scen.filter(x=>{const have=DOC.scen.find(y=>same(strip(y),strip(x)));if(have)O.foScen=have.id;return !have});
+    if(!fresh.length){O.fo=true;saveO();sel=null;render();fitScen(scen());toast(`“${scen().name}” from that link is already here`);return}
+    for(const x of fresh)if(DOC.scen.some(y=>y.name===x.name))x.name=(x.name+' (shared)').slice(0,60);
+    addScens(fresh,'','Added # shared scenario(s) to this browser');fitScen(scen())}
+  catch(e){toast('That share link is damaged or incomplete')}}
+addEventListener('hashchange',fromLink);
+$('#foExport').onclick=()=>{if(!DOC.scen.length){toast('There are no scenarios to export');return}
+  const d={kind:'vennsa-world-forces',exported:new Date().toISOString(),scen:DOC.scen};
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(d,null,1)],{type:'application/json'}));
+  a.download=`world-forces-${new Date().toISOString().slice(0,10)}.json`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),10000)};
+$('#foImport').onclick=()=>$('#foFile').click();
+$('#foFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{const raw=JSON.parse(await f.text()),d=clean(Array.isArray(raw?.scen)?raw:Array.isArray(raw?.units)?{scen:[raw]}:null);
+    if(!d||!d.scen.length)throw new Error('no scenarios');addScens(d.scen,' (imported)',`Imported # scenario(s) from ${f.name}`)}
+  catch(err){toast('That file isn’t a scenarios export')}};
+/* the planner used to share one list through the server: browsers that used it get a copy of that list, once */
+async function copyShared(){if(!hadOld||readLocal(COPIED))return;
+  try{const r=await fetch('/api/db?path=maps/world-forces',{cache:'no-store'});if(!r.ok)return;const j=await r.json(),d=j.exists&&clean(j.data);
+    const add=d?d.scen.filter(x=>!DOC.scen.some(y=>y.id===x.id)):[];
+    if(add.length){DOC.scen.push(...add);commit();render();toast(`Copied ${add.length} scenario${add.length>1?'s':''} from the old shared list into this browser`)}
+    localStorage.setItem(COPIED,String(Date.now()))}catch(e){}}
+
+render();fromLink();copyShared();
 })();

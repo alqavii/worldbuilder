@@ -10,7 +10,8 @@ vennsa + zaraya
 | `seed.json`, `images/` | The Vennsa notes in Scrapbook form. The shared store is filled from `seed.json` the first time anyone opens the site. |
 | `api/`, `lib/` | The shared store and backups: `api/db.js` (pages, the page tree, scrapbook list, and per-page version history in Upstash Redis), `api/upload.js` (images into Vercel Blob), `api/blob.js` (serves `/_blob/<id>`), `api/asset.js` (restores image id → URL mappings), and `api/backup.js` (hourly GitHub backup to the `data` branch, plus `api/backup-status.js` for backup health). |
 | `scripts/restore-backup.mjs` | Loads a `data` branch backup back into the shared store (and re-uploads any missing images). |
-| `vennsa-map/` | The Vennsa map editor: provinces, terrain and topography, rivers, cities and labels on Vennsa's coastline, with Harper Island as an inset. It renders on the GPU (WebGL2), so it stays sharp at any zoom. Open it at `/vennsa-map/`. It saves in the browser it's opened in; use **Download map file** to move a map between devices. |
+| `vennsa-map/` | The Vennsa map editor: provinces, terrain and topography, rivers, cities and labels on Vennsa's coastline, with Harper Island as an inset. It renders on the GPU (WebGL2), so it stays sharp at any zoom. Open it at `/vennsa-map/`. Like the Scrapbook, it saves to the shared store (`maps/vennsa*` documents), so everyone edits the same map and sees each other's saves within a few seconds; it also keeps a copy in the browser. **Download map file** still works as a manual backup. |
+| `world-map/` | Vennsa on a real 3D globe (MapLibre), at the lore's coordinates: the mainland at 33.27°N 179°55′E and Harper Island at 23.48°N 143°53′E. Open it at `/world-map/`. It draws the terrain with the map editor's own renderer (it loads `/vennsa-map/?render=1` hidden and asks it for pictures), so it updates live as the map is edited. Toggles: flight paths from Kalon City to 15 hubs plus Port Veridia, with great-circle routes and times; distance rings (km or flight hours) around Kalon City or any point you pick; and military reach rings for Vennsan missiles from *Refits, Upgrades and Indigenous Systems*. |
 | `vennsa/` | The Vennsa notes as Markdown, converted from OneNote (source material; not deployed). |
 
 Zaraya's OneNote section had no content yet, so there's no `zaraya/` folder.
@@ -24,6 +25,8 @@ The project needs the `KV_REST_API_URL` / `KV_REST_API_TOKEN` (Upstash for Redis
 Pushes to `main` deploy to production (pushes to `data` do not). `.vercelignore` keeps `vennsa/` out of CLI deploys, and `/scrapbook/` and `/vennsa/` redirect to `/`. The map editor stays at `/vennsa-map/`.
 
 To start the shared store over from `seed.json`, delete every `{sb}:*` key in the Redis database. The next visit re-seeds it.
+
+The map editor's data lives in the same store as `maps/vennsa` (the map's settings, cities, labels and rivers) plus `maps/vennsa-{prov,terr,blend}-<n>` (the painted layers in 200 KB chunks). The first time someone opens the editor and the store has no map yet, the copy saved in their browser is uploaded. After that, the store's copy wins unless a browser holds newer unsaved edits.
 
 ### Version history
 

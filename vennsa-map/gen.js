@@ -5,11 +5,13 @@
   'use strict';
 
   const BASE_PRESETS = {
-    pacific_volcanic: { label: 'Pacific Volcanic Arc (Japan / NZ)', topo: 'volcanic_arc', mScale: 1.25, jag: 1.15, wind: 285, rain: 1.2, shadow: 1.1, minFlow: 170, meander: 0.35, cityStyle: 'asian' },
-    alpine_med:       { label: 'Alpine & Mediterranean', topo: 'alpine', mScale: 1.35, jag: 1.25, wind: 245, rain: 0.85, shadow: 1.35, minFlow: 190, meander: 0.4, cityStyle: 'european' },
-    lush_tropical:    { label: 'Lush Pacific Tropical', topo: 'shield', mScale: 1.1, jag: 0.95, wind: 110, rain: 1.55, shadow: 0.95, minFlow: 140, meander: 0.45, cityStyle: 'organic' },
-    arid_mesa:        { label: 'Arid Canyons & Mesas', topo: 'canyon', mScale: 1.15, jag: 0.85, wind: 260, rain: 0.45, shadow: 1.45, minFlow: 260, meander: 0.5, cityStyle: 'grid' },
-    temperate_high:   { label: 'Temperate Rolling Highlands', topo: 'highlands', mScale: 0.85, jag: 0.8, wind: 265, rain: 1.15, shadow: 0.8, minFlow: 150, meander: 0.45, cityStyle: 'european' }
+    pacific_volcanic: { label: 'Pacific Volcanic Arc (Japan / NZ)', topo: 'volcanic_arc', mScale: 1.25, jag: 1.15, wind: 285, rain: 1.2, shadow: 1.1, baseTemp: 11, latGrad: 14, snowSeason: 0.35, minFlow: 170, meander: 0.35, cityStyle: 'asian' },
+    alpine_med:       { label: 'Alpine & Mediterranean', topo: 'alpine', mScale: 1.35, jag: 1.25, wind: 245, rain: 0.85, shadow: 1.35, baseTemp: 13, latGrad: 12, snowSeason: 0.30, minFlow: 190, meander: 0.4, cityStyle: 'european' },
+    nordic_fjord:     { label: 'Subarctic Fjords & Taiga (Norway / Alaska)', topo: 'alpine', mScale: 1.3, jag: 1.2, wind: 275, rain: 1.15, shadow: 1.1, baseTemp: 1, latGrad: 13, snowSeason: 0.72, minFlow: 165, meander: 0.3, cityStyle: 'coastal' },
+    hokkaido_winter:  { label: 'Snowy Volcanic Arc (Hokkaido / Kamchatka)', topo: 'volcanic_arc', mScale: 1.3, jag: 1.15, wind: 300, rain: 1.25, shadow: 1.2, baseTemp: 4, latGrad: 15, snowSeason: 0.65, minFlow: 170, meander: 0.35, cityStyle: 'asian' },
+    lush_tropical:    { label: 'Lush Pacific Tropical', topo: 'shield', mScale: 1.1, jag: 0.95, wind: 110, rain: 1.55, shadow: 0.95, baseTemp: 24, latGrad: 6, snowSeason: 0.0, minFlow: 140, meander: 0.45, cityStyle: 'organic' },
+    arid_mesa:        { label: 'Arid Canyons & Mesas', topo: 'canyon', mScale: 1.15, jag: 0.85, wind: 260, rain: 0.45, shadow: 1.45, baseTemp: 20, latGrad: 10, snowSeason: 0.05, minFlow: 260, meander: 0.5, cityStyle: 'grid' },
+    temperate_high:   { label: 'Temperate Rolling Highlands', topo: 'highlands', mScale: 0.85, jag: 0.8, wind: 265, rain: 1.15, shadow: 0.8, baseTemp: 9, latGrad: 12, snowSeason: 0.35, minFlow: 150, meander: 0.45, cityStyle: 'european' }
   };
 
   function hash2(x, y, seed) {
@@ -183,8 +185,8 @@
         const idx = iy * EW + ix;
         if (!landHalf[idx] || (scopeHalf && !scopeHalf[idx])) break;
         const [gx, gy, hOld] = sampleGrad(px, py);
-        dx = dx * inertia - gx * (1 - inertia);
-        dy = dy * inertia - gy * (1 - inertia);
+        dx = dx * inertia - gx * (1 - inertia) + (rnd() - 0.5) * 0.08;
+        dy = dy * inertia - gy * (1 - inertia) + (rnd() - 0.5) * 0.08;
         const len = Math.hypot(dx, dy);
         if (len < 1e-5) break;
         dx /= len; dy /= len;
@@ -206,7 +208,7 @@
       }
     }
 
-    blurHalf(h, EW, EH, 1);
+    blurHalf(h, EW, EH, 2);
     for (let i = 0; i < N; i++) {
       if (!landHalf[i]) { elevL[i] = 128; continue; }
       if (scopeHalf && !scopeHalf[i]) continue;
@@ -378,9 +380,81 @@
     return moistL;
   }
 
+  function tempByteToC(b) {
+    return -25 + (b / 255) * 65;
+  }
+
+  function tempCToByte(c) {
+    const v = Math.round(((c + 25) / 65) * 255);
+    return v < 0 ? 0 : v > 255 ? 255 : v;
+  }
+
+  function simulateTemperature(elevL, tempL, landHalf, sdfHalf, EW, EH, opts = {}) {
+    const baseTemp = opts.baseTemp ?? 11;
+    const latGrad = opts.latGrad ?? 14;
+    const lapseRate = opts.lapseRate ?? 20;
+    const seed = (opts.seed | 0) || 101;
+    const scopeHalf = opts.scopeHalf || null;
+
+    for (let y = 0; y < EH; y++) {
+      const latNorm = (y / Math.max(1, EH - 1)) - 0.5;
+      for (let x = 0; x < EW; x++) {
+        const i = y * EW + x;
+        if (!landHalf[i]) {
+          tempL[i] = tempCToByte(baseTemp + latNorm * latGrad * 0.7);
+          continue;
+        }
+        if (scopeHalf && !scopeHalf[i]) continue;
+        const el = Math.max(0, (elevL[i] - 128) / 127);
+        const coastMod = Math.exp(-sdfHalf[i] / 14);
+        const micro = (fbm(x * 0.015, y * 0.015, seed + 211, 3) - 0.5) * 3.0;
+        let tC = baseTemp + latNorm * latGrad - el * lapseRate + micro;
+        const seaT = baseTemp + latNorm * latGrad * 0.7;
+        tC = tC * (1 - 0.22 * coastMod) + seaT * (0.22 * coastMod);
+        tempL[i] = tempCToByte(tC);
+      }
+    }
+    return tempL;
+  }
+
+  function simulateSnowfall(elevL, moistL, tempL, snowL, landHalf, EW, EH, opts = {}) {
+    const snowSeason = opts.snowSeason ?? 0.35;
+    const seed = (opts.seed | 0) || 101;
+    const scopeHalf = opts.scopeHalf || null;
+    const N = EW * EH;
+    const rawBuf = new Float32Array(N);
+    const freezeThresh = -1.5 + snowSeason * 7.5;
+
+    for (let y = 0; y < EH; y++) {
+      for (let x = 0; x < EW; x++) {
+        const i = y * EW + x;
+        if (!landHalf[i]) { rawBuf[i] = 0; continue; }
+        const tC = tempByteToC(tempL[i]);
+        const mo = (moistL[i] - 128) / 127;
+        const el = Math.max(0, (elevL[i] - 128) / 127);
+        const mFactor = Math.max(0.18, Math.min(1.25, 0.72 + mo * 0.55));
+        const coldness = Math.max(0, Math.min(1, (freezeThresh - tC) / 9.0));
+        const drift = 0.85 + 0.3 * fbm(x * 0.025, y * 0.025, seed + 409, 3);
+        const rawSnow = snowSeason <= 0.01
+          ? (tC < -4 ? Math.min(1, (-4 - tC) / 10) : 0)
+          : Math.min(1, coldness * mFactor * (0.45 + 0.85 * snowSeason) * drift + (el > 0.72 ? (el - 0.72) * 1.4 : 0));
+        rawBuf[i] = rawSnow;
+      }
+    }
+    blurHalf(rawBuf, EW, EH, 1);
+    for (let i = 0; i < N; i++) {
+      if (!landHalf[i]) { snowL[i] = 0; continue; }
+      if (scopeHalf && !scopeHalf[i]) continue;
+      const v = Math.round(Math.max(0, Math.min(1, rawBuf[i])) * 255);
+      snowL[i] = v;
+    }
+    return snowL;
+  }
+
   function autoPaintBiomes(terr, blendL, elevL, moistL, varL, land, sdfArr, terrains, W, H, EW, EH, opts = {}) {
     const preserveUrban = opts.preserveUrban !== false;
     const scopeFull = opts.scopeFull || null;
+    const tempL = opts.tempL || null;
     const seed = (opts.seed | 0) || 101;
     const byTex = {};
     for (const t of terrains) if (!byTex[t.tex]) byTex[t.tex] = t.id;
@@ -400,6 +474,11 @@
     const idWet = pick('wetland', 'grass');
     const idTrop = pick('tropical', 'forest', 'grass');
     const idForest = pick('forest', 'grass');
+    const idWoodland = pick('woodland', 'forest', 'grass');
+    const idTaiga = pick('taiga', 'forest', 'grass');
+    const idTundra = pick('tundra', 'alpine', 'scrub', 'grass');
+    const idSnowPlain = pick('snowplain', 'snow', 'tundra');
+    const idIce = pick('ice', 'snow', 'water');
     const idGrass = pick('grass', 'valley');
     const idValley = pick('valley', 'grass');
     const idFarm = pick('farm', 'grass');
@@ -419,6 +498,7 @@
 
         const ex = Math.min(EW - 1, x >> 1), ei = ey * EW + ex;
         const el = (elevL[ei] - 128) / 127, mo = (moistL[ei] - 128) / 127;
+        const tC = tempL ? tempByteToC(tempL[ei]) : (12 + ((ey / Math.max(1, EH - 1)) - 0.5) * 10 - Math.max(0, el) * 18);
         const ex1 = Math.min(EW - 1, ex + 1), ey1 = Math.min(EH - 1, ey + 1);
         const sl = Math.hypot(elevL[ey * EW + ex1] - elevL[ei], elevL[ey1 * EW + ex] - elevL[ei]) / 24;
         const s = sdfArr[i], n = fbm(x * 0.025, y * 0.025, seed + 99, 3) - 0.5;
@@ -426,17 +506,37 @@
         varL[ei] = vr < 0 ? 0 : vr > 255 ? 255 : vr;
 
         let tid = idGrass;
-        if (s < 2.2 && el < 0.12 && sl < 0.45) tid = mo < -0.35 ? idDunes : idSand;
-        else if (el > 0.72 + n * 0.1) tid = idSnow;
-        else if (el > 0.50 + n * 0.08) tid = idAlpine;
-        else if (el > 0.30 + n * 0.07 || sl > 0.65) tid = mo < -0.32 ? idCanyon : idMtn;
-        else if (el > 0.14 + n * 0.05) tid = mo < -0.30 && sl < 0.25 ? idPlateau : idHills;
-        else {
+        if (s < 2.2 && el < 0.12 && sl < 0.45) {
+          tid = tC < -2 ? (mo > 0.1 ? idIce : idSnowPlain) : (mo < -0.35 ? idDunes : idSand);
+        } else if (tC < -8 + n * 2.5 || el > 0.74 + n * 0.08) {
+          tid = mo > 0.25 && sl < 0.28 ? idIce : idSnow;
+        } else if (el > 0.50 + n * 0.08) {
+          tid = tC < 0 ? idSnow : idAlpine;
+        } else if (el > 0.30 + n * 0.07 || sl > 0.65) {
+          tid = tC < -3 ? idAlpine : (mo < -0.32 ? idCanyon : idMtn);
+        } else if (el > 0.14 + n * 0.05) {
+          if (tC < -3) tid = idTundra;
+          else if (tC < 5 && mo > -0.1) tid = idTaiga;
+          else tid = mo < -0.30 && sl < 0.25 ? idPlateau : idHills;
+        } else if (tC < -2 + n * 2) {
+          if (el < -0.02 && mo > 0.35) tid = idIce;
+          else tid = mo > 0.05 ? idSnowPlain : idTundra;
+        } else if (tC < 5.5 + n * 2) {
+          if (mo > 0.42 && el < 0.04) tid = idWet;
+          else tid = mo > -0.08 ? idTaiga : idTundra;
+        } else if (tC < 14 + n * 2) {
           if (mo > 0.45 && el < 0.04 && sl < 0.2) tid = idWet;
-          else if (mo > 0.28) tid = y > H * 0.55 ? idTrop : idForest;
-          else if (mo > 0.04) tid = n > 0.12 ? idForest : idGrass;
-          else if (mo > -0.18) tid = el < -0.05 ? idValley : (n > 0.14 ? idFarm : idGrass);
-          else if (mo > -0.42) tid = idScrub;
+          else if (mo > 0.22) tid = idForest;
+          else if (mo > -0.02) tid = n > 0.05 ? idWoodland : idGrass;
+          else if (mo > -0.24) tid = el < -0.05 ? idValley : (n > 0.12 ? idFarm : idGrass);
+          else if (mo > -0.46) tid = idScrub;
+          else tid = idDunes;
+        } else {
+          if (mo > 0.45 && el < 0.04 && sl < 0.2) tid = idWet;
+          else if (mo > 0.25) tid = tC > 18.5 ? idTrop : idForest;
+          else if (mo > 0.02) tid = n > 0.1 ? idWoodland : idGrass;
+          else if (mo > -0.20) tid = el < -0.05 ? idValley : (n > 0.15 ? idFarm : idGrass);
+          else if (mo > -0.40) tid = idScrub;
           else tid = idDunes;
         }
         terr[i] = tid;
@@ -614,6 +714,10 @@
     sculptRidgeLine,
     sculptValleyLine,
     simulateClimate,
+    simulateTemperature,
+    simulateSnowfall,
+    tempByteToC,
+    tempCToByte,
     autoPaintBiomes,
     generateRivers,
     traceRiverFrom,

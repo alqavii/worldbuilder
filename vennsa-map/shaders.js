@@ -38,7 +38,7 @@ const vec3 SHELF=vec3(34,118,120)/255.,MIDW=vec3(17,58,86)/255.,DEEPA=vec3(13,19
 
     const FS_TERRAIN = GLSL_COMMON + `
 uniform usampler2D uTerr,uProv;
-uniform sampler2D uRelA,uRelB,uPal,uBlend,uEnv;
+uniform sampler2D uRelA,uRelB,uPal,uBlend,uEnv,uEnv2;
 uniform vec4 uFlags,uSun,uStyle;
 uniform ivec2 uMapI;
 uniform float uBorderPx,uShowBlend,uViewMode;
@@ -288,9 +288,34 @@ vec3 surface(int kd,vec3 colA,vec3 colB,float varAmt,vec2 p,float pc,float h,flo
     case 18:{c=b*(1.+.15*sin(h*8.+n2*3.));m=.88+.16*n1;c=mix(c,b*.75,smoothstep(.4,1.2,sl)*.3);break;}
     case 20:{float V=texture(uRelB,p/uMap).r;c=b*(.85+.25*n1);c=mix(c,b*vec3(1.25,1.12,1.),smoothstep(.2,.9,sl)*.25);c=mix(c,vec3(.5,.47,.42),smoothstep(.82,.88,V)*(1.-smoothstep(.9,.96,V))*.5);c=mix(c,vec3(.17,.15,.14),smoothstep(.93,.98,V)*.7);c=mix(c,vec3(.2,.26,.16),(1.-smoothstep(.05,.3,V))*.5);break;}
     case 21:{m=.95+.06*n1;c=mix(c,c*1.12,clamp(h*1.5,0.,1.)*.3);break;}
+    case 24:{
+      float cn=fbm(p*5.2,pc*5.2,7);m=.76+.36*cn+.08*(n2-.5);
+      c=mix(c,c*vec3(1.1,1.15,1.18),smoothstep(.64,.82,n3)*.22);
+      break;
+    }
+    case 25:{
+      float td=fbm(p*2.4,pc*2.4,6);m=.84+.24*td+.06*(n1-.5);
+      c=mix(c,vec3(.44,.43,.39),smoothstep(.35,1.0,sl)*.42);
+      break;
+    }
+    case 26:{
+      float dr=fbm(vec2(p.x*1.4,p.y*3.2),pc*2.5,5);m=.93+.10*dr+.04*(n1-.5);
+      c=mix(c,vec3(.78,.84,.90),(1.-dr)*.18);
+      break;
+    }
+    case 27:{
+      float cr=rfbm(p*1.8,pc*1.8,5);m=.92+.12*cr;
+      c=mix(c,vec3(.92,.97,1.),smoothstep(.55,.85,cr)*.38);
+      break;
+    }
+    case 28:{
+      float cn=fbm(p*4.2,pc*4.2,7);m=.80+.32*cn+.08*(n2-.5);
+      c=mix(c,c*vec3(1.16,1.03,.82),smoothstep(.55,.78,n2)*.35);
+      break;
+    }
     default:m=.85+.22*n2+.08*(n1-.5);
   }
-  if(kd!=11&&kd!=22&&kd!=23&&kd!=13){
+  if(kd!=11&&kd!=22&&kd!=23&&kd!=13&&kd!=15&&kd!=26&&kd!=27){
     if(moist<-.1)c=mix(c,c*vec3(1.16,1.05,.82),clamp((-moist-.1)*.7,0.,.55));
     if(moist>.1)c=mix(c,c*vec3(.88,1.06,.86),clamp((moist-.1)*.65,0.,.45));
     if(h>3.8){float snw=smoothstep(3.8,6.2,h+(n2-.5)*.8)*(1.-smoothstep(1.2,2.4,sl));c=mix(c,vec3(.9,.93,.95),snw*.75);}
@@ -308,12 +333,18 @@ vec3 mapTint(int kd,vec3 colA){
     case 6: case 19: return vec3(.97,.92,.77);
     case 7: return vec3(.87,.90,.80);
     case 8: return vec3(.86,.85,.82);
+    case 15: return vec3(.95,.97,.99);
     case 16: return vec3(.90,.91,.93);
-    case 21: return vec3(.96,.97,.98);
+    case 21: return vec3(.96,.90,.74);
     case 13: return vec3(.67,.83,.91);
     case 11: case 22: case 23: return vec3(.89,.87,.84);
     case 9: case 18: return vec3(.82,.79,.76);
-    case 10: case 15: case 17: return vec3(.92,.88,.79);
+    case 10: case 17: return vec3(.92,.88,.79);
+    case 24: return vec3(.73,.84,.76);
+    case 25: return vec3(.86,.87,.80);
+    case 26: return vec3(.93,.96,.99);
+    case 27: return vec3(.81,.91,.96);
+    case 28: return vec3(.83,.89,.76);
     default: return mix(vec3(.92,.91,.88),colA,.25);
   }
 }
@@ -357,6 +388,8 @@ vec3 landCol(vec2 p,float pc,float s){
   vec2 uv=p/uMap;
   float bl=texture(uBlend,uv).r;
   vec3 env=(texture(uEnv,uv).rgb*255.-128.)/127.;
+  vec2 env2=texture(uEnv2,uv).rg;
+  float tempC=-25.+env2.r*65.,snowCov=env2.g;
   vec2 h0=Hgt(p,pc);
   float e=max(pc,.012);
   float hx=Hgt(p+vec2(e,0.),pc).x,hy=Hgt(p+vec2(0.,e),pc).x;
@@ -399,6 +432,21 @@ vec3 landCol(vec2 p,float pc,float s){
       if(uViewMode<.5||uViewMode>1.5&&uViewMode<2.5){
         if(kd1!=11&&kd1!=22&&kd1!=23&&kd1!=13&&D>.12)c=mix(c,city(p,pc,D,vec3(1.),cstyle),smoothstep(.12,.45,D)*.85);
       }
+      if(snowCov>.01&&kd1!=13){
+        float snNoise=fbm(p*1.4,pc*1.4,5)*.28+vn(p/5.)*.16-.22;
+        float cliffKeep=1.-smoothstep(1.15,2.35,sl);
+        float sMask=clamp(smoothstep(.06,.72,snowCov+snNoise)*cliffKeep,0.,1.);
+        if(uViewMode<.5||(uViewMode>1.5&&uViewMode<2.5)){
+          vec3 snCol=vec3(.90,.93,.97)*(.96+.06*fbm(p*2.4,pc*2.4,4));
+          float sf=(kd1==3||kd1==4||kd1==24||kd1==28)?.56:(kd1==11||kd1==22||kd1==23)?.58:.90;
+          c=mix(c,snCol,sMask*sf);
+        }else if((uViewMode>.5&&uViewMode<1.5)||(uViewMode>2.5&&uViewMode<3.5)){
+          c=mix(c,vec3(.94,.97,.99),sMask*.62);
+        }
+      }
+      if(kd1==13&&tempC<-4.){
+        c=mix(c,vec3(.78,.89,.95),smoothstep(-4.,-14.,tempC)*.55);
+      }
       if(kd1!=13){
         vec3 L=normalize(uSun.xyz);
         vec3 N=normalize(vec3(-g*.85,1.));
@@ -439,9 +487,22 @@ vec3 landCol(vec2 p,float pc,float s){
     }else if(uStyle.w<2.5){
       vec3 mc=env.g<0.?mix(vec3(.82,.56,.24),vec3(.9,.9,.85),env.g+1.):mix(vec3(.9,.9,.85),vec3(.16,.58,.88),env.g);
       c=mix(c,mc,.52);
-    }else{
+    }else if(uStyle.w<3.5){
       vec3 vc=env.b<0.?mix(vec3(.32,.52,.82),vec3(.88,.88,.88),env.b+1.):mix(vec3(.88,.88,.88),vec3(.86,.42,.22),env.b);
       c=mix(c,vc,.48);
+    }else if(uStyle.w<4.5){
+      vec3 tc;
+      if(tempC<-12.)tc=vec3(.16,.24,.68);
+      else if(tempC<0.)tc=mix(vec3(.16,.24,.68),vec3(.28,.76,.95),(tempC+12.)/12.);
+      else if(tempC<12.)tc=mix(vec3(.28,.76,.95),vec3(.34,.78,.46),tempC/12.);
+      else if(tempC<22.)tc=mix(vec3(.34,.78,.46),vec3(.96,.85,.28),(tempC-12.)/10.);
+      else tc=mix(vec3(.96,.85,.28),vec3(.88,.24,.16),clamp((tempC-22.)/14.,0.,1.));
+      float iso=smoothstep(.65,.1,abs(tempC));
+      tc=mix(tc,vec3(1.),iso*.75);
+      c=mix(c,tc,.58);
+    }else{
+      vec3 sc=mix(vec3(.42,.76,.96),vec3(.98,.99,1.),clamp(snowCov*1.25,0.,1.));
+      c=mix(c,sc,smoothstep(.02,.16,snowCov)*.72);
     }
   }
   if(uShowBlend>.5&&bl>.01)c=mix(c,vec3(1.,.82,.3),bl*.45*step(.5,fract((gl_FragCoord.x+gl_FragCoord.y)/(9.*uScale))));

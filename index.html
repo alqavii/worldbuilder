@@ -12,7 +12,7 @@
 if('serviceWorker'in navigator&&(location.protocol==='https:'||location.hostname==='localhost')&&self===top)addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
 if(matchMedia('(display-mode: standalone)').matches)document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[target="_blank"]');if(a&&a.origin===location.origin)a.removeAttribute('target')},true);</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500;6..72,650&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500;6..72,650&family=Inter:wght@400;500;600;700;800&display=swap">
 <style>
 /* VOICE: calm, fast, out of the way; the writing is the subject
    IDEA: a bound scrapbook with coloured index tabs down the side
@@ -182,7 +182,7 @@ body.md .tb{display:none!important}
 <style>
 .tl{margin:18px 0;padding:16px 16px 10px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
 .tl .tlh{display:flex;align-items:center;gap:8px;margin-bottom:8px}
-.tl .tlh input{flex:1;border:0;background:none;font:600 17px/1.3 Inter,sans-serif;padding:4px 0;outline:none}
+.tl .tlh .tlt{flex:1;border:0;background:none;font:600 17px/1.3 Inter,sans-serif;padding:4px 0;outline:none;min-width:0;overflow-wrap:anywhere}
 .tl .tlh .bx{position:static;opacity:1}
 .tl .tlh .bx button{background:transparent;color:var(--mute)}
 .tl .tlh .bx button:hover{background:var(--hover);color:var(--ink)}
@@ -204,6 +204,13 @@ body.md .tb{display:none!important}
 .tl .add{margin:2px 0 4px calc(var(--dw,96px) + 32px);border:1px dashed var(--line);background:none;border-radius:8px;min-height:38px;padding:0 14px;font-size:14px;color:var(--mute)}
 .tl .add:hover{border-color:var(--acc);color:var(--acc)}
 .tl input::placeholder,.tl textarea::placeholder{color:var(--mute);opacity:.6}
+.tl .rt{overflow-wrap:anywhere;cursor:text}
+.tl .rt:empty::before{content:attr(data-ph);color:var(--mute);opacity:.6;pointer-events:none}
+.tl .rt a{color:var(--acc)}
+.tl .tlt b,.tl .tlt strong,.ev .et b,.ev .et strong{font-weight:800}
+.ev .en b,.ev .en strong{font-weight:700}
+.ev .et,.ev .en{min-height:1.45em}
+.tb.inline-only .tbtn:not([data-cmd=bold]):not([data-cmd=italic]):not([data-cmd=underline]):not([data-cmd=strike]):not([data-cmd=image]):not([data-cmd=timeline]){opacity:.3;pointer-events:none}
 @media(max-width:520px){.ev{grid-template-columns:var(--dw,64px) 20px minmax(0,1fr) 32px}.tl .add{margin-left:calc(var(--dw,64px) + 20px)}.tl{padding:12px 10px 8px}}
 .ovsum{color:var(--mute);font-size:14.5px;margin:-6px 0 18px;display:flex;flex-wrap:wrap;gap:4px 14px}
 .ovsum b{color:var(--ink);font-weight:600}
@@ -391,6 +398,8 @@ a.statsbtn{text-decoration:none}.statsbtn:hover{background:var(--hover)}.statsbt
     <div class="tb" id="tb" role="toolbar" aria-label="Formatting">
       <button class="tbtn" data-cmd="bold" title="Bold (Ctrl+B)" aria-label="Bold"><b>B</b></button>
       <button class="tbtn" data-cmd="italic" title="Italic (Ctrl+I)" aria-label="Italic"><i style="font-family:Georgia,serif">I</i></button>
+      <button class="tbtn" data-cmd="underline" title="Underline (Ctrl+U)" aria-label="Underline"><u>U</u></button>
+      <button class="tbtn" data-cmd="strike" title="Strikethrough" aria-label="Strikethrough"><s>S</s></button>
       <button class="tbtn" data-cmd="h2" title="Heading (type # then space)" aria-label="Heading">H</button>
       <span class="sep"></span>
       <button class="tbtn" data-cmd="ul" title="Bullet list (type - then space)" aria-label="Bullet list"><svg viewBox="0 0 24 24"><circle cx="5" cy="7" r="1.2"/><circle cx="5" cy="12" r="1.2"/><circle cx="5" cy="17" r="1.2"/><path d="M10 7h10M10 12h10M10 17h10"/></svg></button>
@@ -610,6 +619,43 @@ function treeChanged(ms = 500) {
 function booksChanged() { books.v = now(); setLocal('sb.books', books); markPending('main|books'); schedule('main|books', 300); renderBookName(); }
 
 /* ---------- sanitizing pasted / stored rich text ---------- */
+/* timeline fields keep inline formatting only: bold, italic, underline, strikethrough, links (and line breaks in notes) */
+const OKI = { B:1, STRONG:1, I:1, EM:1, U:1, S:1, STRIKE:1, DEL:1, A:1, SUB:1, SUP:1, CODE:1 };
+function sanitizeInline(html, multi) {
+  const t = document.createElement('template'); t.innerHTML = String(html || '');
+  const walk = n => {
+    for (const c of [...n.childNodes]) {
+      if (c.nodeType === 3) continue;
+      if (c.nodeType !== 1 || /^(SCRIPT|STYLE|META|LINK|TITLE|IFRAME|OBJECT|SVG|IMG|VIDEO|AUDIO|NOSCRIPT|TEMPLATE)$/.test(c.nodeName)) { c.remove(); continue; }
+      walk(c);
+      if (c.nodeName === 'BR') { if (!multi) c.replaceWith(' '); continue; }
+      if (/^(P|DIV|LI|H[1-6]|BLOCKQUOTE|PRE|TR)$/.test(c.nodeName)) { const kids = [...c.childNodes]; if (c.previousSibling) kids.unshift(multi ? document.createElement('br') : document.createTextNode(' ')); c.replaceWith(...kids); continue; }
+      if (!OKI[c.nodeName]) { c.replaceWith(...c.childNodes); continue; }
+      const href = c.nodeName === 'A' ? c.getAttribute('href') || '' : '';
+      for (const a of [...c.attributes]) c.removeAttribute(a.name);
+      if (c.nodeName === 'A') { if (/^(https?:|mailto:)/i.test(href)) { c.setAttribute('href', href); c.target = '_blank'; c.rel = 'noopener'; } else c.replaceWith(...c.childNodes); }
+    }
+  };
+  walk(t.content);
+  return t.innerHTML.replace(/^(\s|&nbsp;|<br>)+|(\s|&nbsp;|<br>)+$/g, '');
+}
+const hasInlineFmt = h => /<(b|strong|i|em|u|s|strike|del|a|sub|sup|code)\b/i.test(h || '');
+function richOf(h, plain, multi) { return h ? sanitizeInline(h, multi) : esc(plain || '').replace(/\n/g, multi ? '<br>' : ' '); }
+function readRich(el, multi) {
+  if (!el.textContent && el.innerHTML) el.innerHTML = '';
+  const html = sanitizeInline(el.innerHTML, multi);
+  let plain = (el.innerText || '').replace(/\u00a0/g, ' ');
+  plain = multi ? plain.replace(/\n+$/, '') : plain.replace(/\s*\n\s*/g, ' ').trim();
+  return { plain, html: hasInlineFmt(html) ? html : '' };
+}
+function setRich(o, key, r) { o[key] = r.plain; if (r.html) o[key + 'H'] = r.html; else delete o[key + 'H']; }
+function mdInline(h, plain, multi) { const td = h && turndown(); const s = td ? td.turndown(h).trim() : (plain || ''); return multi ? s.replace(/\r?\n/g, '<br>') : s.replace(/\n+/g, ' '); }
+function fromMdInline(s) {
+  s = String(s || '');
+  if (!/[*_~<`\[]/.test(s) || !window.marked || !marked.parseInline) return { plain: s, html: '' };
+  const html = sanitizeInline(marked.parseInline(s), true), tmp = document.createElement('template'); tmp.innerHTML = html.replace(/<br>/g, '\n');
+  return { plain: tmp.content.textContent, html: hasInlineFmt(html) ? html : '' };
+}
 const OK = { P:1, DIV:1, BR:1, B:1, STRONG:1, I:1, EM:1, U:1, S:1, STRIKE:1, DEL:1, H1:1, H2:1, H3:1, H4:1, UL:1, OL:1, LI:1, A:1, BLOCKQUOTE:1, CODE:1, PRE:1, HR:1, SPAN:1, SUB:1, SUP:1 };
 function sanitize(html) {
   const t = document.createElement('template'); t.innerHTML = html;
@@ -695,10 +741,10 @@ document.addEventListener('pointerdown', e => {
 }, true);
 document.addEventListener('pointermove', e => { if (lpAt && Math.hypot(e.clientX - lpAt[0], e.clientY - lpAt[1]) > 10) { clearTimeout(lpTimer); lpAt = null; } }, true);
 for (const type of ['pointerup', 'pointercancel', 'scroll']) document.addEventListener(type, () => { clearTimeout(lpTimer); lpAt = null; }, true);
-document.addEventListener('contextmenu', e => { const tl = e.target.closest && e.target.closest('.tl'); if (!tl) return; setTlArmed(tl, true); if (!e.target.matches('input, textarea')) e.preventDefault(); });
+document.addEventListener('contextmenu', e => { const tl = e.target.closest && e.target.closest('.tl'); if (!tl) return; setTlArmed(tl, true); if (!e.target.closest('input, textarea, .rt')) e.preventDefault(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') for (const el of document.querySelectorAll('.tl.armed')) setTlArmed(el, false); });
 function setTlEditing(el, on) { if (!el) return; el.classList.toggle('editing', on); if (on) tlEditing.add(el.dataset.id); else tlEditing.delete(el.dataset.id); }
-document.addEventListener('focusin', e => { const t = e.target; if (t.matches && t.matches('.tl input, .tl textarea')) setTlEditing(t.closest('.tl'), true); });
+document.addEventListener('focusin', e => { const t = e.target; if (t.matches && t.matches('.tl input, .tl textarea, .tl .rt')) setTlEditing(t.closest('.tl'), true); });
 document.addEventListener('pointerdown', e => { for (const el of document.querySelectorAll('.tl.editing')) if (!el.contains(e.target)) setTlEditing(el, false); }, true);
 document.addEventListener('focusout', e => { const tl = e.target.closest && e.target.closest('.tl.editing'); if (tl && e.relatedTarget && !tl.contains(e.relatedTarget)) setTlEditing(tl, false); });
 function blockHtml(b) {
@@ -714,8 +760,8 @@ function blockHtml(b) {
   if (b.type === 'timeline') {
     const evs = sortEvents(b.events || []);
     return `<section class="blk tl${tlEditing.has(b.id) ? ' editing' : ''}${tlArmed.has(b.id) ? ' armed' : ''}" data-id="${esc(b.id)}" contenteditable="false" style="--dw:${dateColW(evs)}px">
-      <div class="tlh"><input class="tlt" value="${esc(b.title || '')}" placeholder="Timeline" aria-label="Timeline title"><span class="armhint">Tap × to delete</span><div class="bx"><button data-act="up" aria-label="Move timeline up"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button><button data-act="down" aria-label="Move timeline down"><svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button><button data-act="del" aria-label="Remove timeline">${svgX}</button></div></div>
-      ${evs.map(e => `<div class="ev" data-e="${esc(e.id)}"><input class="dt${badDate(e.date) ? ' bad' : ''}" value="${esc(e.date)}" placeholder="Date" aria-label="Date" title="${badDate(e.date) ? 'Not read as a date, so this event goes to the end' : 'For example 1.7.1889, 1 July 1889, July 1889, 1889 or 500 BC'}"><span class="rail2"></span><div class="bd"><input class="et" value="${esc(e.title)}" placeholder="What happened" aria-label="Event"><textarea class="en" rows="1" placeholder="Notes (paste images here too)" aria-label="Notes">${esc(e.note)}</textarea>${evImgsHtml(e)}<button class="evaddimg" data-act="evimg"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-9 9"/></svg>Add image</button></div><button class="x" data-act="evdel" aria-label="Remove event">${svgX}</button></div>`).join('')}
+      <div class="tlh"><div class="tlt rt" contenteditable="true" role="textbox" aria-label="Timeline title" data-ph="Timeline" spellcheck="true">${richOf(b.titleH, b.title)}</div><span class="armhint">Tap × to delete</span><div class="bx"><button data-act="up" aria-label="Move timeline up"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button><button data-act="down" aria-label="Move timeline down"><svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button><button data-act="del" aria-label="Remove timeline">${svgX}</button></div></div>
+      ${evs.map(e => `<div class="ev" data-e="${esc(e.id)}"><input class="dt${badDate(e.date) ? ' bad' : ''}" value="${esc(e.date)}" placeholder="Date" aria-label="Date" title="${badDate(e.date) ? 'Not read as a date, so this event goes to the end' : 'For example 1.7.1889, 1 July 1889, July 1889, 1889 or 500 BC'}"><span class="rail2"></span><div class="bd"><div class="et rt" contenteditable="true" role="textbox" aria-label="Event" data-ph="What happened" spellcheck="true">${richOf(e.titleH, e.title)}</div><div class="en rt" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Notes" data-ph="Notes (paste images here too)" spellcheck="true">${richOf(e.noteH, e.note, true)}</div>${evImgsHtml(e)}<button class="evaddimg" data-act="evimg"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-9 9"/></svg>Add image</button></div><button class="x" data-act="evdel" aria-label="Remove event">${svgX}</button></div>`).join('')}
       <button class="add" data-act="evadd">+ Add event</button></section>`;
   }
   return `<div class="blk text" data-id="${esc(b.id)}" contenteditable="true" spellcheck="true" data-ph="Start writing… type - for a list, [] for a checklist">${isBlankHtml(b.html) ? '<p><br></p>' : sanitize(b.html)}</div>`;
@@ -784,7 +830,7 @@ let td = null;
 function turndown() {
   if (td || !window.TurndownService) return td;
   td = new TurndownService({ headingStyle: 'atx', bulletListMarker: '-', emDelimiter: '*', strongDelimiter: '**', hr: '---' });
-  td.keep(['u']);
+  td.keep(['u', 's', 'strike', 'del', 'sub', 'sup']);
   td.addRule('br', { filter: 'br', replacement: () => '\n' });
   td.addRule('li', { filter: 'li', replacement: (content, node) => {
     content = content.replace(/^\n+/, '').replace(/\n+$/, '\n').replace(/\n/gm, '\n  ');
@@ -801,7 +847,7 @@ function pageToMd(p) {
   return p.blocks.map(b => {
     if (b.type === 'text') return t ? t.turndown(sanitize(b.html || '')).trim() : '';
     if (b.type === 'image') return `![${(b.caption || '').replace(/[\[\]]/g, '')}](${b.asset ? 'asset:' + b.asset : b.local ? 'uploading:' + b.id : (b.src && !b.src.startsWith('data:') ? b.src : 'embedded:' + b.id)}${(+b.width || 100) < 100 ? ' "' + b.width + '%"' : ''})`;
-    if (b.type === 'timeline') return '```timeline ' + (b.title || '') + '\n' + sortEvents(b.events || []).map(e => [e.date, e.title, e.note].map(mdCell).join(' | ')).join('\n') + '\n```';
+    if (b.type === 'timeline') return '```timeline ' + mdCell(mdInline(b.titleH, b.title)) + '\n' + sortEvents(b.events || []).map(e => [e.date, mdInline(e.titleH, e.title), mdInline(e.noteH, e.note, true)].map(mdCell).join(' | ')).join('\n') + '\n```';
     return '';
   }).filter(Boolean).join('\n\n') + '\n';
 }
@@ -838,9 +884,12 @@ function mdToBlocks(md, old) {
         if (!lines[i].trim()) continue;
         const [date = '', title = '', ...rest] = lines[i].split('|').map(x => x.trim());
         const k = evs.length; const prevEv = sortEvents(base.events || [])[k];
-        evs.push({ id: prevEv ? prevEv.id : uid(), date, title, note: rest.join(' / ') });
+        const ev = { id: prevEv ? prevEv.id : uid(), date }; setRich(ev, 'title', fromMdInline(title)); setRich(ev, 'note', fromMdInline(rest.join(' / ')));
+        if (prevEv && prevEv.images && prevEv.images.length) ev.images = prevEv.images;
+        evs.push(ev);
       }
-      out.push({ id: base.id, type: 'timeline', title: fence[1].trim(), events: evs.length ? evs : [{ id: uid(), date: '', title: '', note: '' }] });
+      const tb = { id: base.id, type: 'timeline' }; setRich(tb, 'title', fromMdInline(fence[1].trim()));
+      out.push({ ...tb, events: evs.length ? evs : [{ id: uid(), date: '', title: '', note: '' }] });
       continue;
     }
     buf.push(L);
@@ -890,7 +939,7 @@ function renderEditor(focus) {
   }
   pageEl.innerHTML = `<textarea class="ptitle" id="ptitle" rows="1" placeholder="Untitled" aria-label="Page title">${esc(it.title)}</textarea>` + p.blocks.map(blockHtml).join('');
   $('tb').style.display = '';
-  sizeTitle(); for (const t of pageEl.querySelectorAll('.en')) autosize(t);
+  sizeTitle();
   crumb();
   document.title = (it.title || 'Untitled') + ' · Scrapbook';
   for (const b of p.blocks) {
@@ -1075,6 +1124,7 @@ function applyFormatRaw(k, root) {
   } else if (k === 'quote') { const l = lineOf(getSelection().anchorNode, root); exec('formatBlock', l && l.nodeName === 'BLOCKQUOTE' ? '<p>' : '<blockquote>'); }
   else if (k === 'hr') exec('insertHorizontalRule');
   else if (k === 'indent' || k === 'outdent') exec(k);
+  else if (k === 'strike') exec('strikeThrough');
   else exec(k);
 }
 
@@ -1201,6 +1251,11 @@ $('tb').addEventListener('click', e => {
   const cmd = b.dataset.cmd;
   if (cmd === 'image') { rememberCaret(); pickFiles(null); return; }
   if (cmd === 'timeline') { rememberCaret(); addTimeline(); return; }
+  const ae = document.activeElement;
+  if (ae && ae.classList && ae.classList.contains('rt')) {   /* inside a timeline: bold, italic, underline and strikethrough only */
+    if (INLINE_CMDS[cmd]) { rtExec(ae, INLINE_CMDS[cmd]); refreshTb(); }
+    return;
+  }
   let root = blockOf(document.activeElement);
   if (!root || !root.classList.contains('text')) {
     const texts = $('page').querySelectorAll('.text'); root = texts[texts.length - 1]; if (!root) return;
@@ -1218,12 +1273,19 @@ function lightbox(src) {
   const close = () => { d.remove(); removeEventListener('keydown', key); }; const key = e => { if (e.key === 'Escape') close(); };
   d.addEventListener('click', close); addEventListener('keydown', key); document.body.appendChild(d);
 }
+const INLINE_CMDS = { bold: 'bold', italic: 'italic', underline: 'underline', strike: 'strikeThrough' };
+/* timeline and event titles are semibold, which the browser already counts as "bold": treat them as regular
+   while the command runs so Bold adds <b> (shown extra-bold) instead of taking the weight away */
+function rtExec(el, cmd) { if (cmd === 'bold') { el.style.fontWeight = '400'; try { exec('bold'); } finally { el.style.fontWeight = ''; } } else exec(cmd); }
 function refreshTb() {
-  const root = blockOf(document.activeElement);
-  const inText = root && root.classList.contains('text');
+  const ae = document.activeElement, rt = !!(ae && ae.classList && ae.classList.contains('rt'));
+  $('tb').classList.toggle('inline-only', rt);
+  const root = blockOf(ae);
+  const inText = rt || (root && root.classList.contains('text'));
   const q = c => { try { return document.queryCommandState(c); } catch (e) { return false; } };
-  const ul = inText && closestIn('UL', root);
-  const st = { bold: inText && q('bold'), italic: inText && q('italic'), ul: !!ul && !ul.classList.contains('check'), ol: !!(inText && closestIn('OL', root)), check: !!ul && ul.classList.contains('check'), h2: !!(inText && closestIn('H2', root)) };
+  const ul = !rt && inText && closestIn('UL', root);
+  const rtBold = rt && !!(getSelection().anchorNode && (getSelection().anchorNode.nodeType === 1 ? getSelection().anchorNode : getSelection().anchorNode.parentElement).closest('b, strong'));
+  const st = { bold: rt ? rtBold : inText && q('bold'), italic: inText && q('italic'), underline: inText && q('underline'), strike: inText && q('strikeThrough'), ul: !!ul && !ul.classList.contains('check'), ol: !!(!rt && inText && closestIn('OL', root)), check: !!ul && ul.classList.contains('check'), h2: !!(!rt && inText && closestIn('H2', root)) };
   for (const b of $('tb').querySelectorAll('.tbtn')) b.classList.toggle('act', !!st[b.dataset.cmd]);
 }
 document.addEventListener('selectionchange', () => { rememberCaret(); refreshTb(); });
@@ -1248,11 +1310,11 @@ pageEl.addEventListener('input', e => {
   const b = findBlock(blk.dataset.id); if (!b) return;
   if (t.tagName === 'FIGCAPTION') { b.caption = t.textContent; pageChanged(); return; }
   if (b.type === 'timeline') {
-    if (t.classList.contains('tlt')) { b.title = t.value; pageChanged(); return; }
+    if (t.classList.contains('tlt')) { setRich(b, 'title', readRich(t)); pageChanged(); return; }
     const row = t.closest('.ev'); const ev = row && b.events.find(x => x.id === row.dataset.e); if (!ev) return;
     if (t.classList.contains('dt')) { ev.date = t.value; t.closest('.tl').style.setProperty('--dw', dateColW(b.events) + 'px'); const bd = badDate(t.value); t.classList.toggle('bad', bd); t.title = bd ? 'Not read as a date, so this event goes to the end' : 'For example 1.7.1889, 1 July 1889, July 1889, 1889 or 500 BC'; }
-    else if (t.classList.contains('et')) ev.title = t.value;
-    else if (t.classList.contains('en')) { ev.note = t.value; autosize(t); }
+    else if (t.classList.contains('et')) setRich(ev, 'title', readRich(t));
+    else if (t.classList.contains('en')) setRich(ev, 'note', readRich(t, true));
     pageChanged();
   }
 });
@@ -1278,7 +1340,10 @@ pageEl.addEventListener('keydown', e => {
       if (url) exec('createLink', url);
     }
   }
-  if (t.classList && t.classList.contains('dt') && e.key === 'Enter') { e.preventDefault(); t.closest('.ev').querySelector('.et').focus(); }
+  if (t.classList && t.classList.contains('dt') && e.key === 'Enter') { e.preventDefault(); const et = t.closest('.ev').querySelector('.et'); et.focus(); placeCaret(et, true); }
+  if (t.classList && t.classList.contains('rt') && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) { const c = { b: 'bold', i: 'italic', u: 'underline' }[e.key.toLowerCase()]; if (c) { e.preventDefault(); rtExec(t, c); refreshTb(); return; } }
+  if (t.classList && t.classList.contains('tlt') && e.key === 'Enter') { e.preventDefault(); const et = t.closest('.tl').querySelector('.et'); if (et) { et.focus(); placeCaret(et, true); } }
+  if (t.classList && t.classList.contains('en') && e.key === 'Enter') { e.preventDefault(); exec('insertLineBreak'); }
   if (t.classList && t.classList.contains('et') && e.key === 'Enter') { e.preventDefault(); const blk = blockOf(t); addEvent(blk, t.closest('.ev')); }
   if (t.tagName === 'FIGCAPTION' && e.key === 'Enter') { e.preventDefault(); const nx = blockOf(t).nextElementSibling; if (nx && nx.classList.contains('text')) { nx.focus(); placeCaret(nx, false); } }
 });
@@ -1339,7 +1404,7 @@ function addEvent(blk, afterRow) {
 function rerenderBlock(b) {
   const old = pageEl.querySelector(`[data-id="${CSS.escape(b.id)}"]`); if (!old) return null;
   const t = document.createElement('template'); t.innerHTML = blockHtml(b).trim(); const el = t.content.firstChild;
-  old.replaceWith(el); for (const ta of el.querySelectorAll('.en')) autosize(ta); return el;
+  old.replaceWith(el); return el;
 }
 let rs = null;
 pageEl.addEventListener('pointerdown', e => {
@@ -1363,6 +1428,13 @@ pageEl.addEventListener('paste', e => {
   const files = [...(e.clipboardData && e.clipboardData.files || [])].filter(f => f.type.startsWith('image/'));
   if (files.length && blk && blk.classList.contains('tl') && t.closest('.ev')) { e.preventDefault(); addEventImages(files, blk.dataset.id, t.closest('.ev').dataset.e); return; }
   if (files.length && (!blk || blk.classList.contains('text') || t.id === 'ptitle')) { e.preventDefault(); rememberCaret(); addImages(files); return; }
+  const rtEl = t.closest && t.closest('.rt');
+  if (rtEl) {
+    e.preventDefault(); const multi = rtEl.classList.contains('en'), html = e.clipboardData.getData('text/html');
+    if (html) exec('insertHTML', sanitizeInline(html.replace(/<!--[\s\S]*?-->/g, ''), multi));
+    else { const tx = e.clipboardData.getData('text/plain'); exec('insertHTML', multi ? esc(tx).replace(/\r?\n/g, '<br>') : esc(tx.replace(/\s+/g, ' '))); }
+    return;
+  }
   if (!blk || !blk.classList.contains('text')) { if (t.tagName === 'FIGCAPTION') { e.preventDefault(); exec('insertText', e.clipboardData.getData('text/plain').replace(/\s+/g, ' ')); } return; }
   const html = e.clipboardData.getData('text/html');
   e.preventDefault();

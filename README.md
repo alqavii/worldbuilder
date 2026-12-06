@@ -10,7 +10,7 @@ vennsa + zaraya
 | `seed.json`, `images/` | The Vennsa notes in Scrapbook form. The shared store is filled from `seed.json` the first time anyone opens the site. |
 | `api/`, `lib/` | The shared store and backups: `api/db.js` (pages, the page tree, scrapbook list, and per-page version history in Upstash Redis), `api/upload.js` (images into Vercel Blob), `api/blob.js` (serves `/_blob/<id>`), and `api/backup.js` (hourly GitHub backup to the `data` branch). |
 | `scripts/restore-backup.mjs` | Loads a `data` branch backup back into the shared store (and re-uploads any missing images). |
-| `vennsa-map/` | The Vennsa map editor: provinces, terrain, rivers, roads, rail, cities and labels on Vennsa's coastline, with Harper Island as an inset. Open it at `/vennsa-map/`. It saves in the browser it's opened in; use **Download map file** to move a map between devices. |
+| `vennsa-map/` | The Vennsa map editor: provinces, terrain and topography, rivers, cities and labels on Vennsa's coastline, with Harper Island as an inset. It renders on the GPU (WebGL2), so it stays sharp at any zoom. Open it at `/vennsa-map/`. It saves in the browser it's opened in; use **Download map file** to move a map between devices. |
 | `vennsa/` | The Vennsa notes as Markdown, converted from OneNote (source material; not deployed). |
 
 Zaraya's OneNote section had no content yet, so there's no `zaraya/` folder.

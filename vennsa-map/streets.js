@@ -7,13 +7,13 @@
   'use strict';
 
   const ROAD_CLASSES = {
-    highway:   { label: 'Highway / Motorway',   width: 0.028, minPx: 2.2, classId: 0, z: 5,   shieldPrefix: 'V-' },
-    arterial:  { label: 'Primary / Arterial',   width: 0.019, minPx: 1.3, classId: 1, z: 4,   shieldPrefix: 'R-' },
-    collector: { label: 'Secondary / District', width: 0.013, minPx: 0.85, classId: 2, z: 2 },
-    local:     { label: 'Local Street',         width: 0.0085, minPx: 0.5, classId: 3, z: 1 },
-    rail:      { label: 'Mainline Railway',     width: 0.012, minPx: 1.5, classId: 4, z: 4.5 },
-    hsr:       { label: 'High-Speed Rail',      width: 0.015, minPx: 1.9, classId: 5, z: 5.2, shieldPrefix: 'HSR-' },
-    metro:     { label: 'Urban Metro / LRT',    width: 0.011, minPx: 1.2, classId: 6, z: 4.8 },
+    highway:   { label: 'Highway / Motorway',   width: 0.028, minPx: 1.4, classId: 0, z: 5,   shieldPrefix: 'V-' },
+    arterial:  { label: 'Primary / Arterial',   width: 0.019, minPx: 0.9, classId: 1, z: 4,   shieldPrefix: 'R-' },
+    collector: { label: 'Secondary / District', width: 0.013, minPx: 0.6, classId: 2, z: 2 },
+    local:     { label: 'Local Street',         width: 0.0085, minPx: 0.4, classId: 3, z: 1 },
+    rail:      { label: 'Mainline Railway',     width: 0.012, minPx: 1.1, classId: 4, z: 4.5 },
+    hsr:       { label: 'High-Speed Rail',      width: 0.015, minPx: 1.3, classId: 5, z: 5.2, shieldPrefix: 'HSR-' },
+    metro:     { label: 'Urban Metro / LRT',    width: 0.011, minPx: 0.9, classId: 6, z: 4.8 },
     ferry:     { label: 'Ferry / Sea Lane',     width: 0.014, minPx: 1.3, classId: 7, z: 0.5, waterOnly: true },
     canal:     { label: 'Canal / Waterway',     width: 0.032, minPx: 1.4, classId: 8, z: 0.8 }
   };
@@ -64,8 +64,21 @@
   const POLY_KIND_MAP = {
     park: 0, pier: 3, runway: 4, taxiway: 5, terminal: 6,
     breakwater: 7, container: 8, marina: 9, dam: 10, plaza: 11,
-    house: 12, skyscraper: 13, warehouse: 14, mall: 15, parking: 16, stadium: 17, silo: 18
+    house: 12, skyscraper: 13, warehouse: 14, mall: 15, parking: 16, stadium: 17, silo: 18,
+    apron: 19, aircraft: 20, hangar: 21, crane: 22, ship_container: 23, bulk: 24, carlot: 25,
+    tower: 26, drydock: 27, boat: 28, ship_tanker: 29, ship_cargo: 30, ship_naval: 31, ship_ferry: 32
   };
+  /* default fill per feature kind (a polygon without its own colour) */
+  const KIND_COLORS = {
+    park: [0.25, 0.42, 0.22], pier: [0.65, 0.64, 0.60], runway: [0.16, 0.17, 0.19], taxiway: [0.30, 0.31, 0.32], apron: [0.50, 0.50, 0.48],
+    terminal: [0.68, 0.71, 0.75], mall: [0.74, 0.73, 0.71], warehouse: [0.72, 0.73, 0.75], silo: [0.82, 0.83, 0.84],
+    hangar: [0.66, 0.68, 0.70], aircraft: [0.80, 0.16, 0.14], crane: [0.78, 0.22, 0.16], bulk: [0.45, 0.22, 0.15],
+    tower: [0.70, 0.72, 0.74], ship_container: [0.16, 0.22, 0.34], ship_tanker: [0.50, 0.14, 0.12],
+    ship_cargo: [0.20, 0.24, 0.20], ship_naval: [0.46, 0.49, 0.52], ship_ferry: [0.90, 0.91, 0.93], boat: [0.92, 0.92, 0.90]
+  };
+  /* generated districts paint their own ground (shader kind 40 + index); order matters, keep appending */
+  const GROUND_FEATHER = 0.3; /* map cells (~210 m) of block-by-block interleave at district borders */
+  const ZONE_INDEX = { cbd: 0, historic: 1, midrise: 2, commercial: 3, asian: 4, residential: 5, industrial: 6, port: 7, civic: 8, transit: 9, airport: 10 };
 
   function mulberry32(a) {
     let t = a >>> 0;
@@ -98,6 +111,109 @@
     let t = ((px - ax) * dx + (py - ay) * dy) / l2;
     if (t < 0) t = 0; else if (t > 1) t = 1;
     return (px - (ax + t * dx)) ** 2 + (py - (ay + t * dy)) ** 2;
+  }
+
+  function pointInTriStrict(p, a, b, c) {
+    const d1 = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+    const d2 = (c[0] - b[0]) * (p[1] - b[1]) - (c[1] - b[1]) * (p[0] - b[0]);
+    const d3 = (a[0] - c[0]) * (p[1] - c[1]) - (a[1] - c[1]) * (p[0] - c[0]);
+    return d1 > 1e-12 && d2 > 1e-12 && d3 > 1e-12;
+  }
+
+  /* ear-clipping triangulation for simple (possibly concave) polygons; returns flat index triples */
+  function triangulate(ptsIn) {
+    const pts = [];
+    for (const p of ptsIn) {
+      const q = pts[pts.length - 1];
+      if (!q || Math.abs(q[0] - p[0]) > 1e-7 || Math.abs(q[1] - p[1]) > 1e-7) pts.push(p);
+    }
+    if (pts.length > 2) { const a = pts[0], z = pts[pts.length - 1]; if (Math.abs(a[0] - z[0]) < 1e-7 && Math.abs(a[1] - z[1]) < 1e-7) pts.pop(); }
+    const n = pts.length;
+    if (n < 3) return { pts, tris: [] };
+    let area = 0;
+    for (let i = 0, j = n - 1; i < n; j = i++) area += pts[j][0] * pts[i][1] - pts[i][0] * pts[j][1];
+    const idx = [];
+    for (let i = 0; i < n; i++) idx.push(i);
+    if (area < 0) idx.reverse();
+    const tris = [];
+    let i = 0, stall = 0;
+    while (idx.length > 3) {
+      const m = idx.length;
+      if (stall > m) { for (let k = 1; k < m - 1; k++) tris.push(idx[0], idx[k], idx[k + 1]); return { pts, tris }; }
+      const i0 = idx[(i + m - 1) % m], i1 = idx[i % m], i2 = idx[(i + 1) % m];
+      const A = pts[i0], B = pts[i1], C = pts[i2];
+      const cr = (B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]);
+      let ear = false;
+      if (Math.abs(cr) < 1e-12) { idx.splice(i % m, 1); stall = 0; continue; }
+      if (cr > 0) {
+        ear = true;
+        for (let k = 0; k < m; k++) {
+          const j = idx[k];
+          if (j === i0 || j === i1 || j === i2) continue;
+          if (pointInTriStrict(pts[j], A, B, C)) { ear = false; break; }
+        }
+      }
+      if (ear) { tris.push(i0, i1, i2); idx.splice(i % m, 1); stall = 0; }
+      else { i = (i + 1) % m; stall++; }
+    }
+    if (idx.length === 3) tris.push(idx[0], idx[1], idx[2]);
+    return { pts, tris };
+  }
+
+  function polyArea(pts) {
+    let a = 0;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) a += pts[j][0] * pts[i][1] - pts[i][0] * pts[j][1];
+    return Math.abs(a) * 0.5;
+  }
+
+  /* parameter intervals [t0,t1] of segment a→b that lie inside polygon pts (even-odd) */
+  function segInsideIntervals(x0, y0, x1, y1, pts) {
+    const ts = [0, 1];
+    const dx = x1 - x0, dy = y1 - y0;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const ax = pts[j][0], ay = pts[j][1], sx = pts[i][0] - ax, sy = pts[i][1] - ay;
+      const den = dx * sy - dy * sx;
+      if (Math.abs(den) < 1e-12) continue;
+      const t = ((ax - x0) * sy - (ay - y0) * sx) / den;
+      const u = ((ax - x0) * dy - (ay - y0) * dx) / den;
+      if (t > 0 && t < 1 && u >= 0 && u <= 1) ts.push(t);
+    }
+    ts.sort((a, b) => a - b);
+    const out = [];
+    for (let k = 1; k < ts.length; k++) {
+      const a = ts[k - 1], b = ts[k];
+      if (b - a < 1e-6) continue;
+      const m = (a + b) * 0.5;
+      if (pointInPoly(x0 + dx * m, y0 + dy * m, pts)) {
+        if (out.length && Math.abs(out[out.length - 1][1] - a) < 1e-6) out[out.length - 1][1] = b;
+        else out.push([a, b]);
+      }
+    }
+    return out;
+  }
+
+  /* split segment a→b into the pieces where pred(x,y) holds; transitions found by bisection */
+  function splitByPred(x0, y0, x1, y1, pred, step = 0.045) {
+    const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy);
+    if (len < 1e-6) return [];
+    const n = Math.max(1, Math.ceil(len / step));
+    const at = t => pred(x0 + dx * t, y0 + dy * t);
+    const edge = (ta, tb, va) => {
+      for (let it = 0; it < 12; it++) { const tm = (ta + tb) * 0.5; if (at(tm) === va) ta = tm; else tb = tm; }
+      return va ? ta : tb;
+    };
+    const out = [];
+    let prevT = 0, prevV = at(0), start = prevV ? 0 : -1;
+    for (let k = 1; k <= n; k++) {
+      const t = k / n, v = at(t);
+      if (v !== prevV) {
+        const te = edge(prevT, t, prevV);
+        if (prevV) { out.push([start, te]); start = -1; } else start = te;
+      }
+      prevT = t; prevV = v;
+    }
+    if (prevV && start >= 0) out.push([start, 1]);
+    return out.filter(([a, b]) => (b - a) * len > 0.012).map(([a, b]) => [x0 + dx * a, y0 + dy * a, x0 + dx * b, y0 + dy * b]);
   }
 
   function snapToRoads(x, y, roads, snapDist) {
@@ -222,18 +338,51 @@
   function deriveBuildingsAndParks(roads, parks, cities, districts, land, W, H) {
     const parkOut = [];
     const polyBoxes = [];
+    /* 0. Generated district ground: one opaque, non-overlapping surface per district (no cross-faded textures) */
+    if (districts && districts.length) {
+      for (const D of districts) {
+        if (!D.ground || !D.pts || D.pts.length < 3) continue;
+        const zi = ZONE_INDEX[D.zone || D.style];
+        if (zi == null) continue;
+        const kind = 40 + zi;
+        const { pts, tris } = triangulate(D.pts);
+        for (let t = 0; t < tris.length; t++) {
+          const p = pts[tris[t]];
+          parkOut.push(p[0], p[1], 0, 0, 0, 1, kind, p[0], p[1]);
+        }
+        /* Feather ring just outside the border (r = 0 at the border → 1 at the outer edge). The shader keeps or drops
+           whole lot-sized patches of it, so neighbouring districts interleave block by block — every pixel still
+           shows exactly one texture, never two layered. Drawn after the neighbour's ground, it lands on top of it. */
+        const n = pts.length, F = GROUND_FEATHER;
+        let area2 = 0; for (let i = 0; i < n; i++) { const a = pts[i], b = pts[(i + 1) % n]; area2 += a[0] * b[1] - b[0] * a[1]; }
+        const sgn = area2 >= 0 ? 1 : -1; /* CCW: outward normal of edge (dx,dy) is (dy,-dx) */
+        const out = pts.map((p, i) => {
+          const a = pts[(i - 1 + n) % n], b = pts[(i + 1) % n];
+          let ex = b[0] - a[0], ey = b[1] - a[1]; const l = Math.hypot(ex, ey) || 1; ex /= l; ey /= l;
+          return [p[0] + ey * sgn * F, p[1] - ex * sgn * F];
+        });
+        for (let i = 0; i < n; i++) {
+          const j = (i + 1) % n, a = pts[i], b = pts[j], A = out[i], B = out[j];
+          parkOut.push(a[0], a[1], 0, 0, 0, 1, kind, a[0], a[1], b[0], b[1], 0, 0, 0, 1, kind, b[0], b[1], B[0], B[1], 1, 0, 0, 1, kind, B[0], B[1]);
+          parkOut.push(a[0], a[1], 0, 0, 0, 1, kind, a[0], a[1], B[0], B[1], 1, 0, 0, 1, kind, B[0], B[1], A[0], A[1], 1, 0, 0, 1, kind, A[0], A[1]);
+        }
+      }
+    }
     if (parks && parks.length) {
       for (const P of parks) {
         const pts = P.pts;
         if (!pts || pts.length < 3) continue;
         let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
         for (const p of pts) { if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; }
-        polyBoxes.push({ x0, y0, x1, y1, pts });
+        /* vehicles, cranes & ships sit on/over other features: they don't block buildings */
+        if (!/^(aircraft|crane|boat|ship_)/.test(P.kind || '')) polyBoxes.push({ x0, y0, x1, y1, pts });
         const kind = POLY_KIND_MAP[P.kind] ?? 0;
-        const col = P.color || (P.kind === 'terminal' ? [0.68, 0.71, 0.75] : P.kind === 'mall' ? [0.74, 0.73, 0.71] : P.kind === 'warehouse' ? [0.72, 0.73, 0.75] : P.kind === 'silo' ? [0.82, 0.83, 0.84] : [0.25, 0.42, 0.22]);
-        const r = col[0], g = col[1], b = col[2], a = 0.96;
+        const col = P.color || KIND_COLORS[P.kind] || KIND_COLORS.park;
+        const r = col[0], g = col[1], b = col[2], a = P.kind === 'park' || !P.kind ? 0.96 : 1;
+        const su = P.uvScale ? P.uvScale[0] : (P.kind === 'container' ? 8 : 1);
+        const sv = P.uvScale ? P.uvScale[1] : (P.kind === 'container' ? 12 : 1);
         if (pts.length === 4) {
-          const uvs = [[0, 0], [1, 0], [1, 1], [0, 1]];
+          const uvs = [[0, 0], [su, 0], [su, sv], [0, sv]];
           parkOut.push(
             pts[0][0], pts[0][1], r, g, b, a, kind, uvs[0][0], uvs[0][1],
             pts[1][0], pts[1][1], r, g, b, a, kind, uvs[1][0], uvs[1][1],
@@ -243,17 +392,11 @@
             pts[3][0], pts[3][1], r, g, b, a, kind, uvs[3][0], uvs[3][1]
           );
         } else {
-          const ax = pts[0][0], ay = pts[0][1];
           const dw = (x1 - x0) || 1, dh = (y1 - y0) || 1;
-          const uvOf = p => [(p[0] - x0) / dw, (p[1] - y0) / dh];
-          const uv0 = uvOf(pts[0]);
-          for (let i = 1; i < pts.length - 1; i++) {
-            const uv1 = uvOf(pts[i]), uv2 = uvOf(pts[i + 1]);
-            parkOut.push(
-              ax, ay, r, g, b, a, kind, uv0[0], uv0[1],
-              pts[i][0], pts[i][1], r, g, b, a, kind, uv1[0], uv1[1],
-              pts[i + 1][0], pts[i + 1][1], r, g, b, a, kind, uv2[0], uv2[1]
-            );
+          const tri = triangulate(pts);
+          for (let t = 0; t < tri.tris.length; t++) {
+            const p = tri.pts[tri.tris[t]];
+            parkOut.push(p[0], p[1], r, g, b, a, kind, (p[0] - x0) / dw * su, (p[1] - y0) / dh * sv);
           }
         }
       }
@@ -269,7 +412,7 @@
       }
     }
 
-    const bldOut = [];
+    const bldOut = [], shOut = [];
     if (roads && roads.length) {
       const segHash = new Map();
       const allSegs = [];
@@ -299,7 +442,8 @@
         for (let i = 0; i < polyBoxes.length; i++) {
           const pb = polyBoxes[i];
           if (cx >= pb.x0 - rad && cx <= pb.x1 + rad && cy >= pb.y0 - rad && cy <= pb.y1 + rad) {
-            if (pointInPoly(cx, cy, pb.pts)) return false;
+            if (pointInPoly(cx, cy, pb.pts) || pointInPoly(cx + rad, cy, pb.pts) || pointInPoly(cx - rad, cy, pb.pts) ||
+                pointInPoly(cx, cy + rad, pb.pts) || pointInPoly(cx, cy - rad, pb.pts)) return false;
           }
         }
         const gx = Math.floor(cx * 4), gy = Math.floor(cy * 4);
@@ -358,7 +502,8 @@
         const x1 = cx + ux * hw - vx * hh, y1 = cy + uy * hw - vy * hh;
         const x2 = cx + ux * hw + vx * hh, y2 = cy + uy * hw + vy * hh;
         const x3 = cx - ux * hw + vx * hh, y3 = cy - uy * hw + vy * hh;
-        bldOut.push(
+        /* shadows go in their own list, drawn under every roof so they never darken a neighbouring building */
+        (kind === 1 ? shOut : bldOut).push(
           x0, y0, r, g, b, a, kind, 0, 0,
           x1, y1, r, g, b, a, kind, 1, 0,
           x2, y2, r, g, b, a, kind, 1, 1,
@@ -402,8 +547,7 @@
               }
             }
             const urbanPeak = Math.max(Math.exp(-dCore * dCore * 5.2), subPeak);
-            const zone = zoneAt(px, py, city ? (city.style || 'midrise') : 'midrise');
-            if (zone === 'airport') continue;
+            const fallbackZone = city ? (city.style || 'midrise') : 'midrise';
             const frontArt = (R.kind === 'arterial' || R.kind === 'collector');
             const nearRail = nearRailCheck(px, py);
 
@@ -411,14 +555,21 @@
               const h1 = hash2(Math.round((px + side * 0.08) * 900), Math.round((py + side * 0.08) * 900));
               const h2 = hash2(Math.round((px - side * 0.11) * 1300), Math.round((py + side * 0.09) * 1300));
               const h3 = hash2(Math.round(px * 1700 + side * 19), Math.round(py * 1700 + s * 7));
+              /* zone blending without overlap: each building takes ONE zone, sampled with a small jitter so
+                 the two neighbouring zones interleave building-by-building along a district boundary */
+              const h4 = hash2(Math.round(px * 2100 - side * 31), Math.round(py * 2100 + s * 13));
+              const zone = zoneAt(px + nx * side * 0.03 + (h4 - 0.5) * 0.42, py + ny * side * 0.03 + (h3 - 0.5) * 0.42, fallbackZone);
+              if (zone === 'airport') continue;
 
               if (zone === 'residential' && h1 < (frontArt ? 0.25 : 0.14)) continue;
               if (zone !== 'residential' && h1 < 0.06) continue;
 
-              /* Determine architectural archetype organically */
-              const isInd = zone === 'industrial' || zone === 'transit' || zone === 'port' || (nearRail && h2 < 0.45 && zone !== 'cbd');
-              const isComm = zone === 'commercial' || (frontArt && zone !== 'historic' && h2 > 0.56);
-              const isCBD = (zone === 'cbd' || urbanPeak > 0.58) && !isInd;
+              /* Determine architectural archetype from the zone (no towers in suburbs or old town, no sheds downtown) */
+              const railZone = zone === 'midrise' || zone === 'commercial' || zone === 'industrial' || zone === 'transit' || zone === 'port';
+              const isInd = zone === 'industrial' || zone === 'transit' || zone === 'port' || (nearRail && h2 < 0.45 && railZone);
+              const isComm = zone === 'commercial' || (frontArt && (zone === 'midrise' || zone === 'asian') && h2 > 0.56);
+              const towerZone = zone === 'midrise' || zone === 'commercial' || zone === 'asian';
+              const isCBD = (zone === 'cbd' || (towerZone && urbanPeak > 0.7) || (!DISTRICT_ZONES[zone] && urbanPeak > 0.58)) && !isInd;
               const isHis = zone === 'historic';
               const isAsian = zone === 'asian';
               const isCivic = zone === 'civic';
@@ -532,7 +683,9 @@
       }
     }
 
-    return { parkData: new Float32Array(parkOut), bldData: new Float32Array(bldOut) };
+    const bld = new Float32Array(shOut.length + bldOut.length);
+    bld.set(shOut, 0); bld.set(bldOut, shOut.length);
+    return { parkData: new Float32Array(parkOut), bldData: bld };
   }
 
   function buildRoadLabels(roads) {
@@ -565,85 +718,387 @@
     [+(ox - ux * hl + nx * hw).toFixed(4), +(oy - uy * hl + ny * hw).toFixed(4)]
   ];
 
+  /* Local-frame layout builder: u runs along the main axis, n across it; boxes become world polygons on emit. */
+  function makeLayout() {
+    const items = [], lroads = [], occ = [];
+    const L = {
+      items, lroads,
+      rect(kind, name, u, n, hl, hw, rot = 0, extra = null) {
+        const it = Object.assign({ kind, name, u, n, hl, hw, rot }, extra || {});
+        items.push(it);
+        return it;
+      },
+      road(kind, name, pts) { lroads.push({ kind, name, pts }); },
+      /* axis-aligned (local frame) occupancy so optional buildings never land on top of each other */
+      claim(u, n, hl, hw) { occ.push([u - hl, u + hl, n - hw, n + hw]); },
+      free(u, n, hl, hw, pad = 0.008) {
+        for (const o of occ) if (u + hl + pad > o[0] && u - hl - pad < o[1] && n + hw + pad > o[2] && n - hw - pad < o[3]) return false;
+        return true;
+      },
+      bbox() {
+        let u0 = 1e9, u1 = -1e9, n0 = 1e9, n1 = -1e9;
+        const acc = (u, n) => { if (u < u0) u0 = u; if (u > u1) u1 = u; if (n < n0) n0 = n; if (n > n1) n1 = n; };
+        for (const it of items) {
+          const c = Math.cos(it.rot), s = Math.sin(it.rot);
+          for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) acc(it.u + c * it.hl * a - s * it.hw * b, it.n + s * it.hl * a + c * it.hw * b);
+        }
+        for (const r of lroads) for (const p of r.pts) acc(p[0], p[1]);
+        return { u0, u1, n0, n1 };
+      },
+      emit(ox, oy, ang, prefix, cityId) {
+        const Ux = Math.cos(ang), Uy = Math.sin(ang), Nx = -Uy, Ny = Ux;
+        const toW = (u, n) => [ox + Ux * u + Nx * n, oy + Uy * u + Ny * n];
+        const parks = items.map((it, i) => {
+          const [wx, wy] = toW(it.u, it.n);
+          const c = Math.cos(it.rot), s = Math.sin(it.rot);
+          const ax = Ux * c + Nx * s, ay = Uy * c + Ny * s;
+          const out = { id: `${prefix}_${i}`, cityId, kind: it.kind, name: it.name, pts: mkRectPts(wx, wy, ax, ay, -ay, ax, it.hl, it.hw) };
+          if (it.color) out.color = it.color.map(v => +v.toFixed(3));
+          if (it.uvScale) out.uvScale = it.uvScale.map(v => +v.toFixed(2));
+          return out;
+        });
+        const roads = lroads.map((r, i) => ({ id: `${prefix}_r${i}`, cityId, kind: r.kind, name: r.name, pts: r.pts.map(([u, n]) => toW(u, n).map(v => +v.toFixed(4))) }));
+        return { parks, roads, toW };
+      }
+    };
+    return L;
+  }
+
+  const AC_TYPES = {
+    wide:     { hl: 0.045, hw: 0.041 },
+    narrow:   { hl: 0.026, hw: 0.024 },
+    regional: { hl: 0.016, hw: 0.015 },
+    ga:       { hl: 0.0055, hw: 0.0065 },
+    fighter:  { hl: 0.010, hw: 0.0068 }
+  };
+
   function generateAirport(opts) {
     const {
       cx, cy, radius = 4.6, cityId = null, cityName = 'Vennsa',
       tier = 'intl', angle = null, windDeg = 270, connectTo = null,
-      land, sdfBil, elevL, EW, EH, W, H, seed = 101, findSite = false
+      land, sdfBil, elevL, EW, EH, W, H, seed = 101, findSite = false, avoid = null, connect = true
     } = opts;
-    const rng = mulberry32(seed + Math.round(cx * 13 + cy * 7));
+    const rng = mulberry32((seed * 7919 + Math.round(cx * 131) * 3 + Math.round(cy * 71)) >>> 0);
+    const pick = a => a[Math.floor(rng() * a.length) % a.length];
     const isLand = (x, y) => x >= 2 && y >= 2 && x < W - 2 && y < H - 2 && (sdfBil ? sdfBil(x, y) > 0.55 : !!land[Math.floor(y) * W + Math.floor(x)]);
     const elevAt = (x, y) => elevL ? elevL[Math.max(0, Math.min(EH - 1, Math.floor(y * 0.5))) * EW + Math.max(0, Math.min(EW - 1, Math.floor(x * 0.5)))] : 128;
 
-    const rwL = tier === 'intl' ? 1.45 : tier === 'airbase' ? 1.25 : 0.82;
-    const rwW = tier === 'reg' ? 0.024 : 0.032;
-    const baseAng = angle != null ? angle : ((windDeg * Math.PI) / 180 + (rng() - 0.5) * 0.35);
+    const intl = tier === 'intl', base = tier === 'airbase', reg = !intl && !base;
+    const sz = intl ? 0.85 + rng() * 0.55 : base ? 0.85 + rng() * 0.35 : 0.7 + rng() * 0.5;
+    const rwHL = (intl ? 1.5 : base ? 1.3 : 0.62) * sz;
+    const rwHW = reg ? 0.017 + rng() * 0.007 : 0.026 + rng() * 0.010;
+    const layout = intl ? pick(['single', 'parallel_close', 'parallel_wide', 'parallel_wide', 'cross', 'triple'])
+      : base ? pick(['single', 'parallel_close', 'cross']) : pick(['single', 'single', 'cross']);
+    let termStyle = intl ? pick(['linear', 'piers', 'piers', 'satellite', 'ushape']) : base ? 'base' : 'compact';
 
+    /* surface & roof palettes: each airport gets its own mix */
+    const ASPH = [0.15, 0.16, 0.18], ASPH2 = [0.23, 0.235, 0.245], CONC = [0.52, 0.52, 0.50], CONC2 = [0.58, 0.56, 0.52];
+    const rwCol = pick([ASPH, ASPH, ASPH2, CONC]);
+    const twCol = rwCol === CONC ? CONC2 : pick([ASPH2, ASPH, [0.36, 0.36, 0.37]]);
+    const apCol = pick([CONC, CONC2, [0.47, 0.47, 0.46], [0.62, 0.61, 0.58]]);
+    const roofCol = pick([[0.86, 0.87, 0.89], [0.62, 0.68, 0.76], [0.74, 0.72, 0.68], [0.55, 0.63, 0.62], [0.72, 0.58, 0.46], [0.48, 0.52, 0.58]]);
+    const roofDark = roofCol.map(v => v * 0.82);
+    const LIV = [[0.80, 0.16, 0.14], [0.12, 0.28, 0.62], [0.10, 0.46, 0.42], [0.92, 0.58, 0.12], [0.22, 0.22, 0.26], [0.55, 0.18, 0.48], [0.85, 0.85, 0.88], [0.10, 0.55, 0.75]];
+    const homeLivery = pick(LIV);
+    const livery = () => rng() < 0.4 ? homeLivery : pick(LIV);
+
+    const Lo = makeLayout();
+    const apronUV = (hl, hw) => ({ color: apCol, uvScale: [hl * 2 / 0.012, hw * 2 / 0.012] });
+
+    /* ---- Runways, blast pads, parallel taxiways, end connectors & rapid exits ---- */
+    const tOff = (intl ? 0.15 : base ? 0.13 : 0.09) + rng() * 0.03;
+    const twHW = Math.max(0.010, rwHW * 0.55);
+    const rws = [{ u: 0, n: 0, hl: rwHL, rot: 0, ts: 1 }];
+    const addParallel = sp => rws.push({ u: (rng() - 0.5) * rwHL * 0.3, n: -sp, hl: rwHL * (0.75 + rng() * 0.2), rot: 0, ts: 1 });
+    const addCross = () => {
+      const rot = (rng() < 0.5 ? -1 : 1) * (0.55 + rng() * 0.45), hl = rwHL * (0.5 + rng() * 0.25);
+      rws.push({ u: (rng() < 0.5 ? -1 : 1) * rwHL * (0.35 + rng() * 0.25), n: -Math.abs(Math.sin(rot)) * hl - rwHW * 2, hl, rot, ts: 1 });
+    };
+    if (layout === 'parallel_close' || layout === 'triple') addParallel(tOff * 0.62 + rwHW * 2 + 0.11 + rng() * 0.05);
+    if (layout === 'parallel_wide') addParallel(0.55 + rng() * 0.3);
+    if (layout === 'cross' || layout === 'triple') addCross();
+    const P = (r, du, dn) => [r.u + du * Math.cos(r.rot) - dn * Math.sin(r.rot), r.n + du * Math.sin(r.rot) + dn * Math.cos(r.rot)];
+    rws.forEach((r, ri) => {
+      const num = String(((Math.round(((windDeg + r.rot * 57.3) % 360 + 360) % 360 / 10) + 35) % 36) + 1).padStart(2, '0');
+      const [ru, rn] = P(r, 0, 0);
+      Lo.rect('runway', `${cityName} Runway ${num}${rws.length > 1 ? ['L', 'R', 'C'][ri] || '' : ''}`, ru, rn, r.hl, rwHW, r.rot, { color: rwCol });
+      for (const e of [-1, 1]) {
+        const [bu, bn] = P(r, e * (r.hl + 0.032), 0);
+        Lo.rect('taxiway', 'Blast Pad', bu, bn, 0.03, rwHW * 0.95, r.rot, { color: ASPH2 });
+      }
+      const to = ri === 0 ? tOff : tOff * 0.62;
+      const [tu, tn] = P(r, 0, to * r.ts);
+      Lo.rect('taxiway', `Taxiway ${String.fromCharCode(65 + ri)}`, tu, tn, r.hl * 0.97, twHW, r.rot, { color: twCol });
+      for (const e of [-1, 1]) {
+        const [cu, cn] = P(r, e * r.hl * 0.965, to * r.ts * 0.5);
+        Lo.rect('taxiway', 'Runway Entry', cu, cn, to * 0.5, twHW, r.rot + Math.PI / 2, { color: twCol });
+      }
+      const nEx = r.hl > 1.0 ? 2 : 1;
+      for (let k = 0; k < nEx; k++) for (const e of [-1, 1]) {
+        const a = Math.PI / 6;
+        const [eu, en] = P(r, e * r.hl * (0.12 + 0.3 * k + rng() * 0.08), to * r.ts * 0.5);
+        Lo.rect('taxiway', 'Rapid Exit', eu, en, to * 0.5 / Math.sin(a), twHW * 0.9, r.rot - e * r.ts * a, { color: twCol });
+      }
+      if (ri > 0 && r.rot === 0) {
+        /* crossing links between the far runway's taxiway and the main runway */
+        for (const e of [-1, 1]) {
+          const lu = r.u + e * r.hl * 0.55, n0 = r.n + to, n1 = -rwHW;
+          Lo.rect('taxiway', 'Crossing Taxiway', lu, (n0 + n1) / 2, Math.abs(n1 - n0) / 2, twHW, Math.PI / 2, { color: twCol });
+        }
+      }
+    });
+    for (const it of Lo.items) if (it.rot === 0) Lo.claim(it.u, it.n, it.hl, it.hw);
+
+    /* ---- Passenger apron & terminal complex ---- */
+    const apN0 = tOff + twHW + 0.04;
+    let apD = intl ? 0.18 + rng() * 0.07 : base ? 0.12 + rng() * 0.06 : 0.075 + rng() * 0.035;
+    if (termStyle === 'satellite') apD = 0.30 + rng() * 0.05;
+    const apHL = intl ? (0.45 + rng() * 0.3) * sz : base ? (0.32 + rng() * 0.2) * sz : (0.15 + rng() * 0.1) * sz;
+    const apU = (rng() - 0.5) * rwHL * 0.35;
+    const apN1 = apN0 + apD;
+    Lo.rect('apron', `${cityName} Terminal Apron`, apU, apN0 + apD / 2, apHL, apD / 2, 0, apronUV(apHL, apD / 2));
+    Lo.claim(apU, apN0 + apD / 2, apHL, apD / 2);
+    const tD = intl ? 0.05 + rng() * 0.035 : base ? 0.03 : 0.024 + rng() * 0.01;
+    const acMix = () => intl ? (rng() < 0.32 ? 'wide' : 'narrow') : reg ? (rng() < 0.25 ? 'narrow' : 'regional') : 'fighter';
+    const plane = (type, u, n, rot, col) => {
+      const t = AC_TYPES[type];
+      Lo.rect('aircraft', type === 'fighter' ? 'Fighter' : 'Aircraft', u, n, t.hl, t.hw, rot, { color: col || livery() });
+    };
+    /* a row of nose-in stands along a building face; dir = +1 when the nose points to +n */
+    const standRow = (u0, u1, faceN, dir, occupied = 0.8, mix = acMix) => {
+      let u = u0;
+      while (u < u1) {
+        const type = mix(), t = AC_TYPES[type];
+        if (u + t.hw * 2 > u1) break;
+        const cu = u + t.hw, cn = faceN - dir * (0.008 + t.hl);
+        if (rng() < occupied) {
+          plane(type, cu, cn, dir > 0 ? Math.PI / 2 : -Math.PI / 2);
+          if (type !== 'fighter' && type !== 'ga') Lo.rect('terminal', 'Jet Bridge', cu + t.hw * 0.3, faceN - dir * 0.008, 0.009, 0.0026, Math.PI / 2, { color: roofDark });
+        }
+        u += t.hw * 2 + 0.012;
+      }
+    };
+    /* stands along a pier running in n: planes on both sides, noses toward the pier */
+    const standCol = (pu, n0, n1, pierHW) => {
+      for (const side of [-1, 1]) {
+        let n = n0;
+        while (n > n1) {
+          const type = acMix(), t = AC_TYPES[type];
+          if (n - t.hw * 2 < n1) break;
+          if (rng() < 0.82) plane(type, pu + side * (pierHW + 0.008 + t.hl), n - t.hw, side > 0 ? Math.PI : 0);
+          n -= t.hw * 2 + 0.012;
+        }
+      }
+    };
+    let tHL = apHL * 0.85, termN = apN1 + tD / 2;
+    if (termStyle === 'piers') {
+      const nP = Math.max(2, Math.min(4, Math.floor(apHL * 1.6 / 0.24)));
+      if (apHL * 1.6 / nP < 0.2) termStyle = 'linear';
+      else {
+        tHL = apHL * 0.78;
+        Lo.rect('terminal', `${cityName} Terminal`, apU, termN, tHL, tD / 2, 0, { color: roofCol });
+        const pierLen = apD * 0.72, pierHW = 0.008;
+        for (let k = 0; k < nP; k++) {
+          const pu = apU - apHL * 0.8 + (k + 0.5) * (apHL * 1.6 / nP);
+          Lo.rect('terminal', `Pier ${String.fromCharCode(65 + k)}`, pu, apN1 - pierLen / 2, pierLen / 2, pierHW, Math.PI / 2, { color: roofCol });
+          standCol(pu, apN1 - 0.006, apN1 - pierLen, pierHW);
+        }
+      }
+    }
+    if (termStyle === 'satellite') {
+      tHL = apHL * 0.62;
+      Lo.rect('terminal', `${cityName} Terminal`, apU, termN, tHL, tD / 2, 0, { color: roofCol });
+      standRow(apU - tHL, apU + tHL, apN1, 1, 0.75);
+      const nS = apHL > 0.55 ? 2 : 1, satN = apN0 + apD * 0.42;
+      for (let k = 0; k < nS; k++) {
+        const su = nS === 1 ? apU : apU + (k === 0 ? -1 : 1) * apHL * 0.48, sHL = Math.min(0.16, apHL * (nS === 1 ? 0.5 : 0.36));
+        Lo.rect('terminal', `Satellite ${k + 1}`, su, satN, sHL, 0.017, 0, { color: roofCol });
+        Lo.rect('terminal', 'Concourse Link', su, (satN + apN1) / 2, (apN1 - satN) / 2, 0.004, Math.PI / 2, { color: roofDark });
+        standRow(su - sHL, su - 0.01, satN - 0.017, 1, 0.85, () => 'narrow');
+        standRow(su + 0.01, su + sHL, satN - 0.017, 1, 0.85, () => 'narrow');
+        standRow(su - sHL, su - 0.01, satN + 0.017, -1, 0.85, () => 'narrow');
+        standRow(su + 0.01, su + sHL, satN + 0.017, -1, 0.85, () => 'narrow');
+      }
+    }
+    if (termStyle === 'ushape') {
+      tHL = apHL * 0.82;
+      Lo.rect('terminal', `${cityName} Terminal`, apU, termN, tHL, tD / 2, 0, { color: roofCol });
+      const wingLen = apD * 0.62;
+      for (const e of [-1, 1]) {
+        Lo.rect('terminal', 'Terminal Wing', apU + e * (tHL - 0.012), apN1 - wingLen / 2, wingLen / 2, 0.012, Math.PI / 2, { color: roofCol });
+      }
+      standRow(apU - tHL + 0.03, apU + tHL - 0.03, apN1, 1, 0.85);
+    }
+    if (termStyle === 'linear') {
+      Lo.rect('terminal', `${cityName} Terminal`, apU, termN, tHL, tD / 2, 0, { color: roofCol });
+      standRow(apU - tHL, apU + tHL, apN1, 1, 0.82);
+    }
+    if (termStyle === 'compact') {
+      tHL = 0.06 + rng() * 0.06;
+      Lo.rect('terminal', `${cityName} Terminal`, apU, termN, tHL, tD / 2, 0, { color: roofCol });
+      standRow(apU - apHL * 0.9, apU + apHL * 0.9, apN1, 1, 0.6);
+    }
+    if (termStyle === 'base') {
+      tHL = apHL * 0.9;
+      /* flight-line hangars behind the apron, fighters lined up in front of them */
+      const nH = 2 + Math.floor(rng() * 3), hHW = 0.04 + rng() * 0.012, hHL = Math.min(0.07, tHL / nH * 0.42);
+      for (let k = 0; k < nH; k++) Lo.rect('hangar', 'Squadron Hangar', apU - tHL + (k + 0.5) * (tHL * 2 / nH), apN1 + hHW, hHL, hHW, 0, { color: pick([[0.52, 0.55, 0.50], [0.60, 0.62, 0.64], [0.46, 0.50, 0.46]]) });
+      termN = apN1 + hHW;
+      for (let row = 0; row < 2; row++) standRow(apU - tHL, apU + tHL, apN1 - row * 0.03, 1, 0.7, () => 'fighter');
+      /* hardened aircraft shelters in dispersed clusters beyond the apron ends */
+      for (const e of [-1, 1]) {
+        const nS = 3 + Math.floor(rng() * 4);
+        for (let k = 0; k < nS; k++) {
+          const su = apU + e * (apHL + 0.08 + k * 0.05), sn = apN0 + 0.02 + (k % 2) * 0.05;
+          if (!Lo.free(su, sn, 0.016, 0.013)) continue;
+          Lo.rect('hangar', 'Aircraft Shelter', su, sn, 0.015, 0.012, 0, { color: [0.48, 0.50, 0.44] });
+          Lo.rect('taxiway', 'Shelter Link', su, (tOff + sn) / 2, (sn - tOff) / 2, 0.005, Math.PI / 2, { color: twCol });
+          Lo.claim(su, sn, 0.016, 0.013);
+        }
+      }
+    }
+    Lo.claim(apU, termN, tHL, tD / 2 + 0.01);
+
+    /* ---- Cargo, maintenance, GA & support facilities (only where they fit) ---- */
+    if (intl || rng() < 0.3) {
+      const cHL = (intl ? 0.12 + rng() * 0.1 : 0.07) * sz, cu = apU + apHL + 0.05 + cHL, cn = apN0 + apD / 2;
+      if (Lo.free(cu, cn, cHL, apD / 2) && cu + cHL < rwHL) {
+        Lo.rect('apron', 'Cargo Apron', cu, cn, cHL, apD / 2, 0, apronUV(cHL, apD / 2));
+        Lo.claim(cu, cn, cHL, apD / 2 + 0.06);
+        const nW = intl ? 1 + Math.floor(rng() * 3) : 1;
+        for (let k = 0; k < nW; k++) Lo.rect('warehouse', 'Air Cargo Centre', cu - cHL + (k + 0.5) * (cHL * 2 / nW), apN1 + 0.03, cHL / nW * 0.86, 0.026, 0, { color: pick([[0.70, 0.72, 0.74], [0.62, 0.64, 0.68], [0.76, 0.74, 0.70]]) });
+        standRow(cu - cHL, cu + cHL, apN1, 1, 0.7, () => intl ? 'wide' : 'narrow');
+      }
+    }
+    if (intl ? rng() < 0.75 : rng() < 0.35) {
+      const nH = intl ? 2 + Math.floor(rng() * 3) : 1, hHL = intl ? 0.045 + rng() * 0.02 : 0.025, hHW = intl ? 0.04 + rng() * 0.012 : 0.022;
+      const mHL = nH * (hHL + 0.012), mu = apU - apHL - 0.05 - mHL, mn = apN0 + apD / 2;
+      if (Lo.free(mu, mn, mHL, apD / 2) && mu - mHL > -rwHL) {
+        Lo.rect('apron', 'Maintenance Apron', mu, mn, mHL, apD / 2, 0, apronUV(mHL, apD / 2));
+        Lo.claim(mu, mn, mHL, apD / 2 + 0.06);
+        const hc = pick([[0.62, 0.66, 0.72], [0.70, 0.71, 0.72], [0.44, 0.52, 0.62], [0.78, 0.78, 0.76]]);
+        for (let k = 0; k < nH; k++) Lo.rect('hangar', 'Maintenance Hangar', mu - mHL + (k + 0.5) * (mHL * 2 / nH), apN1 + hHW - 0.01, hHL, hHW, 0, { color: hc });
+        if (rng() < 0.7) plane(intl ? 'wide' : 'narrow', mu, apN0 + apD * 0.35, Math.PI / 2);
+      }
+    }
+    if (reg || (intl && rng() < 0.3)) {
+      /* general-aviation corner: T-hangars and light aircraft */
+      const gu = apU + (rng() < 0.5 ? -1 : 1) * (apHL + 0.14), gn = apN0 + 0.05;
+      if (Lo.free(gu, gn, 0.1, 0.05)) {
+        Lo.rect('apron', 'General Aviation Apron', gu, gn, 0.1, 0.045, 0, apronUV(0.1, 0.045));
+        for (let k = 0; k < 4; k++) Lo.rect('hangar', 'T-Hangar', gu - 0.075 + k * 0.05, gn + 0.062, 0.02, 0.016, 0, { color: [0.74, 0.74, 0.72] });
+        for (let k = 0; k < 6; k++) if (rng() < 0.7) plane('ga', gu - 0.08 + k * 0.032, gn - 0.012 + (k % 2) * 0.02, Math.PI / 2 + (rng() - 0.5) * 0.4);
+        Lo.claim(gu, gn + 0.02, 0.1, 0.075);
+      }
+    }
+    const place = (hl, hw, tries) => {
+      for (const [u, n] of tries) if (Lo.free(u, n, hl, hw)) { Lo.claim(u, n, hl, hw); return [u, n]; }
+      return null;
+    };
+    const lsN = termN + tD / 2 + 0.02;
+    const tw = place(0.009, 0.009, [[apU + tHL + 0.04, lsN + 0.02], [apU - tHL - 0.04, lsN + 0.02], [apU + apHL + 0.03, apN0 + 0.02], [apU, apN0 - 0.025]]);
+    if (tw) Lo.rect('tower', 'Control Tower', tw[0], tw[1], 0.008 + rng() * 0.003, 0.008 + rng() * 0.003, 0, { color: [0.72, 0.74, 0.76] });
+    const fs = place(0.016, 0.011, [[-rwHL * 0.45, tOff + 0.05], [rwHL * 0.45, tOff + 0.05], [0, tOff + 0.05], [-rwHL * 0.7, apN0 + 0.03]]);
+    if (fs) Lo.rect('terminal', 'Fire & Rescue Station', fs[0], fs[1], 0.015, 0.01, 0, { color: [0.64, 0.26, 0.22] });
+    const nT = 3 + Math.floor(rng() * 4);
+    const ff = place(0.012 * nT + 0.01, 0.03, [[apU + apHL + 0.2, lsN + 0.06], [apU - apHL - 0.2, lsN + 0.06], [rwHL * 0.6, apN1 + 0.06], [-rwHL * 0.6, apN1 + 0.06]]);
+    if (ff) for (let k = 0; k < nT; k++) {
+      const r = 0.009 + rng() * 0.006;
+      Lo.rect('silo', 'Fuel Tank', ff[0] - 0.012 * nT + k * 0.024 + 0.012, ff[1] + ((k % 2) - 0.5) * 0.026, r, r, 0, { color: [0.80, 0.81, 0.80] });
+    }
+
+    /* ---- Landside: curbside road, garages, surface lots, rental lots & the access loop ---- */
+    const lsDepth = intl ? 0.2 + rng() * 0.08 : 0.1;
+    const lsU0 = apU - tHL - 0.04, lsU1 = apU + tHL + 0.04, lsN1 = lsN + lsDepth;
+    Lo.road('collector', `${cityName} Airport Departures`, [[lsU0, lsN + 0.008], [lsU1, lsN + 0.008]]);
+    if (!base) {
+      const nG = intl ? 1 + Math.floor(rng() * 2) : 0;
+      for (let k = 0; k < nG; k++) {
+        const gw = Math.min(0.09, tHL * 0.4);
+        Lo.rect('terminal', 'Parking Garage', apU + (nG === 1 ? 0 : (k ? 1 : -1) * tHL * 0.45), lsN + 0.05, gw, 0.026, 0, { color: [0.44, 0.45, 0.47] });
+      }
+      const nLots = intl ? 2 + Math.floor(rng() * 3) : 1 + Math.floor(rng() * 2);
+      const lotW = (lsU1 - lsU0) / nLots;
+      for (let k = 0; k < nLots; k++) {
+        const lu = lsU0 + (k + 0.5) * lotW, hl = lotW * 0.44, hw = (lsDepth - (nG ? 0.1 : 0.04)) * 0.42;
+        const ln = lsN1 - hw - 0.012;
+        if (hw < 0.012) continue;
+        if (rng() < 0.3) Lo.rect('carlot', 'Rental Car Lot', lu, ln, hl, hw, 0, { color: [0.27, 0.28, 0.30], uvScale: [hl * 2 / 0.0036, hw * 2 / 0.012] });
+        else Lo.rect('parking', 'Long-Stay Parking', lu, ln, hl, hw, 0, { color: [0.26, 0.27, 0.29] });
+      }
+      if (intl && rng() < 0.7) Lo.rect('terminal', 'Airport Hotel', lsU1 + 0.04, lsN + 0.06, 0.03, 0.02, 0, { color: [0.70, 0.66, 0.60] });
+    } else {
+      for (let k = 0; k < 4; k++) Lo.rect('terminal', 'Barracks', lsU0 + 0.05 + k * 0.07, lsN + 0.05, 0.025, 0.012, 0, { color: [0.66, 0.62, 0.54] });
+    }
+    Lo.road('collector', `${cityName} Airport Loop`, [[lsU0, lsN + 0.008], [lsU0, lsN1], [lsU1, lsN1], [lsU1, lsN + 0.008]]);
+    const entrance = [apU, lsN1];
+
+    /* perimeter service road + the airfield district around everything */
+    const bb = Lo.bbox(), mg = 0.05;
+    Lo.road('local', 'Airport Perimeter Rd', [[bb.u0 - mg, bb.n0 - mg], [bb.u1 + mg, bb.n0 - mg], [bb.u1 + mg, bb.n1 + mg], [bb.u0 - mg, bb.n1 + mg], [bb.u0 - mg, bb.n0 - mg]]);
+
+    /* ---- Site selection over the full footprint ---- */
+    const baseAng = angle != null ? angle : ((windDeg * Math.PI) / 180 + (rng() - 0.5) * 0.35);
     const footprintOk = (tx, ty, a) => {
       const ux = Math.cos(a), uy = Math.sin(a), nx = -uy, ny = ux;
-      for (const s of [-1, -0.5, 0, 0.5, 1]) {
-        for (const o of [-0.25, 0, 0.35]) {
-          if (!isLand(tx + ux * rwL * s + nx * o, ty + uy * rwL * s + ny * o)) return false;
-        }
+      for (let i = 0; i <= 10; i++) for (let j = 0; j <= 5; j++) {
+        const m2 = mg + 0.05, u = bb.u0 - m2 + (bb.u1 - bb.u0 + 2 * m2) * i / 10, n = bb.n0 - m2 + (bb.n1 - bb.n0 + 2 * m2) * j / 5;
+        const x = tx + ux * u + nx * n, y = ty + uy * u + ny * n;
+        if (!isLand(x, y) || (avoid && avoid(x, y))) return false;
       }
       return true;
     };
-
     let ax = cx, ay = cy, bestAng = baseAng;
     if (findSite) {
-      let bestScore = -1e9;
-      for (let dMult of [1.35, 1.75, 2.2]) {
-        for (let a = 0; a < 16; a++) {
-          const th = (a / 16) * Math.PI * 2;
-          const tx = cx + Math.cos(th) * (radius * dMult), ty = cy + Math.sin(th) * (radius * dMult);
-          if (!footprintOk(tx, ty, baseAng)) continue;
-          const e0 = elevAt(tx, ty);
-          const eDiff = Math.abs(elevAt(tx + Math.cos(baseAng) * 2, ty + Math.sin(baseAng) * 2) - e0) + Math.abs(e0 - 128) * 0.3;
-          const sc = 20 - eDiff + rng() * 2;
-          if (sc > bestScore) { bestScore = sc; ax = tx; ay = ty; }
+      let bestScore = -1e9, found = false;
+      const half = Math.hypot(bb.u1 - bb.u0, bb.n1 - bb.n0) * 0.5;
+      for (const dm of [0.7, 1.0, 1.35, 1.8, 2.4]) {
+        for (let a = 0; a < 24; a++) {
+          const th = (a / 24) * Math.PI * 2, dist = radius + half * dm;
+          for (const da of [0, 0.3, -0.3, 0.6, -0.6]) {
+            const ang = baseAng + da;
+            const tx = cx + Math.cos(th) * dist, ty = cy + Math.sin(th) * dist;
+            if (!footprintOk(tx, ty, ang)) continue;
+            const e0 = elevAt(tx, ty);
+            const eDiff = Math.abs(elevAt(tx + Math.cos(ang) * rwHL, ty + Math.sin(ang) * rwHL) - elevAt(tx - Math.cos(ang) * rwHL, ty - Math.sin(ang) * rwHL)) + Math.abs(e0 - 128) * 0.3;
+            const sc = 30 - eDiff - dm * 4 - Math.abs(da) * 6 + rng() * 2;
+            if (sc > bestScore) { bestScore = sc; ax = tx; ay = ty; bestAng = ang; found = true; }
+          }
         }
       }
+      if (!found) return { parks: [], roads: [], districts: [], infra: [], ax: cx, ay: cy, entrance: null };
     }
 
-    const ux = Math.cos(bestAng), uy = Math.sin(bestAng), nx = -uy, ny = ux;
-    const parks = [], roads = [], districts = [], infra = [];
     const uid = `${seed}_${Math.round(ax * 100)}_${Math.round(ay * 100)}`;
-
+    const em = Lo.emit(ax, ay, bestAng, `ap_${uid}`, cityId);
+    const parks = em.parks, roads = em.roads, districts = [], infra = [];
+    const ux = Math.cos(bestAng), uy = Math.sin(bestAng), nx = -uy, ny = ux;
+    const bcU = (bb.u0 + bb.u1) / 2, bcN = (bb.n0 + bb.n1) / 2, [dcx, dcy] = em.toW(bcU, bcN);
     districts.push({
-      id: `ap_dist_${uid}`, cityId, name: `${cityName} Airfield`, zone: 'airport', style: 'airport',
-      pts: mkRectPts(ax + nx * 0.14, ay + ny * 0.14, ux, uy, nx, ny, rwL + 0.35, tier === 'intl' ? 0.58 : 0.36)
+      id: `ap_dist_${uid}`, cityId, name: `${cityName} Airfield`, zone: 'airport', style: 'airport', ground: true,
+      pts: mkRectPts(dcx, dcy, ux, uy, nx, ny, (bb.u1 - bb.u0) / 2 + mg + 0.03, (bb.n1 - bb.n0) / 2 + mg + 0.03)
     });
-
-    parks.push({ id: `ap_rw1_${uid}`, cityId, kind: 'runway', name: `${cityName} Runway 1`, pts: mkRectPts(ax, ay, ux, uy, nx, ny, rwL, rwW) });
-    parks.push({ id: `ap_tx1_${uid}`, cityId, kind: 'taxiway', name: 'Parallel Taxiway', pts: mkRectPts(ax + nx * 0.11, ay + ny * 0.11, ux, uy, nx, ny, rwL * 0.92, 0.015) });
-
-    if (tier === 'intl') {
-      parks.push({ id: `ap_rw2_${uid}`, cityId, kind: 'runway', name: `${cityName} Runway 2`, pts: mkRectPts(ax + nx * 0.42, ay + ny * 0.42, ux, uy, nx, ny, rwL * 0.85, rwW) });
-      for (const s of [-0.7, 0, 0.7]) {
-        parks.push({ id: `ap_cx_${uid}_${s}`, cityId, kind: 'taxiway', name: 'Taxiway Link', pts: mkRectPts(ax + ux * rwL * s + nx * 0.21, ay + uy * rwL * s + ny * 0.21, nx, ny, -ux, -uy, 0.21, 0.014) });
-      }
-    }
-
-    const apOff = tier === 'intl' ? 0.24 : 0.19;
-    parks.push({ id: `ap_apr_${uid}`, cityId, kind: 'taxiway', name: 'Terminal Apron', pts: mkRectPts(ax + nx * apOff, ay + ny * apOff, ux, uy, nx, ny, 0.38, 0.095) });
-    parks.push({ id: `ap_term_${uid}`, cityId, kind: 'terminal', name: `${cityName} Terminal`, color: [0.76, 0.78, 0.82], pts: mkRectPts(ax + nx * (apOff + 0.09), ay + ny * (apOff + 0.09), ux, uy, nx, ny, 0.26, 0.042) });
 
     const cleanCode = String(cityName || 'VNS').replace(/[^A-Za-z]/g, '').toUpperCase();
     const code = (cleanCode.slice(0, 3) || 'VNS').padEnd(3, 'X');
-    const apKind = tier === 'intl' ? 'airport_intl' : tier === 'airbase' ? 'airbase' : 'airport_reg';
-    const label = tier === 'airbase' ? `${cityName} Air Base` : `${cityName} ${tier === 'intl' ? 'Intl' : 'Regional'} (${code})`;
-    infra.push({ id: `inf_ap_${uid}`, cityId, kind: apKind, name: label, code, x: +ax.toFixed(3), y: +ay.toFixed(3) });
+    const apKind = intl ? 'airport_intl' : base ? 'airbase' : 'airport_reg';
+    const label = base ? `${cityName} Air Base` : `${cityName} ${intl ? 'Intl' : 'Regional'} (${code})`;
+    const [ix, iy] = em.toW(apU, termN);
+    infra.push({ id: `inf_ap_${uid}`, cityId, kind: apKind, name: label, code, x: +ix.toFixed(3), y: +iy.toFixed(3) });
 
-    if (connectTo || findSite) {
-      const tx = connectTo ? connectTo[0] : cx, ty = connectTo ? connectTo[1] : cy;
-      const entX = ax + nx * (apOff + 0.15), entY = ay + ny * (apOff + 0.15);
-      roads.push({ id: `ap_rd_${uid}`, cityId, kind: 'arterial', name: `${cityName} Airport Pkwy`, pts: [[+tx.toFixed(4), +ty.toFixed(4)], [+entX.toFixed(4), +entY.toFixed(4)]] });
-      if (tier === 'intl') {
-        roads.push({ id: `ap_rl_${uid}`, cityId, kind: 'metro', name: `${cityName} Airport Express`, pts: [[+tx.toFixed(4), +ty.toFixed(4)], [+entX.toFixed(4), +entY.toFixed(4)]] });
+    const [ex, ey] = em.toW(entrance[0], entrance[1]);
+    if (connect && (connectTo || findSite)) {
+      let tx, ty;
+      if (connectTo) { tx = connectTo[0]; ty = connectTo[1]; }
+      else {
+        /* stop at the city's edge instead of driving straight through its streets */
+        const d = Math.hypot(ex - cx, ey - cy) || 1;
+        tx = cx + (ex - cx) / d * radius * 0.9; ty = cy + (ey - cy) / d * radius * 0.9;
       }
+      roads.push({ id: `ap_rd_${uid}`, cityId, kind: 'arterial', name: `${cityName} Airport Pkwy`, pts: [[+tx.toFixed(4), +ty.toFixed(4)], [+ex.toFixed(4), +ey.toFixed(4)]] });
     }
 
-    return { parks, roads, districts, infra, ax, ay };
+    return { parks, roads, districts, infra, ax, ay, entrance: [ex, ey] };
   }
 
   function generateTrainStation(opts) {
@@ -687,80 +1142,258 @@
   function generatePort(opts) {
     const {
       cx, cy, radius = 4.6, cityId = null, cityName = 'Vennsa',
-      tier = 'port_major', angle = null, sdfBil, seed = 101
+      tier = 'port_major', angle = null, sdfBil, seed = 101, maxDist = null, noSpur = false, spurTo = null
     } = opts;
-    let bx = cx, by = cy, ux = 1, uy = 0;
+    const rng = mulberry32((seed * 4099 + Math.round(cx * 97) * 5 + Math.round(cy * 53)) >>> 0);
+    const pick = a => a[Math.floor(rng() * a.length) % a.length];
+    const empty = { parks: [], roads: [], infra: [], districts: [] };
+    let bx = cx, by = cy, sx = 1, sy = 0;
 
     if (sdfBil) {
       let bestCoast = null, bd = 1e9;
-      for (let a = 0; a < 24; a++) {
-        const th = (a / 24) * Math.PI * 2;
-        for (let d = 0.2; d < radius + 8; d += 0.35) {
+      const lim = maxDist != null ? maxDist : radius + 8;
+      for (let a = 0; a < 32; a++) {
+        const th = (a / 32) * Math.PI * 2;
+        for (let d = 0.2; d < lim; d += 0.3) {
           const tx = cx + Math.cos(th) * d, ty = cy + Math.sin(th) * d;
           if (sdfBil(tx, ty) <= 0.05) { if (d < bd) { bd = d; bestCoast = { x: tx, y: ty, th }; } break; }
         }
       }
-      if (!bestCoast) return { parks: [], roads: [], infra: [] };
+      if (!bestCoast) return empty;
       bx = bestCoast.x; by = bestCoast.y;
-      const gx = sdfBil(bx + 0.4, by) - sdfBil(bx - 0.4, by);
-      const gy = sdfBil(bx, by + 0.4) - sdfBil(bx, by - 0.4);
+      /* seaward normal from the coast distance field, averaged over a wider stencil so small coves don't flip it */
+      let gx = 0, gy = 0;
+      for (const r of [0.4, 0.9, 1.6]) { gx += sdfBil(bx + r, by) - sdfBil(bx - r, by); gy += sdfBil(bx, by + r) - sdfBil(bx, by - r); }
       const gl = Math.hypot(gx, gy);
-      if (gl > 1e-4) { ux = -gx / gl; uy = -gy / gl; }
-      else { ux = Math.cos(bestCoast.th); uy = Math.sin(bestCoast.th); }
+      if (gl > 1e-4) { sx = -gx / gl; sy = -gy / gl; }
+      else { sx = Math.cos(bestCoast.th); sy = Math.sin(bestCoast.th); }
     } else if (angle != null) {
-      ux = Math.cos(angle); uy = Math.sin(angle);
+      sx = Math.cos(angle); sy = Math.sin(angle);
     }
 
-    const nx = -uy, ny = ux;
+    /* local frame: u runs along the coast, n points out to sea (n > 0 is water) */
+    const ang = Math.atan2(-sx, sy);
+    const Ux = Math.cos(ang), Uy = Math.sin(ang), Nx = -Uy, Ny = Ux;
+    const toW = (u, n) => [bx + Ux * u + Nx * n, by + Uy * u + Ny * n];
+    const sea = (u, n) => !sdfBil || sdfBil(...toW(u, n)) < -0.02;
+    const Lo = makeLayout();
     const uid = `${seed}_${Math.round(bx * 100)}_${Math.round(by * 100)}`;
+    const CONC = pick([[0.55, 0.55, 0.53], [0.60, 0.59, 0.56], [0.50, 0.51, 0.50], [0.57, 0.55, 0.51]]);
+    const apron = (name, u, n, hl, hw, col = CONC) => Lo.rect('apron', name, u, n, hl, hw, 0, { color: col, uvScale: [hl * 2 / 0.014, hw * 2 / 0.014] });
+    /* moor a line of ships along a quay face running in u (n = face line, ships seaward of it) */
+    const berth = (s0, s1, face, kind, name, hlR, hwR, cols, fill = 0.85) => {
+      let u = s0 + 0.02;
+      while (u < s1) {
+        const hl = hlR[0] + rng() * (hlR[1] - hlR[0]), hw = hwR[0] + rng() * (hwR[1] - hwR[0]);
+        if (u + hl * 2 > s1) break;
+        const cu = u + hl, cn = face + 0.006 + hw;
+        if (rng() < fill && sea(cu, cn) && sea(cu - hl * 0.9, cn) && sea(cu + hl * 0.9, cn) && sea(cu, cn + hw)) {
+          Lo.rect(kind, name, cu, cn, hl, hw, rng() < 0.5 ? 0 : Math.PI, { color: pick(cols) });
+        }
+        u += hl * 2 + 0.02 + rng() * 0.03;
+      }
+    };
+    const SHIP_HULLS = [[0.14, 0.20, 0.34], [0.50, 0.13, 0.11], [0.12, 0.13, 0.15], [0.18, 0.34, 0.30], [0.30, 0.32, 0.36]];
     const parks = [], roads = [], infra = [];
+    let reserve = null, landPt = null, railPt = null, blvd = null;
 
-    if (tier === 'port_major' || tier === 'naval_base') {
-      const nPiers = tier === 'naval_base' ? 4 : 5;
-      const qLen = 0.72;
-      parks.push({ id: `pt_qy_${uid}`, cityId, kind: 'pier', name: `${cityName} Quay`, pts: mkRectPts(bx - ux * 0.05, by - uy * 0.05, nx, ny, -ux, -uy, qLen, 0.08) });
-      for (const side of [-1, 1]) {
-        const bwX = bx + nx * side * (qLen + 0.08) + ux * 0.34;
-        const bwY = by + ny * side * (qLen + 0.08) + uy * 0.34;
-        const ang2 = Math.atan2(uy, ux) - side * 0.32;
-        const bux = Math.cos(ang2), buy = Math.sin(ang2), bnx = -buy, bny = bux;
-        parks.push({ id: `pt_bw_${uid}_${side}`, cityId, kind: 'breakwater', name: 'Harbor Breakwater', pts: mkRectPts(bwX, bwY, bux, buy, bnx, bny, 0.38, 0.025) });
+    if (tier === 'port_major') {
+      const sizeMul = 0.8 + rng() * 0.5;
+      const qHL = (0.7 + rng() * 0.5) * sizeMul, yD = 0.42 + rng() * 0.2, qN = 0.06;
+      /* reclaimed terminal platform, its seaward edge is the quay wall */
+      apron(`${cityName} Port Terminals`, 0, (qN - yD) / 2, qHL, (yD + qN) / 2);
+      Lo.rect('pier', 'Quay Wall', 0, qN - 0.006, qHL, 0.007);
+
+      const nT = 2 + Math.floor(rng() * 3);
+      const pool = ['container', 'bulk', 'tank', 'roro', 'general'];
+      const types = ['container'];
+      while (types.length < nT) {
+        const t = pick(pool);
+        if (t !== 'container' && types.includes(t)) continue;
+        if (t === 'container' && types.filter(x => x === 'container').length >= 2) continue;
+        types.push(t);
       }
-      for (let p = 0; p < nPiers; p++) {
-        const off = (p - (nPiers - 1) * 0.5) * 0.24;
-        const pLen = 0.24 + (p % 2 === 0 ? 0.08 : 0);
-        parks.push({ id: `pt_pr_${uid}_${p}`, cityId, kind: 'pier', name: `${cityName} Pier ${p + 1}`, pts: mkRectPts(bx + ux * pLen + nx * off, by + uy * pLen + ny * off, ux, uy, nx, ny, pLen, 0.036) });
-      }
-      if (tier === 'port_major') {
-        parks.push({ id: `pt_ct1_${uid}`, cityId, kind: 'container', name: 'Container Terminal A', pts: mkRectPts(bx - ux * 0.20 + nx * 0.28, by - uy * 0.20 + ny * 0.28, nx, ny, -ux, -uy, 0.24, 0.075) });
-        parks.push({ id: `pt_ct2_${uid}`, cityId, kind: 'container', name: 'Container Terminal B', pts: mkRectPts(bx - ux * 0.20 - nx * 0.28, by - uy * 0.20 - ny * 0.28, nx, ny, -ux, -uy, 0.24, 0.075) });
-      } else {
-        parks.push({ id: `pt_hp_${uid}`, cityId, kind: 'taxiway', name: 'Naval Helipad', pts: mkRectPts(bx - ux * 0.22, by - uy * 0.22, nx, ny, -ux, -uy, 0.14, 0.06) });
-      }
-      const q0 = [+(bx - nx * qLen - ux * 0.12).toFixed(4), +(by - ny * qLen - uy * 0.12).toFixed(4)];
-      const q1 = [+(bx + nx * qLen - ux * 0.12).toFixed(4), +(by + ny * qLen - uy * 0.12).toFixed(4)];
-      roads.push({ id: `pt_rd_${uid}`, cityId, kind: 'arterial', name: `${cityName} Harbor Blvd`, pts: [q0, q1] });
-      roads.push({ id: `pt_rl_${uid}`, cityId, kind: 'rail', name: `${cityName} Port Rail Spur`, pts: [[+cx.toFixed(4), +cy.toFixed(4)], [+(bx - ux * 0.16).toFixed(4), +(by - uy * 0.16).toFixed(4)]] });
-      infra.push({
-        id: `inf_pt_${uid}`, cityId, kind: tier,
-        name: tier === 'naval_base' ? `${cityName} Naval Base` : `${cityName} Port`,
-        x: +(bx + ux * 0.15).toFixed(3), y: +(by + uy * 0.15).toFixed(3)
+      for (let i = types.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [types[i], types[j]] = [types[j], types[i]]; }
+      const wts = types.map(t => (t === 'container' ? 1.4 : 1) * (0.7 + rng() * 0.6)), wsum = wts.reduce((a, b) => a + b, 0);
+      let s = -qHL;
+      types.forEach((type, ti) => {
+        const w = qHL * 2 * wts[ti] / wsum, s0 = s + 0.015, s1 = s + w - 0.015, sc = (s0 + s1) / 2, sw = s1 - s0;
+        s += w;
+        if (ti > 0) Lo.rect('taxiway', 'Terminal Fence Lane', s0 - 0.015, (qN - yD) / 2, (yD + qN) / 2 * 0.98, 0.006, Math.PI / 2, { color: [0.36, 0.36, 0.37] });
+        if (type === 'container') {
+          const blockD = 0.04 + rng() * 0.012, lane = 0.016 + rng() * 0.006;
+          const nb = Math.max(1, Math.round((sw - 0.04) / (0.12 + rng() * 0.05))), bw = (sw - 0.04) / nb;
+          for (let n = -0.07; n - blockD > -yD + 0.06; n -= blockD + lane) {
+            for (let b = 0; b < nb; b++) {
+              const hl = bw / 2 - 0.008;
+              Lo.rect('container', 'Container Stacks', s0 + 0.02 + (b + 0.5) * bw, n - blockD / 2, hl, blockD / 2, 0, { color: [0.55, 0.55, 0.53], uvScale: [hl * 2 / 0.0175, blockD / 0.0045] });
+            }
+          }
+          const nc = Math.max(2, Math.floor(sw / (0.06 + rng() * 0.03)));
+          const crCol = pick([[0.78, 0.20, 0.16], [0.16, 0.34, 0.62], [0.86, 0.86, 0.84], [0.90, 0.55, 0.12], [0.22, 0.50, 0.30]]);
+          for (let k = 0; k < nc; k++) Lo.rect('crane', 'Ship-to-Shore Crane', s0 + (k + 0.5) * sw / nc, qN - 0.01, 0.058, 0.011, Math.PI / 2, { color: crCol });
+          berth(s0, s1, qN, 'ship_container', 'Container Ship', [0.12, 0.21], [0.022, 0.032], SHIP_HULLS);
+        } else if (type === 'bulk') {
+          const pc = pick([[0.11, 0.11, 0.12], [0.46, 0.22, 0.15], [0.78, 0.66, 0.42], [0.56, 0.55, 0.52], [0.86, 0.78, 0.24]]);
+          const nRows = 2 + Math.floor(rng() * 2), rowD = (yD - 0.16) / nRows;
+          for (let r = 0; r < nRows; r++) {
+            const rn = -0.1 - r * rowD - rowD / 2, nPile = 1 + Math.floor(rng() * 3), pl = sw / nPile;
+            for (let k = 0; k < nPile; k++) Lo.rect('bulk', 'Stockpile', s0 + (k + 0.5) * pl, rn, pl * (0.36 + rng() * 0.1), rowD * (0.3 + rng() * 0.1), 0, { color: pc.map(v => v * (0.9 + rng() * 0.2)) });
+            Lo.rect('pier', 'Conveyor', sc, rn + rowD / 2, sw * 0.48, 0.0028, 0, { color: [0.62, 0.62, 0.60] });
+          }
+          Lo.rect('pier', 'Conveyor', sc + sw * 0.2, (qN - 0.1) / 2, (0.1 + qN) / 2, 0.0028, Math.PI / 2, { color: [0.62, 0.62, 0.60] });
+          for (let k = 0; k < 1 + Math.floor(rng() * 2); k++) Lo.rect('crane', 'Ship Loader', s0 + sw * (0.3 + k * 0.4), qN - 0.008, 0.045, 0.008, Math.PI / 2, { color: [0.88, 0.70, 0.16] });
+          berth(s0, s1, qN, 'ship_cargo', 'Bulk Carrier', [0.13, 0.2], [0.022, 0.03], [[0.22, 0.26, 0.20], [0.40, 0.12, 0.10], [0.12, 0.14, 0.18], [0.36, 0.30, 0.24]]);
+        } else if (type === 'tank') {
+          apron('Tank Farm Bund', sc, -0.04 - (yD - 0.1) / 2, sw / 2 - 0.01, (yD - 0.12) / 2, [0.45, 0.46, 0.43]);
+          const tr = 0.016 + rng() * 0.012, sp = tr * 2 + 0.016;
+          const cols = Math.max(1, Math.floor((sw - 0.03) / sp)), rows = Math.max(1, Math.floor((yD - 0.14) / sp));
+          for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+            if (rng() < 0.12) continue;
+            const rr = tr * (0.75 + rng() * 0.35);
+            Lo.rect('silo', 'Storage Tank', s0 + 0.015 + (c + 0.5) * ((sw - 0.03) / cols), -0.06 - (r + 0.5) * sp, rr, rr, 0, { color: pick([[0.84, 0.85, 0.86], [0.78, 0.79, 0.78], [0.70, 0.72, 0.70]]) });
+          }
+          const ju = sc, jl = 0.18 + rng() * 0.16;
+          if (sea(ju, qN + jl) && sea(ju, qN + jl * 0.5)) {
+            Lo.rect('pier', 'Tanker Jetty', ju, qN + jl / 2, jl / 2, 0.005, Math.PI / 2);
+            Lo.rect('pier', 'Jetty Head', ju, qN + jl, 0.07, 0.012);
+            const thl = 0.14 + rng() * 0.08, thw = 0.024 + rng() * 0.008;
+            if (sea(ju, qN + jl + 0.02 + thw) && sea(ju - thl, qN + jl + 0.02 + thw) && sea(ju + thl, qN + jl + 0.02 + thw)) {
+              Lo.rect('ship_tanker', 'Tanker', ju, qN + jl + 0.018 + thw, thl, thw, rng() < 0.5 ? 0 : Math.PI, { color: pick([[0.50, 0.13, 0.11], [0.16, 0.30, 0.24], [0.12, 0.13, 0.15], [0.28, 0.30, 0.34]]) });
+            }
+          } else berth(s0, s1, qN, 'ship_tanker', 'Tanker', [0.12, 0.18], [0.022, 0.03], [[0.50, 0.13, 0.11], [0.16, 0.30, 0.24]]);
+        } else if (type === 'roro') {
+          const nL = 2 + Math.floor(rng() * 3), ld = (yD - 0.14) / nL;
+          for (let k = 0; k < nL; k++) {
+            const hl = sw / 2 - 0.02, hw = ld * 0.4;
+            Lo.rect('carlot', 'Vehicle Storage', sc, -0.07 - (k + 0.5) * ld, hl, hw, 0, { color: [0.28, 0.29, 0.31], uvScale: [hl * 2 / 0.0036, hw * 2 / 0.012] });
+          }
+          if (rng() < 0.6) Lo.rect('terminal', 'Car Terminal Deck', s1 - 0.06, -yD + 0.06, 0.05, 0.035, 0, { color: [0.48, 0.50, 0.52] });
+          berth(s0, s1, qN, 'ship_ferry', 'Ro-Ro Carrier', [0.1, 0.16], [0.02, 0.028], [[0.86, 0.86, 0.88], [0.20, 0.32, 0.56], [0.70, 0.18, 0.16]]);
+        } else {
+          const nW = 2 + Math.floor(rng() * 3), ww = sw / nW;
+          const wc = pick([[0.72, 0.73, 0.75], [0.62, 0.64, 0.68], [0.70, 0.62, 0.52], [0.56, 0.62, 0.66]]);
+          for (let k = 0; k < nW; k++) Lo.rect('warehouse', 'Transit Shed', s0 + (k + 0.5) * ww, -0.09 - 0.035, ww * 0.42, 0.035, 0, { color: wc.map(v => v * (0.94 + rng() * 0.1)) });
+          for (let k = 0; k < 2; k++) Lo.rect('crane', 'Harbour Crane', s0 + sw * (0.25 + k * 0.5), qN - 0.012, 0.03, 0.006, Math.PI / 2 + (rng() - 0.5) * 0.8, { color: [0.86, 0.66, 0.16] });
+          berth(s0, s1, qN, 'ship_cargo', 'General Cargo Ship', [0.07, 0.12], [0.014, 0.02], SHIP_HULLS);
+        }
       });
-    } else if (tier === 'marina') {
-      parks.push({ id: `mr_pl_${uid}`, cityId, kind: 'plaza', name: `${cityName} Waterfront`, pts: mkRectPts(bx - ux * 0.04, by - uy * 0.04, nx, ny, -ux, -uy, 0.34, 0.04) });
-      parks.push({ id: `mr_bw_${uid}`, cityId, kind: 'breakwater', name: 'Marina Mole', pts: mkRectPts(bx + ux * 0.28, by + uy * 0.28, nx, ny, -ux, -uy, 0.38, 0.018) });
-      for (let p = -2; p <= 2; p++) {
-        parks.push({ id: `mr_p_${uid}_${p}`, cityId, kind: 'marina', name: 'Marina Slips', pts: mkRectPts(bx + ux * 0.12 + nx * p * 0.11, by + uy * 0.12 + ny * p * 0.11, ux, uy, nx, ny, 0.12, 0.026) });
+
+      /* breakwaters (with lights at the tips), sometimes a detached outer mole */
+      const armLen = 0.32 + rng() * 0.3;
+      for (const e of [-1, 1]) {
+        const au = e * (qHL + 0.06), rot = Math.PI / 2 + e * (0.22 + rng() * 0.15);
+        const mu = au + Math.cos(rot) * armLen / 2, mn = qN + Math.sin(rot) * armLen / 2;
+        if (!sea(mu, mn) || !sea(au + Math.cos(rot) * armLen, qN + Math.sin(rot) * armLen)) continue;
+        Lo.rect('breakwater', 'Harbour Breakwater', mu, mn, armLen / 2, 0.016, rot);
+        Lo.rect('tower', 'Harbour Light', au + Math.cos(rot) * armLen, qN + Math.sin(rot) * armLen, 0.007, 0.007, 0, { color: e > 0 ? [0.78, 0.18, 0.16] : [0.18, 0.56, 0.24] });
       }
-      infra.push({ id: `inf_mr_${uid}`, cityId, kind: 'marina', name: `${cityName} Marina`, x: +(bx + ux * 0.10).toFixed(3), y: +(by + uy * 0.10).toFixed(3) });
+      if (rng() < 0.45 && sea(0, qN + armLen + 0.08) && sea(-qHL * 0.5, qN + armLen + 0.08) && sea(qHL * 0.5, qN + armLen + 0.08)) {
+        Lo.rect('breakwater', 'Outer Mole', 0, qN + armLen + 0.08, qHL * 0.55, 0.016);
+      }
+
+      /* landside: gate, port authority, rail sidings and the harbour boulevard */
+      Lo.rect('terminal', 'Port Gate', (rng() - 0.5) * qHL, -yD + 0.03, 0.03, 0.012, 0, { color: [0.70, 0.70, 0.66] });
+      const nTr = 4 + Math.floor(rng() * 3), railN = -yD - 0.045, trHL = qHL * (0.6 + rng() * 0.25);
+      apron('Port Rail Yard', 0, railN - (nTr - 1) * 0.007, trHL + 0.03, nTr * 0.0075 + 0.012, [0.42, 0.39, 0.35]);
+      for (let t = 0; t < nTr; t++) Lo.road('rail', `${cityName} Port Sidings`, [[-trHL, railN - t * 0.014], [trHL, railN - t * 0.014]]);
+      const blvdN = railN - nTr * 0.014 - 0.05;
+      Lo.road('arterial', `${cityName} Harbour Blvd`, [[-qHL - 0.12, blvdN], [qHL + 0.12, blvdN]]);
+      Lo.rect('terminal', `${cityName} Port Authority`, qHL * 0.7, blvdN + 0.03, 0.035, 0.018, 0, { color: [0.66, 0.62, 0.56] });
+      reserve = { u: 0, n: (blvdN + qN) / 2, hl: qHL + 0.08, hw: (qN - blvdN) / 2 };
+      landPt = [0, -yD * 0.55]; railPt = [0, railN]; blvd = [[-qHL - 0.12, blvdN], [qHL + 0.12, blvdN]];
+      infra.push({ kind: 'port_major', name: `${cityName} Port`, at: [0, 0.1] });
+    } else if (tier === 'naval_base') {
+      const qHL = 0.45 + rng() * 0.3, yD = 0.3 + rng() * 0.1, qN = 0.05;
+      apron(`${cityName} Naval Yard`, 0, (qN - yD) / 2, qHL, (yD + qN) / 2, [0.52, 0.53, 0.52]);
+      Lo.rect('pier', 'Quay Wall', 0, qN - 0.006, qHL, 0.007);
+      const nP = 3 + Math.floor(rng() * 3), grey = [[0.46, 0.49, 0.52], [0.40, 0.43, 0.46], [0.52, 0.54, 0.56]];
+      for (let k = 0; k < nP; k++) {
+        const pu = -qHL * 0.8 + (k + 0.5) * (qHL * 1.6 / nP), pl = 0.22 + rng() * 0.18;
+        if (!sea(pu, qN + pl * 0.6)) continue;
+        Lo.rect('pier', `Pier ${k + 1}`, pu, qN + pl / 2, pl / 2, 0.009, Math.PI / 2);
+        for (const e of [-1, 1]) {
+          if (rng() < 0.3) continue;
+          const big = rng() < 0.12, hl = big ? 0.15 : 0.05 + rng() * 0.05, hw = big ? 0.03 : 0.010 + rng() * 0.006;
+          if (hl * 2 > pl) continue;
+          const su = pu + e * (0.009 + 0.006 + hw), sn = qN + 0.02 + hl;
+          if (sea(su, sn)) Lo.rect('ship_naval', big ? 'Aircraft Carrier' : 'Warship', su, sn, hl, hw, Math.PI / 2, { color: pick(grey) });
+        }
+      }
+      const nD = 1 + Math.floor(rng() * 2);
+      for (let k = 0; k < nD; k++) {
+        const du = qHL * (k === 0 ? -0.95 : 0.95) + (k === 0 ? 0.04 : -0.04), dl = 0.12 + rng() * 0.05;
+        Lo.rect('drydock', 'Dry Dock', du, qN - dl / 2 + 0.01, dl / 2, 0.028, Math.PI / 2);
+        if (rng() < 0.6) Lo.rect('ship_naval', 'Warship (Refit)', du, qN - dl / 2 + 0.01, dl / 2 - 0.012, 0.013, Math.PI / 2, { color: pick(grey) });
+      }
+      for (let k = 0; k < 3; k++) Lo.rect('hangar', 'Shipyard Hall', -qHL * 0.5 + k * qHL * 0.5, -yD + 0.07, 0.06, 0.04, 0, { color: [0.56, 0.60, 0.62] });
+      Lo.rect('apron', 'Helipad', qHL * 0.7, -yD * 0.45, 0.025, 0.025, 0, { color: [0.36, 0.38, 0.36] });
+      const blvdN = -yD - 0.05;
+      Lo.road('arterial', `${cityName} Naval Base Rd`, [[-qHL - 0.1, blvdN], [qHL + 0.1, blvdN]]);
+      reserve = { u: 0, n: (blvdN + qN) / 2, hl: qHL + 0.06, hw: (qN - blvdN) / 2 };
+      landPt = [0, -yD * 0.5]; railPt = [0, -yD + 0.02]; blvd = [[-qHL - 0.1, blvdN], [qHL + 0.1, blvdN]];
+      infra.push({ kind: 'naval_base', name: `${cityName} Naval Base`, at: [0, 0.12] });
+    } else if (tier === 'marina') {
+      const mHL = 0.18 + rng() * 0.16, mD = 0.16 + rng() * 0.12;
+      Lo.rect('plaza', `${cityName} Waterfront`, 0, -0.035, mHL + 0.05, 0.035);
+      if (sea(0, mD)) {
+        Lo.rect('breakwater', 'Marina Mole', -mHL, 0.02 + mD / 2, mD / 2, 0.012, Math.PI / 2);
+        Lo.rect('breakwater', 'Marina Mole', -mHL * 0.2, 0.02 + mD, mHL * 0.8 + 0.012, 0.012);
+        Lo.rect('tower', 'Marina Light', mHL * 0.6, 0.02 + mD, 0.005, 0.005, 0, { color: [0.18, 0.56, 0.24] });
+      }
+      const nPont = 3 + Math.floor(rng() * 4), pl = mD * 0.78;
+      for (let k = 0; k < nPont; k++) {
+        const pu = -mHL + 0.04 + (k + 0.5) * ((mHL * 2 - 0.08) / nPont);
+        if (!sea(pu, pl * 0.6)) continue;
+        Lo.rect('marina', 'Pontoon', pu, pl / 2 + 0.004, pl / 2, 0.003, Math.PI / 2);
+        for (const e of [-1, 1]) for (let n = 0.014; n < pl; n += 0.011) {
+          if (rng() < 0.22) continue;
+          const bl = 0.005 + rng() * 0.007, bw = bl * 0.34;
+          Lo.rect('boat', 'Yacht', pu + e * (0.003 + 0.002 + bl), n, bl, bw, e > 0 ? 0 : Math.PI, { color: pick([[0.94, 0.94, 0.92], [0.92, 0.92, 0.94], [0.20, 0.30, 0.52], [0.86, 0.84, 0.78]]) });
+        }
+      }
+      Lo.rect('terminal', 'Yacht Club', mHL * 0.5, -0.09, 0.03, 0.018, 0, { color: [0.74, 0.62, 0.50] });
+      apron('Boatyard', -mHL * 0.55, -0.1, 0.07, 0.03, [0.50, 0.49, 0.46]);
+      for (let k = 0; k < 5; k++) Lo.rect('boat', 'Boat on Hardstand', -mHL * 0.55 - 0.05 + k * 0.025, -0.1, 0.009, 0.003, Math.PI / 2, { color: [0.92, 0.92, 0.90] });
+      Lo.rect('hangar', 'Boat Shed', -mHL * 0.55 + 0.11, -0.1, 0.03, 0.025, 0, { color: [0.62, 0.66, 0.70] });
+      Lo.rect('parking', 'Marina Parking', 0, -0.13, mHL * 0.4, 0.025);
+      reserve = { u: 0, n: -0.08, hl: mHL + 0.08, hw: 0.09 };
+      landPt = [0, -0.25]; railPt = null; blvd = [[-mHL - 0.1, -0.17], [mHL + 0.1, -0.17]];
+      Lo.road('collector', `${cityName} Marina Rd`, blvd);
+      infra.push({ kind: 'marina', name: `${cityName} Marina`, at: [0, 0.08] });
     } else if (tier === 'ferry_term') {
-      parks.push({ id: `ft_pr_${uid}`, cityId, kind: 'pier', name: `${cityName} Ferry Slip`, pts: mkRectPts(bx + ux * 0.14, by + uy * 0.14, ux, uy, nx, ny, 0.16, 0.042) });
-      parks.push({ id: `ft_tm_${uid}`, cityId, kind: 'terminal', name: `${cityName} Ferry Terminal`, color: [0.74, 0.78, 0.80], pts: mkRectPts(bx - ux * 0.05, by - uy * 0.05, nx, ny, -ux, -uy, 0.10, 0.032) });
-      roads.push({ id: `ft_rd_${uid}`, cityId, kind: 'collector', name: 'Ferry Terminal Rd', pts: [[+cx.toFixed(4), +cy.toFixed(4)], [+(bx - ux * 0.06).toFixed(4), +(by - uy * 0.06).toFixed(4)]] });
-      infra.push({ id: `inf_ft_${uid}`, cityId, kind: 'ferry_term', name: `${cityName} Ferry Terminal`, x: +(bx + ux * 0.05).toFixed(3), y: +(by + uy * 0.05).toFixed(3) });
+      const nS = 1 + Math.floor(rng() * 3);
+      for (let k = 0; k < nS; k++) {
+        const su = (k - (nS - 1) / 2) * 0.12, sl = 0.1 + rng() * 0.06;
+        Lo.rect('pier', `Ferry Slip ${k + 1}`, su, sl / 2, sl / 2, 0.012, Math.PI / 2);
+        const fhl = 0.045 + rng() * 0.04, fhw = 0.011 + rng() * 0.007;
+        if (rng() < 0.75 && sea(su + 0.012 + 0.006 + fhw, fhl + 0.01)) Lo.rect('ship_ferry', 'Ferry', su + 0.012 + 0.006 + fhw, 0.012 + fhl, fhl, fhw, Math.PI / 2, { color: pick([[0.92, 0.93, 0.95], [0.16, 0.36, 0.62], [0.72, 0.16, 0.14]]) });
+      }
+      Lo.rect('terminal', `${cityName} Ferry Terminal`, 0, -0.045, 0.08 + nS * 0.02, 0.026, 0, { color: [0.74, 0.78, 0.80] });
+      Lo.rect('carlot', 'Vehicle Staging Lanes', 0, -0.11, 0.07 + nS * 0.03, 0.03, 0, { color: [0.28, 0.29, 0.31], uvScale: [(0.14 + nS * 0.06) / 0.0036, 0.06 / 0.012] });
+      reserve = { u: 0, n: -0.06, hl: 0.16 + nS * 0.05, hw: 0.1 };
+      landPt = [0, -0.22]; railPt = null; blvd = null;
+      infra.push({ kind: 'ferry_term', name: `${cityName} Ferry Terminal`, at: [0, 0.05] });
     }
 
-    return { parks, roads, infra, px: bx, py: by };
+    const em = Lo.emit(bx, by, ang, `pt_${uid}`, cityId);
+    parks.push(...em.parks); roads.push(...em.roads);
+    for (const f of infra) { const [x, y] = toW(f.at[0], f.at[1]); f.id = `inf_${f.kind}_${uid}`; f.cityId = cityId; f.x = +x.toFixed(3); f.y = +y.toFixed(3); delete f.at; }
+    const W2 = p => p && toW(p[0], p[1]);
+    if (!noSpur) {
+      if (railPt && (tier === 'port_major' || tier === 'naval_base')) {
+        const [rx, ry] = W2(railPt), t = spurTo || [cx, cy];
+        roads.push({ id: `pt_rl_${uid}`, cityId, kind: 'rail', name: `${cityName} Port Rail Spur`, pts: [[+t[0].toFixed(4), +t[1].toFixed(4)], [+rx.toFixed(4), +ry.toFixed(4)]] });
+      } else if (tier === 'ferry_term' || tier === 'marina') {
+        const [rx, ry] = toW(0, -0.15);
+        roads.push({ id: `pt_rd_${uid}`, cityId, kind: 'collector', name: `${cityName} ${tier === 'marina' ? 'Marina' : 'Ferry Terminal'} Rd`, pts: [[+cx.toFixed(4), +cy.toFixed(4)], [+rx.toFixed(4), +ry.toFixed(4)]] });
+      }
+    }
+    return {
+      parks, roads, infra, districts: [], px: bx, py: by, seaward: [sx, sy],
+      landPt: W2(landPt), railPt: W2(railPt), blvd: blvd ? blvd.map(W2) : null,
+      reserve: reserve ? (() => { const [rx, ry] = toW(reserve.u, reserve.n); return { cx: rx, cy: ry, ux: Ux, uy: Uy, hl: reserve.hl, hw: reserve.hw }; })() : null
+    };
   }
 
   function generateDam(opts) {
@@ -1070,6 +1703,23 @@
     return { nodes, edges, findOrAddNode, addSegment, addPolyline, pruneDisconnected, toRoads };
   }
 
+  /* Sutherland–Hodgman clip of a convex polygon by the half-plane ax·x + ay·y <= b.
+     Every vertex carries e = tag of the edge leaving it (the neighbouring seed index, or -1 for the frame). */
+  function clipHalfPlane(poly, ax, ay, b, tag) {
+    const out = [], n = poly.length;
+    for (let k = 0; k < n; k++) {
+      const P = poly[k], Q = poly[(k + 1) % n];
+      const fp = ax * P.x + ay * P.y - b, fq = ax * Q.x + ay * Q.y - b;
+      const pin = fp <= 0, qin = fq <= 0;
+      if (pin) out.push({ x: P.x, y: P.y, e: P.e });
+      if (pin !== qin) {
+        const t = fp / (fp - fq);
+        out.push({ x: P.x + (Q.x - P.x) * t, y: P.y + (Q.y - P.y) * t, e: pin ? tag : P.e });
+      }
+    }
+    return out;
+  }
+
   function generateCity(opts) {
     const preset = CITY_PRESETS[opts.preset] || CITY_PRESETS.us_metro;
     const {
@@ -1079,7 +1729,6 @@
       detail = 'full',
       seed = 101,
       paintTerrain = true,
-      includePiers = true,
       includePort = opts.includePiers !== false,
       includeStation = true,
       includeMetro = size === 'city' || size === 'metro' || size === 'megacity',
@@ -1095,10 +1744,12 @@
       windDeg = 270,
       land, sdfBil, elevL, EW, EH, W, H, rivers = [], cityName = 'City'
     } = opts;
+    void density;
 
     const rng = mulberry32(seed + Math.round(cx * 31 + cy * 17));
     const sizeMap = { hamlet: 0.85, town: 1.6, small: 2.8, city: 4.6, metro: 7.2, megacity: 10.5 };
     const radius = (sizeMap[size] || 4.6) * sizeScale;
+    const big = size === 'city' || size === 'metro' || size === 'megacity';
 
     const isLand = (x, y) => x >= 1 && y >= 1 && x < W - 1 && y < H - 1 && (sdfBil ? sdfBil(x, y) > 0.30 : !!land[Math.floor(y) * W + Math.floor(x)]);
     const elevAt = (x, y) => elevL ? elevL[Math.max(0, Math.min(EH - 1, Math.floor(y * 0.5))) * EW + Math.max(0, Math.min(EW - 1, Math.floor(x * 0.5)))] : 128;
@@ -1123,7 +1774,7 @@
       return false;
     };
 
-    /* Organic lobate footprint */
+    /* ---------- Organic lobate footprint (star-shaped about the centre) ---------- */
     const nArms = 3 + Math.floor(rng() * 3);
     const armAngles = [];
     for (let i = 0; i < nArms; i++) armAngles.push((i / nArms) * Math.PI * 2 + (rng() - 0.5) * 0.7);
@@ -1140,200 +1791,252 @@
       const base = 0.72 + sprawl * 0.22;
       return radius * Math.max(0.38, base + irregularity * (arm * 0.55 + harm) - wedge);
     };
-    const inFootprint = (x, y) => {
-      const dx = x - cx, dy = y - cy, d = Math.hypot(dx, dy);
-      if (d > radius * 1.45) return false;
-      const th = Math.atan2(dy, dx);
-      const n = (Math.sin(x * 1.7 + y * 1.3 + seed) * 0.08 + Math.cos(x * 0.8 - y * 1.9) * 0.06) * irregularity * radius;
-      return d <= footprintRadius(th) + n;
-    };
+    /* ---------- Port first: its site is fixed by the coast, and the built-up area reaches out to it ---------- */
+    let port = null;
+    if (includePort && sdfBil && size !== 'hamlet') {
+      const pTier = big ? 'port_major' : size === 'small' ? 'ferry_term' : 'marina';
+      const pr = generatePort({ cx, cy, radius, cityId, cityName, tier: pTier, sdfBil, seed, maxDist: radius * 1.35, noSpur: true });
+      if (pr.infra.length && pr.reserve && pr.landPt) port = pr;
+    }
+    const portAng = port ? Math.atan2(port.landPt[1] - cy, port.landPt[0] - cx) : 0;
+    const portDist = port ? Math.hypot(port.landPt[0] - cx, port.landPt[1] - cy) : 0;
 
-    const footprintPts = [];
-    for (let k = 0; k < 44; k++) {
-      const th = (k / 44) * Math.PI * 2;
-      const r = footprintRadius(th);
-      let fx = cx + Math.cos(th) * r, fy = cy + Math.sin(th) * r;
-      if (!isLand(fx, fy)) {
-        for (let f = 0.9; f >= 0.15; f -= 0.12) {
-          const tx = cx + Math.cos(th) * r * f, ty = cy + Math.sin(th) * r * f;
-          if (isLand(tx, ty)) { fx = tx; fy = ty; break; }
+    const NF = 72, footprintPts = [], fpR = [];
+    for (let k = 0; k < NF; k++) {
+      const th = (k / NF) * Math.PI * 2;
+      let r = footprintRadius(th);
+      if (port) {
+        const d = Math.atan2(Math.sin(th - portAng), Math.cos(th - portAng));
+        if (Math.abs(d) < 0.55) {
+          const tgt = (portDist + 0.4) * (1 - 0.45 * (d / 0.55) ** 2);
+          if (tgt > r) { r = tgt; while (r > 0.4 && !isLand(cx + Math.cos(th) * r, cy + Math.sin(th) * r)) r -= 0.05; }
         }
       }
-      footprintPts.push([+fx.toFixed(4), +fy.toFixed(4)]);
+      if (!isLand(cx + Math.cos(th) * r, cy + Math.sin(th) * r)) {
+        for (let f = 0.9; f >= 0.15; f -= 0.08) {
+          if (isLand(cx + Math.cos(th) * r * f, cy + Math.sin(th) * r * f)) { r *= f; break; }
+        }
+      }
+      fpR.push(r);
+      footprintPts.push([+(cx + Math.cos(th) * r).toFixed(4), +(cy + Math.sin(th) * r).toFixed(4)]);
     }
+    const fpRadiusAt = th => {
+      let t = th / (Math.PI * 2); t -= Math.floor(t);
+      const f = t * NF, i0 = Math.floor(f) % NF, w = f - Math.floor(f);
+      return fpR[i0] * (1 - w) + fpR[(i0 + 1) % NF] * w;
+    };
+    const inFootprint = (x, y) => {
+      const dx = x - cx, dy = y - cy;
+      return Math.hypot(dx, dy) <= fpRadiusAt(Math.atan2(dy, dx)) * 0.999;
+    };
 
     const extraRoads = [], parks = [], districts = [], infra = [];
     let rid = 1;
 
-    /* ---------- Dispersed Multi-Instance Organic Zones & Sub-Centers ---------- */
-    const seeds = [];
-    const subCenters = [];
+    /* reserved boxes (port, landmarks, parks): street grids stop at their edge, a ring road runs along it */
+    const reserved = [];
+    const inBox = (r, x, y, pad) => {
+      const dx = x - r.cx, dy = y - r.cy;
+      return Math.abs(dx * r.ux + dy * r.uy) <= r.hl + pad && Math.abs(-dx * r.uy + dy * r.ux) <= r.hw + pad;
+    };
+    const resHit = (x, y, pad = 0) => { for (const r of reserved) if (inBox(r, x, y, pad)) return true; return false; };
+    const resInside = (x, y) => resHit(x, y, -2e-4);
+
+    if (port) {
+      reserved.push(port.reserve);
+      parks.push(...port.parks); infra.push(...port.infra);
+      for (const r of port.roads) if (r.kind === 'rail') extraRoads.push(r);
+    }
+
+    /* ---------- District seeds ---------- */
+    const seeds = [], subCenters = [];
     const ang0 = (rng() - 0.5) * (0.25 + imperfection * 0.65);
-    const addSeed = (sx, sy, zone, name, rotAng, weight = 1.0) => {
-      if (isLand(sx, sy)) seeds.push({ x: sx, y: sy, zone, name, ang: rotAng, weight });
+    const minSep = radius * 0.16;
+    const addSeed = (sx, sy, zone, name, rotAng, weight = 1.0, force = false) => {
+      if (!isLand(sx, sy) || !inFootprint(sx, sy)) return false;
+      if (!force) for (const s of seeds) if (Math.hypot(s.x - sx, s.y - sy) < minSep) return false;
+      seeds.push({ x: sx, y: sy, zone, name, ang: rotAng, weight });
+      return true;
     };
 
-    addSeed(cx, cy, 'cbd', `${cityName} Downtown`, ang0, 0.85);
+    addSeed(cx, cy, 'cbd', `${cityName} Downtown`, ang0, 0.85, true);
+    if (port && port.landPt) {
+      const pa = Math.atan2(-port.seaward[0], port.seaward[1]);
+      /* walk from the docks toward the centre until the seed sits on land inside the built-up area */
+      const [lx, ly] = port.landPt, dl = Math.hypot(cx - lx, cy - ly) || 1;
+      for (let k = 0; k < 14; k++) {
+        const t = Math.min(0.85, (k * 0.12) / dl);
+        if (addSeed(lx + (cx - lx) * t, ly + (cy - ly) * t, 'port', port.infra[0].kind === 'port_major' ? 'Harbourside Docks' : 'Waterfront', pa, 0.95, true)) break;
+      }
+    }
     if (historic > 0.15) {
       const ha = ang0 + (rng() - 0.5) * 1.5;
       addSeed(cx + Math.cos(ha) * radius * 0.26, cy + Math.sin(ha) * radius * 0.26, 'historic', 'Old Quarter', ha, 0.9);
     }
     if (includeStation) {
       const sa = ang0 + Math.PI * 0.55;
-      addSeed(cx + Math.cos(sa) * radius * 0.34, cy + Math.sin(sa) * radius * 0.34, 'transit', 'Station Quarter', ang0, 0.85);
+      addSeed(cx + Math.cos(sa) * radius * 0.34, cy + Math.sin(sa) * radius * 0.34, 'transit', 'Station Quarter', ang0, 0.9);
     }
-
-    /* Secondary business / commercial sub-centers along radial arms */
     const nSub = (size === 'small') ? 1 : (size === 'city') ? 2 : (size === 'metro' || size === 'megacity') ? 3 : 0;
     const subNames = ['Midtown Plaza', 'Westgate Center', 'Northpoint', 'Bayfront Hub'];
     for (let i = 0; i < nSub; i++) {
       const sa = armAngles[i % armAngles.length] + (rng() - 0.5) * 0.25;
       const sr = radius * (0.44 + rng() * 0.18);
       const sx = cx + Math.cos(sa) * sr, sy = cy + Math.sin(sa) * sr;
-      if (isLand(sx, sy)) {
-        subCenters.push([+sx.toFixed(3), +sy.toFixed(3)]);
-        addSeed(sx, sy, 'commercial', subNames[i % subNames.length], ang0 + (rng() - 0.5) * 0.5, 0.92);
-      }
+      if (addSeed(sx, sy, 'commercial', subNames[i % subNames.length], ang0 + (rng() - 0.5) * 0.5, 0.95)) subCenters.push([+sx.toFixed(3), +sy.toFixed(3)]);
     }
-
-    if (size === 'city' || size === 'metro' || size === 'megacity') {
+    if (big) {
       const ca = ang0 - Math.PI * 0.68;
-      addSeed(cx + Math.cos(ca) * radius * 0.38, cy + Math.sin(ca) * radius * 0.38, 'civic', 'University & Civic', ang0 + 0.18, 0.9);
+      addSeed(cx + Math.cos(ca) * radius * 0.38, cy + Math.sin(ca) * radius * 0.38, 'civic', 'University & Civic', ang0 + 0.18, 0.95);
     }
-
-    /* Multiple dispersed Industrial pockets along outskirts/rivers/rail */
     const nInd = industrial > 0.1 ? (industrial > 0.55 && radius > 3.5 ? 2 : 1) : 0;
     const indNames = ['Railside Industrial', 'Eastport Logistics'];
     for (let i = 0; i < nInd; i++) {
       const ia = ang0 + Math.PI * (0.85 + i * 0.65);
-      addSeed(cx + Math.cos(ia) * radius * 0.68, cy + Math.sin(ia) * radius * 0.68, 'industrial', indNames[i % indNames.length], ang0 + i * 0.25, 0.95);
+      addSeed(cx + Math.cos(ia) * radius * 0.66, cy + Math.sin(ia) * radius * 0.66, 'industrial', indNames[i % indNames.length], ang0 + i * 0.25, 1.0);
     }
-
-    /* Multiple dispersed Midrise / Asian / Commercial neighborhoods */
-    const midNames = ['Midtown', 'Westbrook', 'Eastgate', 'Northside', 'Southbank'];
-    const nMid = size === 'hamlet' || size === 'town' ? 1 : size === 'small' ? 2 : size === 'city' ? 4 : 5;
+    const midNames = ['Midtown', 'Westbrook', 'Eastgate', 'Northside', 'Southbank', 'Lakeside'];
+    const nMid = size === 'hamlet' || size === 'town' ? 1 : size === 'small' ? 2 : size === 'city' ? 4 : 6;
     for (let i = 0; i < nMid; i++) {
       const ma = ang0 + (i / nMid) * Math.PI * 2 + 0.35 + (rng() - 0.5) * 0.3;
       const dAng = style === 'grid' && rng() > imperfection ? ang0 : ang0 + (rng() - 0.5) * imperfection * 0.95;
       const z = (i % 3 === 1 && style !== 'asian') ? 'commercial' : (style === 'asian' ? 'asian' : 'midrise');
-      addSeed(cx + Math.cos(ma) * radius * (0.38 + rng() * 0.18), cy + Math.sin(ma) * radius * (0.38 + rng() * 0.18), z, midNames[i % midNames.length], dAng, 1.0);
+      const md = radius * (0.36 + rng() * 0.18);
+      addSeed(cx + Math.cos(ma) * md, cy + Math.sin(ma) * md, z, midNames[i % midNames.length], dAng, 1.0);
     }
-
-    /* Multiple dispersed Residential suburbs in outer lobes */
-    const resNames = ['Cedar Heights', 'Oakwood', 'Bayview', 'Meadowbrook', 'Riverside', 'Highland Park', 'Elmwood', 'Sunnyside'];
-    const nRes = size === 'hamlet' ? 0 : size === 'town' ? 2 : size === 'small' ? 3 : size === 'city' ? 6 : 8;
+    const resNames = ['Cedar Heights', 'Oakwood', 'Bayview', 'Meadowbrook', 'Riverside', 'Highland Park', 'Elmwood', 'Sunnyside', 'Fairview', 'Willowdale'];
+    const nRes = size === 'hamlet' ? 1 : size === 'town' ? 3 : size === 'small' ? 4 : size === 'city' ? 7 : 10;
     for (let i = 0; i < nRes; i++) {
       const ra = (i / nRes) * Math.PI * 2 + (rng() - 0.5) * 0.4;
-      const rDist = radius * (0.64 + sprawl * 0.20 + (rng() - 0.5) * 0.1);
+      const rDist = Math.min(fpRadiusAt(ra) * 0.82, radius * (0.62 + sprawl * 0.2 + (rng() - 0.5) * 0.1));
       addSeed(cx + Math.cos(ra) * rDist, cy + Math.sin(ra) * rDist, 'residential', resNames[i % resNames.length], ang0 + (rng() - 0.5) * 1.25, 1.05);
     }
 
-    /* Organic perturbed-distance polygon extraction (non-square, non-straight boundaries!) */
-    const nGrid = 44;
-    const gx0 = cx - radius * 1.45, gy0 = cy - radius * 1.45, gStep = (radius * 2.9) / nGrid;
-    const ownerGrid = new Int16Array(nGrid * nGrid).fill(-1);
-    const orgDist = (x, y, s) => {
-      const n = (Math.sin(x * 1.9 + s.x) * 0.5 + Math.cos(y * 1.7 - s.y) * 0.5) * (0.16 + irregularity * 0.18) * radius;
-      return (Math.hypot(x - s.x, y - s.y) + n) / (s.weight || 1.0);
-    };
-    for (let gy = 0; gy < nGrid; gy++) for (let gx = 0; gx < nGrid; gx++) {
-      const x = gx0 + (gx + 0.5) * gStep, y = gy0 + (gy + 0.5) * gStep;
-      if (!inFootprint(x, y) || !isLand(x, y)) continue;
-      let bi = -1, bd = 1e9;
-      for (let s = 0; s < seeds.length; s++) {
-        const d = orgDist(x, y, seeds[s]);
-        if (d < bd) { bd = d; bi = s; }
+    /* ---------- Exact, non-overlapping partition: power diagram clipped to the footprint ----------
+       Shared borders are wiggled identically from both sides, so neighbouring districts meet exactly. */
+    const BOX = radius * 1.75;
+    const Wt = seeds.map(s => (s.weight - 1) * radius * radius * 0.3);
+    const cells = seeds.map((si, i) => {
+      let poly = [{ x: cx - BOX, y: cy - BOX, e: -1 }, { x: cx + BOX, y: cy - BOX, e: -1 }, { x: cx + BOX, y: cy + BOX, e: -1 }, { x: cx - BOX, y: cy + BOX, e: -1 }];
+      for (let j = 0; j < seeds.length && poly.length >= 3; j++) {
+        if (j === i) continue;
+        const sj = seeds[j];
+        poly = clipHalfPlane(poly, 2 * (sj.x - si.x), 2 * (sj.y - si.y), (sj.x * sj.x + sj.y * sj.y) - (si.x * si.x + si.y * si.y) + Wt[i] - Wt[j], j);
       }
-      ownerGrid[gy * nGrid + gx] = bi;
-    }
-
-    for (let s = 0; s < seeds.length; s++) {
-      const pts = [];
-      let sx = 0, sy = 0, scnt = 0;
-      for (let gy = 0; gy < nGrid; gy++) for (let gx = 0; gx < nGrid; gx++) {
-        if (ownerGrid[gy * nGrid + gx] === s) { sx += gx0 + (gx + 0.5) * gStep; sy += gy0 + (gy + 0.5) * gStep; scnt++; }
-      }
-      if (scnt < 2) continue;
-      const ocx = sx / scnt, ocy = sy / scnt;
-      const nRays = 24;
-      for (let k = 0; k < nRays; k++) {
-        const th = (k / nRays) * Math.PI * 2;
-        const ux = Math.cos(th), uy = Math.sin(th);
-        let bestR = gStep * 0.6;
-        for (let r = gStep * 0.5; r <= radius * 1.5; r += gStep * 0.45) {
-          const px = ocx + ux * r, py = ocy + uy * r;
-          const gx = Math.floor((px - gx0) / gStep), gy = Math.floor((py - gy0) / gStep);
-          if (gx < 0 || gy < 0 || gx >= nGrid || gy >= nGrid || ownerGrid[gy * nGrid + gx] !== s) break;
-          bestR = r;
+      return poly;
+    });
+    const wig = (A, B, i, j) => {
+      const lo = Math.min(i, j), hi = Math.max(i, j), flip = i > j;
+      const Pp = flip ? B : A, Qq = flip ? A : B;
+      const dx = Qq.x - Pp.x, dy = Qq.y - Pp.y, len = Math.hypot(dx, dy);
+      const out = [[Pp.x, Pp.y]];
+      if (len > 1e-6) {
+        const n = Math.max(2, Math.min(28, Math.round(len / 0.09)));
+        const nx = -dy / len, ny = dx / len;
+        const ph1 = hash2(lo * 131 + seed, hi * 977 + 7) * 6.283, ph2 = hash2(hi * 31 + seed, lo * 17 + 3) * 6.283;
+        const amp = Math.min(len * 0.09, radius * 0.035, 0.16) * (0.45 + irregularity * 0.8);
+        for (let k = 1; k < n; k++) {
+          const t = k / n, tap = Math.sin(Math.PI * t);
+          const o = amp * tap * (Math.sin(t * Math.PI * 2 + ph1) * 0.65 + Math.sin(t * Math.PI * 5 + ph2) * 0.35);
+          out.push([Pp.x + dx * t + nx * o, Pp.y + dy * t + ny * o]);
         }
-        pts.push([+(ocx + ux * bestR).toFixed(4), +(ocy + uy * bestR).toFixed(4)]);
       }
-      if (pts.length >= 3) {
-        districts.push({
-          id: `dist_${seed}_${cityId || 'c'}_${s}`,
-          cityId, name: seeds[s].name, zone: seeds[s].zone, style: seeds[s].zone,
-          ang: seeds[s].ang,
-          pts
-        });
+      out.push([Qq.x, Qq.y]);
+      if (flip) out.reverse();
+      return out;
+    };
+    const lin = (A, B) => {
+      const n = Math.max(1, Math.ceil(Math.hypot(B.x - A.x, B.y - A.y) / 0.1)), out = [];
+      for (let k = 0; k <= n; k++) out.push([A.x + (B.x - A.x) * k / n, A.y + (B.y - A.y) * k / n]);
+      return out;
+    };
+    const clampPt = ([x, y]) => {
+      const dx = x - cx, dy = y - cy, d = Math.hypot(dx, dy);
+      if (d < 1e-9) return [x, y];
+      const R = fpRadiusAt(Math.atan2(dy, dx));
+      return d > R ? [cx + dx / d * R, cy + dy / d * R] : [x, y];
+    };
+    const seams = [], kept = new Set();
+    cells.forEach((poly, i) => {
+      if (poly.length < 3) return;
+      const raw = [];
+      for (let k = 0; k < poly.length; k++) {
+        const A = poly[k], B = poly[(k + 1) % poly.length];
+        const seg = A.e >= 0 ? wig(A, B, i, A.e) : lin(A, B);
+        if (A.e > i) seams.push({ i, j: A.e, pts: seg });
+        for (let q = 0; q < seg.length - 1; q++) raw.push(seg[q]);
       }
-    }
+      const pts = [];
+      for (const p of raw) {
+        const c = clampPt(p), l = pts[pts.length - 1];
+        if (!l || Math.hypot(l[0] - c[0], l[1] - c[1]) > 0.003) pts.push(c);
+      }
+      if (pts.length > 2 && Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]) <= 0.003) pts.pop();
+      if (pts.length < 3 || polyArea(pts) < 0.03) return;
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      for (const p of pts) { if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; }
+      let tot = 0, ln = 0;
+      for (let a = 0; a < 9; a++) for (let b = 0; b < 9; b++) {
+        const x = x0 + (x1 - x0) * (a + 0.5) / 9, y = y0 + (y1 - y0) * (b + 0.5) / 9;
+        if (!pointInPoly(x, y, pts)) continue;
+        tot++; if (isLand(x, y)) ln++;
+      }
+      if (!tot || ln / tot < 0.12) return;
+      kept.add(i);
+      districts.push({
+        id: `dist_${seed}_${cityId || 'c'}_${i}`, cityId, name: seeds[i].name, zone: seeds[i].zone, style: seeds[i].zone,
+        ang: seeds[i].ang, ground: true, _lm: 0,
+        pts: pts.map(p => [+p[0].toFixed(4), +p[1].toFixed(4)])
+      });
+    });
 
-    /* ---------- Build Connected Street Network on Planar Graph ---------- */
+    /* ---------- Connected street network on a planar graph ---------- */
     const graph = createRoadGraph();
     const mkName = (kind, i) => {
       if (kind === 'highway') return `${cityName} Beltway`;
       if (style === 'european') return EU_NAMES[i % EU_NAMES.length];
       return `${STREET_NAMES_A[Math.floor(rng() * STREET_NAMES_A.length)]} ${STREET_NAMES_B[Math.floor(rng() * STREET_NAMES_B.length)]}`;
     };
-
-    const traceRoad = (pts, kind, name, shield = '', segOpts = {}) => {
-      let cur = [];
-      const allowRiver = (kind === 'highway' || kind === 'arterial' || kind === 'rail' || kind === 'metro');
-      for (let i = 0; i < pts.length; i++) {
-        const [x, y] = pts[i];
-        const ok = isLand(x, y) && (allowRiver || (inFootprint(x, y) && !hitsRiver(x, y) && slopeOk(x, y)));
-        if (ok) cur.push([x, y]);
-        else {
-          if (cur.length >= 2) graph.addPolyline(cur, kind, name || mkName(kind, rid++), shield, segOpts);
-          cur = [];
+    const predStreet = (x, y) => isLand(x, y) && inFootprint(x, y) && !hitsRiver(x, y) && slopeOk(x, y) && !resInside(x, y);
+    const predMajor = (x, y) => isLand(x, y) && !resInside(x, y);
+    /* add a polyline, clipped to a polygon (its district) and to where pred holds; transitions are exact */
+    const addClipped = (pts, kind, name, poly, pred, shield = '', segOpts = {}) => {
+      const nm = name || mkName(kind, rid++);
+      for (let k = 1; k < pts.length; k++) {
+        const x0 = pts[k - 1][0], y0 = pts[k - 1][1], x1 = pts[k][0], y1 = pts[k][1];
+        const ivs = poly ? segInsideIntervals(x0, y0, x1, y1, poly) : [[0, 1]];
+        for (const [ta, tb] of ivs) {
+          const ax = x0 + (x1 - x0) * ta, ay = y0 + (y1 - y0) * ta, bx = x0 + (x1 - x0) * tb, by = y0 + (y1 - y0) * tb;
+          for (const pc of splitByPred(ax, ay, bx, by, pred)) graph.addSegment(pc[0], pc[1], pc[2], pc[3], kind, nm, shield, segOpts);
         }
       }
-      if (cur.length >= 2) graph.addPolyline(cur, kind, name || mkName(kind, rid++), shield, segOpts);
     };
 
     const rootNode = graph.findOrAddNode(cx, cy, 0.03).ni;
     const rootNodes = [rootNode];
 
-    /* Step A: Connected Backbone (Radials through SubCenters + Concentric Organic Rings + Waterfront Quays) */
+    /* Backbone geometry first (also used to keep landmarks off the main roads) */
+    const backbone = [];
     const nRad = size === 'hamlet' ? 4 : size === 'town' ? 5 : 7;
     const radAngles = [];
     for (let i = 0; i < nRad; i++) radAngles.push(ang0 + (i / nRad) * Math.PI * 2 + (rng() - 0.5) * 0.22);
     for (const sc of subCenters) radAngles.push(Math.atan2(sc[1] - cy, sc[0] - cx));
-
-    for (let rIdx = 0; rIdx < radAngles.length; rIdx++) {
-      const th = radAngles[rIdx];
-      const maxR = footprintRadius(th) * 0.98;
-      const pts = [[cx, cy]];
-      const steps = 10;
-      for (let s = 1; s <= steps; s++) {
-        const f = s / steps;
-        const curve = Math.sin(f * Math.PI + rIdx) * 0.08 * irregularity;
+    radAngles.forEach((th, rIdx) => {
+      const maxR = fpRadiusAt(th) * 0.98, pts = [[cx, cy]];
+      for (let s = 1; s <= 12; s++) {
+        const f = s / 12, curve = Math.sin(f * Math.PI + rIdx) * 0.08 * irregularity;
         pts.push([cx + Math.cos(th + curve) * maxR * f, cy + Math.sin(th + curve) * maxR * f]);
       }
-      traceRoad(pts, 'arterial', mkName('arterial', rIdx));
-    }
-
-    /* Concentric organic ring roads */
-    const ringFracs = size === 'hamlet' ? [] : size === 'town' ? [0.55] : size === 'small' ? [0.38, 0.78] : [0.30, 0.58, 0.84];
-    for (let rf = 0; rf < ringFracs.length; rf++) {
-      const frac = ringFracs[rf];
-      const isBeltway = (rf === ringFracs.length - 1 && (size === 'city' || size === 'metro' || size === 'megacity'));
-      const rPts = footprintPts.map(([x, y]) => [cx + (x - cx) * frac, cy + (y - cy) * frac]);
+      backbone.push({ pts, kind: 'arterial', name: mkName('arterial', rIdx), shield: '' });
+    });
+    const ringFracs = size === 'hamlet' ? [] : size === 'town' ? [0.55] : size === 'small' ? [0.38, 0.78] : [0.30, 0.58, 0.86];
+    ringFracs.forEach((frac, rf) => {
+      const isBeltway = rf === ringFracs.length - 1 && big;
+      const rPts = fpR.map((r, k) => { const th = (k / NF) * Math.PI * 2; return [cx + Math.cos(th) * r * frac, cy + Math.sin(th) * r * frac]; });
       rPts.push(rPts[0]);
-      traceRoad(rPts, isBeltway ? 'highway' : 'arterial', isBeltway ? `${cityName} Beltway` : `${cityName} Ring Rd`, isBeltway ? `V-${Math.floor(rng() * 90 + 10)}` : '');
-    }
-
-    /* Riverfront embankment quays connected to nearest arterial */
+      backbone.push({ pts: rPts, kind: isBeltway ? 'highway' : 'arterial', name: isBeltway ? `${cityName} Beltway` : `${cityName} Ring Rd`, shield: isBeltway ? `V-${Math.floor(rng() * 90 + 10)}` : '', ring: frac });
+    });
+    const quays = [];
     for (const rv of nearRivers) {
       const off = rv.width * 0.65 + 0.16;
       for (const side of [-1, 1]) {
@@ -1342,128 +2045,227 @@
           const p = rv.pts[i], a = rv.pts[Math.max(0, i - 1)], b = rv.pts[Math.min(rv.pts.length - 1, i + 1)];
           const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
           const qx = p[0] + (-dy / l) * off * side, qy = p[1] + (dx / l) * off * side;
-          if (Math.hypot(qx - cx, qy - cy) < radius * 1.1 && isLand(qx, qy)) qPts.push([qx, qy]);
+          if (Math.hypot(qx - cx, qy - cy) < radius * 1.1) qPts.push([qx, qy]);
         }
-        if (qPts.length >= 2) {
-          traceRoad(qPts, 'collector', `${cityName} River Quay`);
-          rootNodes.push(graph.findOrAddNode(qPts[0][0], qPts[0][1], 0.05).ni);
-        }
+        if (qPts.length >= 2) quays.push(qPts);
       }
     }
+    const seamLines = seams.filter(s => kept.has(s.i) && kept.has(s.j));
 
-    /* Step B: Connected District Neighborhood Grids (snapping cleanly into bounding arterials/rings!) */
-    for (const D of districts) {
-      const dPts = D.pts;
-      let dx0 = 1e9, dy0 = 1e9, dx1 = -1e9, dy1 = -1e9, dcx = 0, dcy = 0;
-      for (const p of dPts) {
-        if (p[0] < dx0) dx0 = p[0]; if (p[0] > dx1) dx1 = p[0];
-        if (p[1] < dy0) dy0 = p[1]; if (p[1] > dy1) dy1 = p[1];
-        dcx += p[0]; dcy += p[1];
+    /* spatial hash of every planned road line, for landmark clearance tests */
+    const LH = 0.25, lineHash = new Map();
+    const hashLine = pts => {
+      for (let k = 1; k < pts.length; k++) {
+        const a = pts[k - 1], b = pts[k];
+        const gx0 = Math.floor((Math.min(a[0], b[0]) - 0.05) / LH), gx1 = Math.floor((Math.max(a[0], b[0]) + 0.05) / LH);
+        const gy0 = Math.floor((Math.min(a[1], b[1]) - 0.05) / LH), gy1 = Math.floor((Math.max(a[1], b[1]) + 0.05) / LH);
+        for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) {
+          const key = gx * 65536 + gy;
+          let arr = lineHash.get(key);
+          if (!arr) { arr = []; lineHash.set(key, arr); }
+          arr.push([a[0], a[1], b[0], b[1]]);
+        }
       }
-      dcx /= dPts.length; dcy /= dPts.length;
-      const dRad = Math.max(Math.hypot(dx1 - dx0, dy1 - dy0) * 0.58, 0.55);
+    };
+    for (const b of backbone) hashLine(b.pts);
+    for (const s of seamLines) hashLine(s.pts);
+    for (const q of quays) hashLine(q);
+    const nearLine = (x, y, m) => {
+      const arr = lineHash.get(Math.floor(x / LH) * 65536 + Math.floor(y / LH));
+      if (!arr) return false;
+      for (const s of arr) if (segDistSq(x, y, s[0], s[1], s[2], s[3]) < m * m) return true;
+      return false;
+    };
+
+    /* ---------- Landmarks: each gets its own clear site inside one district ---------- */
+    const fits = box => {
+      for (let a = -1; a <= 1.0001; a += 0.25) for (let b = -1; b <= 1.0001; b += 0.5) {
+        const x = box.cx + box.ux * box.hl * a - box.uy * box.hw * b, y = box.cy + box.uy * box.hl * a + box.ux * box.hw * b;
+        if (!isLand(x, y) || !inFootprint(x, y) || hitsRiver(x, y) || resHit(x, y, 0.025) || nearLine(x, y, 0.03) || !slopeOk(x, y)) return false;
+      }
+      return true;
+    };
+    const boxOf = (res, ox, oy, rot, pad) => {
+      const ux = Math.cos(rot), uy = Math.sin(rot);
+      let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9;
+      const acc = p => { const dx = p[0] - ox, dy = p[1] - oy, a = dx * ux + dy * uy, b = -dx * uy + dy * ux; if (a < a0) a0 = a; if (a > a1) a1 = a; if (b < b0) b0 = b; if (b > b1) b1 = b; };
+      for (const P of res.parks || []) for (const p of P.pts) acc(p);
+      for (const R of res.roads || []) for (const p of R.pts) acc(p);
+      const am = (a0 + a1) / 2, bm = (b0 + b1) / 2;
+      return { cx: ox + ux * am - uy * bm, cy: oy + uy * am + ux * bm, ux, uy, hl: (a1 - a0) / 2 + pad, hw: (b1 - b0) / 2 + pad };
+    };
+    const centroid = pts => { let x = 0, y = 0; for (const p of pts) { x += p[0]; y += p[1]; } return [x / pts.length, y / pts.length]; };
+    const landmarks = [];
+    const placeLandmark = (zones, make, ringKind = 'collector', pad = 0.01) => {
+      const cands = [];
+      zones.forEach((z, zi) => { for (const D of districts) if (D.zone === z) cands.push({ D, zi }); });
+      cands.sort((a, b) => (a.D._lm - b.D._lm) || (a.zi - b.zi));
+      for (const { D } of cands) {
+        const c = centroid(D.pts);
+        for (const r of [0, 0.1, 0.2, 0.32, 0.45, 0.6, 0.8]) {
+          const nA = r === 0 ? 1 : 8, a0 = rng() * 6.283;
+          for (let k = 0; k < nA; k++) {
+            const x = c[0] + Math.cos(a0 + (k / nA) * 6.283) * r, y = c[1] + Math.sin(a0 + (k / nA) * 6.283) * r;
+            if (!pointInPoly(x, y, D.pts)) continue;
+            for (const rot of [D.ang || 0, (D.ang || 0) + Math.PI / 2]) {
+              const res = make(x, y, rot);
+              const box = boxOf(res, x, y, rot, pad);
+              if (!fits(box)) continue;
+              reserved.push(box); D._lm++;
+              const lm = { res, box, ringKind };
+              landmarks.push(lm);
+              parks.push(...(res.parks || []));
+              infra.push(...(res.infra || []));
+              for (const R of res.roads || []) if (R.kind === 'rail' || R.kind === 'metro') extraRoads.push(R);
+              return lm;
+            }
+          }
+        }
+      }
+      return null;
+    };
+    const rectPark = (name, hl, hw) => (x, y, rot) => ({
+      parks: [{ id: `gen_pk_${seed}_${rid++}`, cityId, kind: 'park', name, pts: mkRectPts(x, y, Math.cos(rot), Math.sin(rot), -Math.sin(rot), Math.cos(rot), hl, hw) }]
+    });
+
+    let station = null;
+    if (includeStation && size !== 'hamlet') {
+      station = placeLandmark(['transit', 'midrise', 'commercial', 'cbd'], (x, y, rot) =>
+        generateTrainStation({ cx: x, cy: y, cityId, cityName, tier: size === 'town' ? 'local' : 'main', angle: rot, seed }));
+    }
+    if (industrial > 0.25 && size !== 'hamlet' && size !== 'town') {
+      placeLandmark(['industrial', 'transit', 'port'], (x, y, rot) => {
+        const ip = generateIndustrialPark({ cx: x, cy: y, cityId, cityName, angle: rot, seed });
+        return { parks: ip.parks, infra: ip.infra, roads: [] };
+      });
+    }
+    if (big) {
+      placeLandmark(['civic', 'midrise', 'commercial', 'residential'], (x, y, rot) => {
+        const sd = generateStadium({ cx: x, cy: y, cityId, cityName, angle: rot, seed });
+        return { parks: sd.parks, infra: sd.infra, roads: sd.roads.map(r => ({ pts: r.pts })) };
+      });
+    }
+    if (size !== 'hamlet' && size !== 'town') {
+      const nMalls = (size === 'metro' || size === 'megacity') ? 2 : 1;
+      for (let m = 0; m < nMalls; m++) {
+        placeLandmark(['commercial', 'midrise', 'residential'], (x, y, rot) => {
+          const ml = generateMall({ cx: x, cy: y, cityId, cityName, angle: rot, seed: seed + m * 17 });
+          return { parks: ml.parks, infra: ml.infra, roads: ml.roads.map(r => ({ pts: r.pts })) };
+        });
+      }
+    }
+    const cpHL = Math.min(0.42, radius * 0.075 * (0.6 + greenery));
+    placeLandmark(['cbd', 'historic', 'midrise', 'civic'], rectPark(`${cityName} Central Park`, cpHL, cpHL * 0.7), 'local');
+    const nParks = size === 'hamlet' ? 0 : Math.max(1, Math.round(1 + greenery * 4));
+    for (let p = 0; p < nParks; p++) {
+      const ph = Math.min(0.26, radius * 0.045 * (0.5 + greenery) * (0.7 + rng() * 0.6));
+      placeLandmark(['residential', 'civic', 'midrise', 'historic'], rectPark(`${cityName} Park ${p + 1}`, ph, ph * (0.55 + rng() * 0.35)), 'local');
+    }
+
+    /* ---------- Streets: backbone → seams → landmark rings → district grids → connectors ---------- */
+    for (const b of backbone) addClipped(b.pts, b.kind, b.name, null, predMajor, b.shield);
+    for (const q of quays) {
+      addClipped(q, 'collector', `${cityName} River Quay`, null, predStreet);
+      rootNodes.push(graph.findOrAddNode(q[0][0], q[0][1], 0.05).ni);
+    }
+    if (port && port.blvd) addClipped(port.blvd, 'arterial', `${cityName} Harbour Blvd`, null, (x, y) => isLand(x, y));
+    for (const s of seamLines) addClipped(s.pts, 'collector', null, null, predStreet);
+    const ringPts = b => [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].map(([a, c]) => [b.cx + b.ux * b.hl * a - b.uy * b.hw * c, b.cy + b.uy * b.hl * a + b.ux * b.hw * c]);
+    for (const lm of landmarks) addClipped(ringPts(lm.box), lm.ringKind, lm.ringKind === 'local' ? 'Park Dr' : null, null, (x, y) => isLand(x, y));
+
+    for (const D of districts) {
+      const poly = D.pts;
+      let dx0 = 1e9, dy0 = 1e9, dx1 = -1e9, dy1 = -1e9;
+      for (const p of poly) { if (p[0] < dx0) dx0 = p[0]; if (p[0] > dx1) dx1 = p[0]; if (p[1] < dy0) dy0 = p[1]; if (p[1] > dy1) dy1 = p[1]; }
+      const [dcx, dcy] = centroid(poly);
+      const dRad = Math.max(Math.hypot(dx1 - dx0, dy1 - dy0) * 0.62, 0.5);
       const ca = Math.cos(D.ang || 0), sa = Math.sin(D.ang || 0);
       const drot = (lx, ly) => [dcx + lx * ca - ly * sa, dcy + lx * sa + ly * ca];
 
       if (D.zone === 'historic') {
         const rb = [];
         for (let k = 0; k <= 12; k++) { const th = (k / 12) * Math.PI * 2; rb.push([dcx + Math.cos(th) * 0.16, dcy + Math.sin(th) * 0.16]); }
-        traceRoad(rb, 'collector', `${D.name} Sq`);
-        const nL = detail === 'major' ? 4 : Math.max(6, Math.round(dRad * 6));
+        addClipped(rb, 'collector', `${D.name} Sq`, poly, predStreet);
+        const nL = detail === 'major' ? 4 : Math.max(6, Math.round(dRad * 7));
         for (let l = 0; l < nL; l++) {
-          const th = (l / nL) * Math.PI * 2 + (rng() - 0.5) * 0.35;
-          const x0 = dcx + Math.cos(th) * 0.16, y0 = dcy + Math.sin(th) * 0.16;
-          const x1 = dcx + Math.cos(th) * (dRad * 1.1), y1 = dcy + Math.sin(th) * (dRad * 1.1);
-          traceRoad([[x0, y0], [x1, y1]], l % 2 === 0 ? 'collector' : 'local', null, '', { stopAtFirstHit: true });
+          const th = (l / nL) * Math.PI * 2 + (rng() - 0.5) * 0.35, bend = (rng() - 0.5) * 0.5;
+          const lane = [];
+          for (let s = 0; s <= 6; s++) { const r = 0.16 + (dRad * 1.1 - 0.16) * s / 6; lane.push([dcx + Math.cos(th + bend * s / 6) * r, dcy + Math.sin(th + bend * s / 6) * r]); }
+          addClipped(lane, l % 2 === 0 ? 'collector' : 'local', null, poly, predStreet);
+        }
+        if (detail === 'full') {
+          for (let ring = 1; ring <= 2; ring++) {
+            const rr = 0.16 + dRad * 0.32 * ring, lp = [];
+            for (let k = 0; k <= 20; k++) { const th = (k / 20) * Math.PI * 2; lp.push([dcx + Math.cos(th) * rr * (1 + 0.1 * Math.sin(th * 3 + seed)), dcy + Math.sin(th) * rr * (1 + 0.1 * Math.cos(th * 2 + seed))]); }
+            addClipped(lp, 'local', null, poly, predStreet);
+          }
         }
       } else if (D.zone === 'residential') {
-        const lr = dRad * 0.46;
-        const loopPts = [];
-        for (let k = 0; k <= 14; k++) {
-          const th = (k / 14) * Math.PI * 2;
-          const wob = 1 + 0.15 * Math.sin(th * 2 + seed + dcx);
+        const lr = dRad * 0.42, loopPts = [];
+        for (let k = 0; k <= 16; k++) {
+          const th = (k / 16) * Math.PI * 2, wob = 1 + 0.15 * Math.sin(th * 2 + seed + dcx);
           loopPts.push([dcx + Math.cos(th) * lr * wob, dcy + Math.sin(th) * lr * wob]);
         }
-        traceRoad(loopPts, 'collector', `${D.name} Loop`);
-        /* Connector spoke from loop center to nearest arterial */
-        traceRoad([[dcx, dcy], [cx, cy]], 'collector', `${D.name} Ave`, '', { stopAtFirstHit: true });
+        addClipped(loopPts, 'collector', `${D.name} Loop`, poly, predStreet);
+        const toC = Math.atan2(cy - dcy, cx - dcx);
+        addClipped([[dcx, dcy], [dcx + Math.cos(toC) * dRad * 2, dcy + Math.sin(toC) * dRad * 2]], 'collector', `${D.name} Ave`, poly, predStreet);
         if (detail === 'full') {
-          const sp = 0.22, nL = Math.max(2, Math.floor(dRad / sp));
+          const sp = 0.21, nL = Math.max(2, Math.floor(dRad / sp));
           for (let i = -nL; i <= nL; i++) {
             const off = i * sp;
-            const [x0, y0] = drot(-dRad * 1.1, off), [x1, y1] = drot(dRad * 1.1, off);
-            traceRoad([[x0, y0], [x1, y1]], 'local', null);
-            if (i % 2 === 0) {
-              const [vx0, vy0] = drot(off, -dRad * 1.1), [vx1, vy1] = drot(off, dRad * 1.1);
-              traceRoad([[vx0, vy0], [vx1, vy1]], 'local', null, '', { stopAtFirstHit: i % 4 !== 0 });
-            }
+            addClipped([drot(-dRad * 1.1, off), drot(dRad * 1.1, off)], 'local', null, poly, predStreet);
+            if (i % 2 === 0) addClipped([drot(off, -dRad * 1.1), drot(off, dRad * 1.1)], 'local', null, poly, predStreet);
           }
         }
       } else {
-        const sp = D.zone === 'cbd' ? 0.15 : D.zone === 'industrial' ? 0.28 : D.zone === 'commercial' ? 0.22 : D.zone === 'asian' ? 0.20 : 0.19;
+        const sp = D.zone === 'cbd' ? 0.15 : (D.zone === 'industrial' || D.zone === 'port') ? 0.28 : D.zone === 'commercial' ? 0.22 : D.zone === 'asian' ? 0.2 : D.zone === 'civic' ? 0.24 : 0.19;
         const majorEvery = D.zone === 'cbd' ? 3 : 4;
         const nL = Math.max(2, Math.floor(dRad / sp));
         for (let i = -nL; i <= nL; i++) {
           const isArt = Math.abs(i) % majorEvery === 0;
           if (detail === 'major' && !isArt) continue;
           const off = i * sp;
-          const [x0, y0] = drot(-dRad * 1.1, off), [x1, y1] = drot(dRad * 1.1, off);
-          traceRoad([[x0, y0], [x1, y1]], isArt ? 'collector' : 'local', null);
-          const [vx0, vy0] = drot(off, -dRad * 1.1), [vx1, vy1] = drot(off, dRad * 1.1);
-          traceRoad([[vx0, vy0], [vx1, vy1]], isArt ? 'collector' : 'local', null);
+          addClipped([drot(-dRad * 1.1, off), drot(dRad * 1.1, off)], isArt ? 'collector' : 'local', null, poly, predStreet);
+          addClipped([drot(off, -dRad * 1.1), drot(off, dRad * 1.1)], isArt ? 'collector' : 'local', null, poly, predStreet);
         }
       }
     }
 
-    /* Step C: BFS Connectivity Guarantee — prune any isolated floating stubs */
+    /* every landmark ring gets a link road toward the centre, ending at the first street it meets */
+    for (const lm of landmarks) {
+      const b = lm.box, toC = [cx - b.cx, cy - b.cy];
+      const a = toC[0] * b.ux + toC[1] * b.uy, c = -toC[0] * b.uy + toC[1] * b.ux;
+      const [sx, sy] = Math.abs(a) / b.hl > Math.abs(c) / b.hw
+        ? [b.cx + b.ux * b.hl * Math.sign(a || 1), b.cy + b.uy * b.hl * Math.sign(a || 1)]
+        : [b.cx - b.uy * b.hw * Math.sign(c || 1), b.cy + b.ux * b.hw * Math.sign(c || 1)];
+      const d = Math.hypot(cx - sx, cy - sy);
+      if (d > 0.05) graph.addSegment(sx, sy, cx, cy, lm.ringKind === 'local' ? 'local' : 'collector', mkName('collector', rid++), '', { stopAtFirstHit: true });
+    }
+    if (port && port.reserve && !port.blvd) {
+      const r = port.reserve, sx = r.cx - port.seaward[0] * r.hw, sy = r.cy - port.seaward[1] * r.hw;
+      graph.addSegment(sx, sy, cx, cy, 'collector', `${cityName} Ferry Rd`, '', { stopAtFirstHit: true });
+    }
+
+    /* ---------- Airport outside the built-up area, joined at the first road it meets ---------- */
+    if (includeAirport) {
+      const apTier = big ? 'intl' : 'reg';
+      const ap = generateAirport({
+        cx, cy, radius, cityId, cityName, tier: apTier, windDeg, land, sdfBil, elevL, EW, EH, W, H, seed, findSite: true, connect: false,
+        avoid: (x, y) => { const dx = x - cx, dy = y - cy; return Math.hypot(dx, dy) < fpRadiusAt(Math.atan2(dy, dx)) + 0.35; }
+      });
+      if (ap.parks.length) {
+        parks.push(...ap.parks); extraRoads.push(...ap.roads); districts.push(...ap.districts); infra.push(...ap.infra);
+        graph.addSegment(ap.entrance[0], ap.entrance[1], cx, cy, 'arterial', `${cityName} Airport Pkwy`, '', { stopAtFirstHit: true });
+      }
+    }
+
     graph.pruneDisconnected(rootNodes);
     const roads = graph.toRoads(seed, cityId);
 
-    /* ---------- Dispersed Parks & Greenbelts ---------- */
-    const nParks = size === 'hamlet' ? 1 : Math.max(2, Math.round(2 + greenery * 4));
-    for (let p = 0; p < nParks; p++) {
-      const pa = ang0 + (p / nParks) * Math.PI * 2 + 0.25;
-      const pr = p === 0 ? 0.08 : radius * (0.32 + rng() * 0.42);
-      const pcx = cx + Math.cos(pa) * pr, pcy = cy + Math.sin(pa) * pr;
-      const pkHalf = p === 0 ? Math.min(0.42, radius * 0.075 * (0.6 + greenery)) : Math.min(0.24, radius * 0.045 * (0.5 + greenery));
-      const pk = mkRectPts(pcx, pcy, Math.cos(pa), Math.sin(pa), -Math.sin(pa), Math.cos(pa), pkHalf, pkHalf * 0.7);
-      if (pk.every(([x, y]) => isLand(x, y))) {
-        parks.push({ id: `gen_pk_${seed}_${rid++}`, cityId, kind: 'park', name: p === 0 ? `${cityName} Central Park` : `${cityName} Park ${p}`, pts: pk });
-      }
-    }
-
-    /* ---------- Landmarks: Malls, Stadium, Industrial Parks, Station, Metro, Port, Airport ---------- */
-    if (size !== 'hamlet' && size !== 'town') {
-      const nMalls = (size === 'metro' || size === 'megacity') ? 2 : 1;
-      for (let m = 0; m < nMalls; m++) {
-        const ma = ang0 + 0.9 + m * Math.PI;
-        const mx = cx + Math.cos(ma) * radius * 0.62, my = cy + Math.sin(ma) * radius * 0.62;
-        if (isLand(mx, my)) {
-          const ml = generateMall({ cx: mx, cy: my, cityId, cityName, angle: ma, seed: seed + m * 17 });
-          parks.push(...ml.parks); extraRoads.push(...ml.roads); infra.push(...ml.infra);
-        }
-      }
-    }
-    if (size === 'city' || size === 'metro' || size === 'megacity') {
-      const sa = ang0 - 1.1;
-      const sx = cx + Math.cos(sa) * radius * 0.48, sy = cy + Math.sin(sa) * radius * 0.48;
-      if (isLand(sx, sy)) {
-        const sd = generateStadium({ cx: sx, cy: sy, cityId, cityName, angle: sa, seed });
-        parks.push(...sd.parks); extraRoads.push(...sd.roads); infra.push(...sd.infra);
-      }
-    }
-    if (industrial > 0.25 && size !== 'hamlet') {
-      const indSeed = seeds.find(s => s.zone === 'industrial');
-      if (indSeed) {
-        const ip = generateIndustrialPark({ cx: indSeed.x, cy: indSeed.y, cityId, cityName, angle: ang0, seed });
-        parks.push(...ip.parks); extraRoads.push(...ip.roads); infra.push(...ip.infra);
-      }
-    }
-
-    if (includeStation && size !== 'hamlet') {
-      const stSeed = seeds.find(s => s.zone === 'transit') || { x: cx + radius * 0.25, y: cy + radius * 0.18 };
-      const st = generateTrainStation({ cx: stSeed.x, cy: stSeed.y, cityId, cityName, tier: (size === 'town' ? 'local' : 'main'), angle: ang0, seed });
-      parks.push(...st.parks); extraRoads.push(...st.roads); infra.push(...st.infra);
+    /* rail: port sidings to the main station, metro lines across the centre */
+    if (port && port.railPt && station) {
+      const st = station.box;
+      extraRoads.push({ id: `gen_prs_${seed}_${rid++}`, cityId, kind: 'rail', name: `${cityName} Port Rail Spur`, pts: [[+st.cx.toFixed(4), +st.cy.toFixed(4)], [+port.railPt[0].toFixed(4), +port.railPt[1].toFixed(4)]] });
     }
     if (includeMetro && radius >= 4.0) {
       const mLines = size === 'megacity' ? 3 : 2;
@@ -1475,24 +2277,13 @@
           const mx = cx + Math.cos(ma) * radius * 0.72 * t + Math.sin(s) * 0.08;
           const my = cy + Math.sin(ma) * radius * 0.72 * t - Math.sin(s) * 0.08;
           if (isLand(mx, my)) mPts.push([+mx.toFixed(4), +my.toFixed(4)]);
-          if (s === -2 || s === 2) {
-            infra.push({ id: `inf_m_${seed}_${rid++}`, cityId, kind: 'station_local', name: `${cityName} Metro`, x: +mx.toFixed(3), y: +my.toFixed(3) });
-          }
+          if (s === -2 || s === 2) infra.push({ id: `inf_m_${seed}_${rid++}`, cityId, kind: 'station_local', name: `${cityName} Metro`, x: +mx.toFixed(3), y: +my.toFixed(3) });
         }
         if (mPts.length >= 2) extraRoads.push({ id: `gen_m_${seed}_${rid++}`, cityId, kind: 'metro', name: `${cityName} Line ${ml + 1}`, pts: mPts });
       }
     }
-    if (includePort && sdfBil && sdfBil(cx, cy) < radius + 3.5) {
-      const pTier = (size === 'city' || size === 'metro' || size === 'megacity') ? 'port_major' : 'marina';
-      const pt = generatePort({ cx, cy, radius, cityId, cityName, tier: pTier, land, sdfBil, seed });
-      parks.push(...pt.parks); extraRoads.push(...pt.roads); infra.push(...pt.infra);
-    }
-    if (includeAirport) {
-      const apTier = (size === 'metro' || size === 'megacity' || size === 'city') ? 'intl' : 'reg';
-      const ap = generateAirport({ cx, cy, radius, cityId, cityName, tier: apTier, windDeg, connectTo: [cx, cy], land, sdfBil, elevL, EW, EH, W, H, seed, findSite: true });
-      parks.push(...ap.parks); extraRoads.push(...ap.roads); districts.push(...ap.districts); infra.push(...ap.infra);
-    }
 
+    for (const D of districts) delete D._lm;
     const urbanStyleId = style === 'european' ? 2 : style === 'asian' ? 3 : style === 'coastal' ? 4 : style === 'industrial' ? 5 : 1;
     return { roads: roads.concat(extraRoads), parks, districts, infra, radius, footprintPts, subCenters, urbanStyleId, paintTerrain };
   }

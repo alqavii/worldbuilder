@@ -171,6 +171,14 @@
     }
     return d;
   }
+  /* the renderer's own coastline (vector SDF at 2x): generators use it so ports, quays and city edges sit on the coast you see */
+  function sdfFine(x, y) {
+    const W2 = coast.W2, H2 = coast.H2, A = coast.sdf2x;
+    x = Math.max(0, Math.min(W2 - 1.001, x * 2 - .5)); y = Math.max(0, Math.min(H2 - 1.001, y * 2 - .5));
+    const ix = x | 0, iy = y | 0, fx = x - ix, fy = y - iy, i = iy * W2 + ix;
+    const a = A[i] + (A[i + 1] - A[i]) * fx, b = A[i + W2] + (A[i + W2 + 1] - A[i + W2]) * fx;
+    return a + (b - a) * fy;
+  }
   function sdfBil(x, y) {
     x = Math.max(0, Math.min(W - 1.001, x - .5)); y = Math.max(0, Math.min(H - 1.001, y - .5));
     const ix = x | 0, iy = y | 0, fx = x - ix, fy = y - iy, i = iy * W + ix;
@@ -244,7 +252,7 @@
       for (const n of ['uRes','uOrigin','uView','uScale','uWorldScale','uMap','uSdf','uTerr','uProv','uRelA','uRelB','uPal','uFlags','uMapI','uBorderPx','uBlend','uShowBlend','uEnv','uEnv2','uViewMode','uSun','uStyle','uGeo','uGeoBox','uGeoRef','uGeoKm']) U[n] = gl.getUniformLocation(PT, n);
       for (const n of ['uRes','uOrigin','uView','uScale','uWorldScale','uMap','uSdf','uSeed','uViewMode','uCoastRough','uGeo','uGeoBox','uGeoRef','uGeoKm']) UR[n] = gl.getUniformLocation(PR, n);
       for (const n of ['uRes','uOrigin','uView','uScale','uWorldScale','uMap','uSdf','uViewMode','uPass','uCoastRough','uGeo','uGeoBox','uGeoRef','uGeoKm']) URd[n] = gl.getUniformLocation(PRoad, n);
-      for (const n of ['uRes','uOrigin','uView','uScale','uViewMode','uGeo','uGeoBox','uGeoRef','uGeoKm']) UP[n] = gl.getUniformLocation(PPoly, n);
+      for (const n of ['uRes','uOrigin','uView','uScale','uWorldScale','uMap','uSdf','uCoastRough','uViewMode','uGeo','uGeoBox','uGeoRef','uGeoKm']) UP[n] = gl.getUniformLocation(PPoly, n);
   }
   /* once the shaders exist, upload everything that changed meanwhile and draw */
   function glReady() {
@@ -541,6 +549,9 @@
     gl.enableVertexAttribArray(lPos); gl.enableVertexAttribArray(lCol); gl.enableVertexAttribArray(lKind); gl.enableVertexAttribArray(lUV);
     gl.vertexAttribPointer(lPos, 2, gl.FLOAT, false, 36, 0); gl.vertexAttribPointer(lCol, 4, gl.FLOAT, false, 36, 8); gl.vertexAttribPointer(lKind, 1, gl.FLOAT, false, 36, 24); gl.vertexAttribPointer(lUV, 2, gl.FLOAT, false, 36, 28);
     gl.uniform2f(UP.uRes, w, h); gl.uniform2f(UP.uOrigin, ox, oy); gl.uniform3f(UP.uView, vx, vy, vk); gl.uniform1f(UP.uScale, sc); gl.uniform1f(UP.uViewMode, vm); geoUni(UP, geo);
+    const E = S.env || defaultEnv();
+    gl.uniform1f(UP.uWorldScale, E.worldScale || 1.0); gl.uniform2f(UP.uMap, W, H); gl.uniform1f(UP.uCoastRough, E.coastRough);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tSdf); gl.uniform1i(UP.uSdf, 0);
     gl.drawArrays(gl.TRIANGLES, 0, count);
     gl.disableVertexAttribArray(lPos); gl.disableVertexAttribArray(lCol); gl.disableVertexAttribArray(lKind); gl.disableVertexAttribArray(lUV);
   }
@@ -784,6 +795,7 @@
     const isLight = V.mode === 'map' || V.mode === 'topo' || V.mode === 'pol';
     const placed = new Map(), G = 62, near = (sx, sy) => { const gx = Math.floor(sx / G), gy = Math.floor(sy / G); for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const a = placed.get((gx + i) * 65536 + gy + j); if (a) for (const q of a) if (Math.hypot(q[0] - sx, q[1] - sy) < G) return true; } return false; };
     const put = (sx, sy) => { const key = Math.floor(sx / G) * 65536 + Math.floor(sy / G); let a = placed.get(key); if (!a) placed.set(key, a = []); a.push([sx, sy]); };
+    const shieldAt = new Map();
     c.save(); c.textAlign = 'center'; c.textBaseline = 'middle';
     for (const rl of roadLabelsCache) {
       if (rl.kind === 'arterial' && t.k < 2.2) continue;
@@ -793,6 +805,10 @@
       const sx = t.x + rl.x * t.k, sy = t.y + rl.y * t.k;
       if (offView(sx, sy, 120) || near(sx, sy)) continue;
       if (rl.shield && rl.kind === 'highway') {
+        /* a ring road is many short graph edges: show each shield at most once per ~280px */
+        const prev = shieldAt.get(rl.shield);
+        if (prev && prev.some(([px, py]) => (px - sx) * (px - sx) + (py - sy) * (py - sy) < 280 * 280)) continue;
+        if (prev) prev.push([sx, sy]); else shieldAt.set(rl.shield, [[sx, sy]]);
         put(sx, sy);
         c.font = '700 10.5px "Barlow Condensed",Barlow,sans-serif';
         const tw = Math.max(22, c.measureText(rl.shield).width + 10);
@@ -1860,7 +1876,7 @@
       for (const D of districts) {
         if (D.zone === 'airport') continue;
         const tid = (D.zone === 'cbd' || D.zone === 'historic') ? idDown : (D.zone === 'residential' || D.zone === 'civic') ? idSub : idUrb;
-        fillZone(D.pts, tid, D.zone === 'residential' || D.zone === 'civic' || D.zone === 'commercial');
+        fillZone(D.pts, tid, false);
       }
     } else {
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
@@ -1892,7 +1908,7 @@
       irregularity: genOpts.irregularity, imperfection: genOpts.imperfection, density: genOpts.density,
       sprawl: genOpts.sprawl, greenery: genOpts.greenery, historic: genOpts.historic, industrial: genOpts.industrial, sizeScale: genOpts.sizeScale,
       windDeg: (S.env && S.env.wind) ?? 270,
-      land, sdfBil, elevL, EW, EH, W, H, rivers: S.lines, cityName: name || 'City'
+      land, sdfBil:sdfFine, elevL, EW, EH, W, H, rivers: S.lines, cityName: name || 'City'
     });
     S.roads.push(...res.roads); S.parks.push(...res.parks);
     if (res.districts) { S.districts = S.districts || []; S.districts.push(...res.districts); }
@@ -2118,9 +2134,9 @@
       const scsSel = $('#scsSel'); if (scsSel) scsSel.onchange = () => { o.style = scsSel.value; relCity(o); markRoads(); pushJson(before); before = snap(); };
       const growHere = $('#growHere'); if (growHere) growHere.onclick = () => runGrowCity(o.x, o.y, o.name, o.style || genOpts.cityStyle, genOpts.citySize, genOpts.cityDetail, genOpts.paintCityTerr, o);
       const clrHere = $('#clrHere'); if (clrHere) clrHere.onclick = () => { const b = snap(); clearCityStreets(o.id); markRoads(); pushJson(b); panel(); toast(`Cleared ${o.name}’s streets & infra`); };
-      const addAir = $('#addAir'); if (addAir) addAir.onclick = () => { const b = snap(), ap = VMStreets.generateAirport({cx:o.x, cy:o.y, radius:o.radius||5, cityId:o.id, cityName:o.name, tier:'intl', windDeg:(S.env&&S.env.wind)??270, land, sdfBil, elevL, EW, EH, W, H, seed:genOpts.seed, findSite:true}); S.parks.push(...ap.parks); S.roads.push(...ap.roads); S.districts.push(...ap.districts); (S.infra=S.infra||[]).push(...ap.infra); relCity(o, (o.radius||5)*2.5); markRoads(); pushJson(b); panel(); toast(`Added airport near ${o.name}`); };
+      const addAir = $('#addAir'); if (addAir) addAir.onclick = () => { const b = snap(), ap = VMStreets.generateAirport({cx:o.x, cy:o.y, radius:o.radius||5, cityId:o.id, cityName:o.name, tier:'intl', windDeg:(S.env&&S.env.wind)??270, land, sdfBil:sdfFine, elevL, EW, EH, W, H, seed:genOpts.seed, findSite:true}); if (!ap.parks.length) return toast('No flat land for an airport nearby'); S.parks.push(...ap.parks); S.roads.push(...ap.roads); S.districts.push(...ap.districts); (S.infra=S.infra||[]).push(...ap.infra); relCity(o, (o.radius||5)*2.5); markRoads(); pushJson(b); panel(); toast(`Added airport near ${o.name}`); };
       const addStn = $('#addStn'); if (addStn) addStn.onclick = () => { const b = snap(), st = VMStreets.generateTrainStation({cx:o.x + 0.5, cy:o.y + 0.3, cityId:o.id, cityName:o.name, tier:'main', seed:genOpts.seed}); S.parks.push(...st.parks); S.roads.push(...st.roads); (S.infra=S.infra||[]).push(...st.infra); markRoads(); pushJson(b); panel(); toast(`Added train station in ${o.name}`); };
-      const addPrt = $('#addPrt'); if (addPrt) addPrt.onclick = () => { const b = snap(), pt = VMStreets.generatePort({cx:o.x, cy:o.y, radius:o.radius||5, cityId:o.id, cityName:o.name, tier:'port_major', land, sdfBil, seed:genOpts.seed}); if (!pt.infra.length) return toast('No coastline nearby'); S.parks.push(...pt.parks); S.roads.push(...pt.roads); (S.infra=S.infra||[]).push(...pt.infra); markRoads(); pushJson(b); panel(); toast(`Added port for ${o.name}`); };
+      const addPrt = $('#addPrt'); if (addPrt) addPrt.onclick = () => { const b = snap(), pt = VMStreets.generatePort({cx:o.x, cy:o.y, radius:o.radius||5, cityId:o.id, cityName:o.name, tier:'port_major', land, sdfBil:sdfFine, seed:genOpts.seed}); if (!pt.infra.length) return toast('No coastline nearby'); S.parks.push(...pt.parks); S.roads.push(...pt.roads); S.districts.push(...(pt.districts || [])); (S.infra=S.infra||[]).push(...pt.infra); markRoads(); pushJson(b); panel(); toast(`Added port for ${o.name}`); };
       const splitBtn = $('#splitBtn'); if (splitBtn) splitBtn.onclick = () => {
         const sp = VMStreets.splitPolylineAt(o.pts, selVi); if (!sp) return;
         const b = snap(); o.pts = sp[0];
@@ -2282,17 +2298,17 @@
         if (infraType === 'airport_intl' || infraType === 'airport_reg' || infraType === 'airbase') {
           if (!land[yi * W + xi]) return toast('Click on land to place an airport');
           const tier = infraType === 'airport_intl' ? 'intl' : infraType === 'airbase' ? 'airbase' : 'reg';
-          res = VMStreets.generateAirport({cx:mxp, cy:myp, cityName:'Vennsa', tier, angle:ang, windDeg:(S.env&&S.env.wind)??270, land, sdfBil, elevL, EW, EH, W, H, seed:genOpts.seed + S.seq, findSite:false});
+          res = VMStreets.generateAirport({cx:mxp, cy:myp, cityName:'Vennsa', tier, angle:ang, windDeg:(S.env&&S.env.wind)??270, land, sdfBil:sdfFine, elevL, EW, EH, W, H, seed:genOpts.seed + S.seq, findSite:false});
         } else if (infraType === 'station_main' || infraType === 'station_local' || infraType === 'railyard') {
           if (!land[yi * W + xi]) return toast('Click on land to place a station');
           const tier = infraType === 'station_main' ? 'main' : infraType === 'railyard' ? 'railyard' : 'local';
           res = VMStreets.generateTrainStation({cx:mxp, cy:myp, cityName:'Vennsa', tier, angle:ang ?? 0, seed:genOpts.seed + S.seq});
         } else if (infraType === 'port_major' || infraType === 'marina' || infraType === 'ferry_term' || infraType === 'naval_base') {
-          res = VMStreets.generatePort({cx:mxp, cy:myp, cityName:'Vennsa', tier:infraType, angle:ang, land, sdfBil, seed:genOpts.seed + S.seq});
+          res = VMStreets.generatePort({cx:mxp, cy:myp, cityName:'Vennsa', tier:infraType, angle:ang, land, sdfBil:sdfFine, seed:genOpts.seed + S.seq});
         } else if (infraType === 'dam') {
           res = VMStreets.generateDam({cx:mxp, cy:myp, angle:ang ?? 0, rivers:S.lines, seed:genOpts.seed + S.seq});
         } else if (infraType === 'lighthouse') {
-          res = VMStreets.generateLighthouse({cx:mxp, cy:myp, sdfBil, seed:genOpts.seed + S.seq});
+          res = VMStreets.generateLighthouse({cx:mxp, cy:myp, sdfBil:sdfFine, seed:genOpts.seed + S.seq});
         } else if (infraType === 'mall') {
           if (!land[yi * W + xi]) return toast('Click on land to place a mall');
           res = VMStreets.generateMall({cx:mxp, cy:myp, cityName:'Vennsa', angle:ang ?? 0, seed:genOpts.seed + S.seq});
@@ -2303,6 +2319,7 @@
           if (!land[yi * W + xi]) return toast('Click on land to place a logistics park');
           res = VMStreets.generateIndustrialPark({cx:mxp, cy:myp, cityName:'Vennsa', angle:ang ?? 0, seed:genOpts.seed + S.seq});
         }
+        if (!(res.parks || []).length && !(res.roads || []).length) return toast(infraType.startsWith('airport') || infraType === 'airbase' ? 'Not enough flat land here for that airport' : 'Nothing could be placed here');
         S.parks.push(...(res.parks || [])); S.roads.push(...(res.roads || []));
         S.districts = (S.districts || []).concat(res.districts || []);
         S.infra = (S.infra || []).concat(res.infra || []);

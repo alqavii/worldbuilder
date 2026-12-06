@@ -36,6 +36,7 @@ header h1 span{font-weight:500;color:var(--muted)}
 <header>
   <h1>Vennsa <span>map editor</span></h1>
   <div id="status" role="status">Loading…</div>
+  <a class="hb" href="/world-map/" target="_blank" rel="noopener" title="See Vennsa on a real map of the world (opens in a new tab and follows your edits)" style="text-decoration:none;color:inherit;font-weight:600;gap:6px;grid-auto-flow:column"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg><span class="wm">World map</span></a>
   <button class="hb" id="undo" title="Undo (Ctrl+Z)" aria-label="Undo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
   <button class="hb" id="redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
 </header>
@@ -131,7 +132,7 @@ textarea.io{width:100%;min-height:140px;font:12px/1.3 ui-monospace,monospace;bor
   .tb{width:40px;height:40px}
   #opts input[type=range]{width:80px}
   #zoom{right:8px;top:8px}#zoom button{width:40px;height:40px}
-  header h1 span{display:none}
+  header h1 span{display:none}header .wm{display:none}
 }
 </style>
   <aside>
@@ -199,9 +200,18 @@ const CITYD={11:.64,22:1,23:.38};
 const KIND={};KINDS.forEach((n,i)=>KIND[n]=i);
 /* relief per surface: mountain amplitude, hill amplitude, elevation offset, dunes, volcano cone */
 const RP=[[0,0,0,0,0],[0,.14,0,0,0],[0,.05,0,0,0],[0,.3,0,0,0],[0,.42,0,0,0],[0,0,-.03,0,0],[0,0,0,.25,0],[.04,1,.05,0,0],[.75,.35,.12,0,0],[0,.18,0,0,0],[0,.22,0,0,0],[0,.03,0,0,0],[0,0,0,0,0],[0,0,-.06,0,0],[0,.12,0,0,0],[.3,.25,.18,0,0],[1,.3,.32,0,0],[0,.12,.45,0,0],[.5,.1,-.22,0,0],[0,.08,-.12,0,0],[0,.1,0,0,1],[0,0,0,1,0],[0,.02,0,0,0],[0,.04,0,0,0]];
+const GEO_GLSL=`uniform vec4 uGeo,uGeoBox,uGeoRef;uniform float uGeoKm;
+const float KMDEG=111.19508;
+vec2 geoToCell(vec2 ll){float dl=ll.x-uGeoRef.y;dl-=360.*floor((dl+180.)/360.);return vec2(uGeoRef.z+dl*KMDEG*cos(radians(ll.y))/uGeoKm,uGeoRef.w-(ll.y-uGeoRef.x)*KMDEG/uGeoKm);}
+vec2 cellToGeo(vec2 p){float lat=uGeoRef.x+(uGeoRef.w-p.y)*uGeoKm/KMDEG;return vec2(uGeoRef.y+(p.x-uGeoRef.z)*uGeoKm/(KMDEG*cos(radians(lat))),lat);}
+float mercY(float lat){return log(tan(radians(45.+lat*.5)));}
+float latOf(float my){return degrees(atan(sinh(my)));}
+`;
 const GLSL_COMMON=`#version 300 es
 precision highp float;precision highp int;precision highp usampler2D;precision highp sampler2D;
 uniform vec2 uRes;uniform vec3 uView;uniform float uScale;uniform vec2 uMap;uniform sampler2D uSdf;
+${GEO_GLSL}
+float geoMask(vec2 p){if(p.x<0.||p.y<0.||p.x>uMap.x||p.y>uMap.y)return 0.;bool h=p.x<${HX}.&&p.y>=${HY}.;return (uGeo.y>.5)==h?1.:0.;}
 uint hsh(uvec2 q){q*=uvec2(1597334673u,3812015801u);uint n=(q.x^q.y)*1597334673u;return n^(n>>16u);}
 float h21(ivec2 i){return float(hsh(uvec2(i)))*2.3283064e-10;}
 float vn(vec2 p){vec2 i=floor(p),f=p-i,u=f*f*(3.-2.*f);ivec2 I=ivec2(i);return mix(mix(h21(I),h21(I+ivec2(1,0)),u.x),mix(h21(I+ivec2(0,1)),h21(I+ivec2(1,1)),u.x),u.y);}
@@ -384,18 +394,24 @@ vec3 landCol(vec2 p,float pc,float s){vec3 c=BLANK;int t=0;
   if(uFlags.w>.5){float bo=uBorderPx*pc;if(vote(uProv,p+vec2(bo,0.))!=pv||vote(uProv,p+vec2(0.,bo))!=pv)c=mix(c,vec3(1.),.6);}
   if(uShowBlend>.5&&bl>.01)c=mix(c,vec3(1.,.82,.3),bl*.45*step(.5,fract((gl_FragCoord.x+gl_FragCoord.y)/(9.*uScale))));
   return clamp(c,0.,1.);}
-void main(){vec2 cs=vec2(gl_FragCoord.x,uRes.y-gl_FragCoord.y)/uScale,p=(cs-uView.xy)/uView.z;float pc=1./(uView.z*uScale),s=landS(p,pc),aa=pc;
+void main(){vec2 cs=vec2(gl_FragCoord.x,uRes.y-gl_FragCoord.y)/uScale,p=(cs-uView.xy)/uView.z;float pc=1./(uView.z*uScale);
+  if(uGeo.x>.5){vec2 f=vec2(gl_FragCoord.x,uRes.y-gl_FragCoord.y)/uRes;p=geoToCell(vec2(mix(uGeoBox.x,uGeoBox.y,f.x),latOf(mix(uGeoBox.z,uGeoBox.w,f.y))));pc=uGeo.z;}
+  float s=landS(p,pc),aa=pc;
   vec3 sea=vec3(0),ld=vec3(0);if(s<aa)sea=ocean(p,max(0.,-s),pc);if(s>-aa)ld=landCol(p,pc,max(s,0.));
-  o=vec4(mix(sea,ld,smoothstep(-aa,aa,s)),1.);}
+  float m=smoothstep(-aa,aa,s);o=vec4(mix(sea,ld,m),1.);
+  if(uGeo.x>.5)o.a=max(m,(1.-smoothstep(0.,9.,-s))*.85)*geoMask(p);}
 `;
 const VS_FULL=`#version 300 es
 void main(){vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);gl_Position=vec4(p,0.,1.);}`;
 const VS_RIVER=`#version 300 es
 in vec2 aPos;in vec2 aUV;in float aHw;uniform vec2 uRes;uniform vec3 uView;uniform float uScale;out vec2 vP;out vec2 vUV;out float vHw;
-void main(){vec2 d=(aPos*uView.z+uView.xy)*uScale;gl_Position=vec4(d.x/uRes.x*2.-1.,1.-d.y/uRes.y*2.,0.,1.);vP=aPos;vUV=aUV;vHw=aHw;}`;
+${GEO_GLSL}
+void main(){vec2 d=(aPos*uView.z+uView.xy)*uScale,n=d/uRes;
+  if(uGeo.x>.5){vec2 ll=cellToGeo(aPos);n=vec2((ll.x-uGeoBox.x)/(uGeoBox.y-uGeoBox.x),(mercY(ll.y)-uGeoBox.z)/(uGeoBox.w-uGeoBox.z));}
+  gl_Position=vec4(n.x*2.-1.,1.-n.y*2.,0.,1.);vP=aPos;vUV=aUV;vHw=aHw;}`;
 const FS_RIVER=GLSL_COMMON+`
 in vec2 vP;in vec2 vUV;in float vHw;uniform float uSeed;out vec4 o;
-void main(){float pc=1./(uView.z*uScale),s=landS(vP,pc);if(s<-pc)discard;
+void main(){float pc=uGeo.x>.5?uGeo.z:1./(uView.z*uScale),s=landS(vP,pc);if(s<-pc||uGeo.x>.5&&geoMask(vP)<.5)discard;
   float along=vUV.x,ac=vUV.y,est=1.-smoothstep(0.,2.5,s),hw=vHw*(1.+1.3*est),hv=max(hw,.6*pc),vis=clamp(hw/(.6*pc),.55,1.);
   float mo=(fbm(vec2(along/(5.*hv+.6),uSeed),0.,4)-.5)*hv*1.6,d=abs(ac-mo),e=hv*(1.+.18*(vn(vec2(along*1.7,uSeed*3.))-.5)),aa=max(fwidth(d),1e-4);
   float water=1.-smoothstep(e-aa,e+aa,d),bank=(1.-smoothstep(e,e+hv*1.6+pc*1.5,d))*(1.-water);
@@ -424,8 +440,8 @@ function mkTex(fmt,f2,type,w,h,filter,data){const t=gl.createTexture();gl.bindTe
 if(gl){try{
   gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
   PT=mkProg(VS_FULL,FS_TERRAIN);PR=mkProg(VS_RIVER,FS_RIVER);
-  for(const n of ['uRes','uView','uScale','uMap','uSdf','uTerr','uProv','uRelA','uRelB','uPal','uFlags','uMapI','uBorderPx','uBlend','uShowBlend'])U[n]=gl.getUniformLocation(PT,n);
-  for(const n of ['uRes','uView','uScale','uMap','uSdf','uSeed'])UR[n]=gl.getUniformLocation(PR,n);
+  for(const n of ['uRes','uView','uScale','uMap','uSdf','uTerr','uProv','uRelA','uRelB','uPal','uFlags','uMapI','uBorderPx','uBlend','uShowBlend','uGeo','uGeoBox','uGeoRef','uGeoKm'])U[n]=gl.getUniformLocation(PT,n);
+  for(const n of ['uRes','uView','uScale','uMap','uSdf','uSeed','uGeo','uGeoBox','uGeoRef','uGeoKm'])UR[n]=gl.getUniformLocation(PR,n);
   tTerr=mkTex(gl.R8UI,gl.RED_INTEGER,gl.UNSIGNED_BYTE,W,H,gl.NEAREST,new Uint8Array(N));
   tProv=mkTex(gl.R8UI,gl.RED_INTEGER,gl.UNSIGNED_BYTE,W,H,gl.NEAREST,new Uint8Array(N));
   tSdf=mkTex(gl.R16F,gl.RED,gl.FLOAT,W,H,gl.LINEAR,sdfArr);
@@ -470,20 +486,21 @@ function riverGeom(L){let g=riverCache.get(L);if(g&&g.src===L.pts&&g.w===L.width
   const len=cum[cum.length-1]||1,nrm=p.map((_,i)=>{const a=p[Math.max(0,i-1)],b=p[Math.min(p.length-1,i+1)],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1;return[-dy/l,dx/l]});
   const hw=cum.map(c=>{const t=c/len;return L.width/2*(.22+.78*t*t*(3-2*t))});
   g={src:L.pts,w:L.width,p,cum,nrm,hw,seed:[...String(L.id)].reduce((a,c)=>a*31+c.charCodeAt(0)&65535,7)/97};riverCache.set(L,g);return g}
-function drawGL(w,h,vx,vy,vk,sc){if(!PT)return;
+function geoUni(u,g){gl.uniform4f(u.uGeo,g?1:0,g?g.region:0,g?g.pc:0,0);if(g){gl.uniform4f(u.uGeoBox,...g.box);gl.uniform4f(u.uGeoRef,...g.ref);gl.uniform1f(u.uGeoKm,g.km)}}
+function drawGL(w,h,vx,vy,vk,sc,geo){if(!PT)return;
   gl.viewport(0,0,w,h);gl.useProgram(PT);gl.bindVertexArray(vao);
   const bind=(u,t,unit)=>{gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);gl.uniform1i(u,unit)};
   gl.uniform2f(U.uRes,w,h);gl.uniform3f(U.uView,vx,vy,vk);gl.uniform1f(U.uScale,sc);gl.uniform2f(U.uMap,W,H);gl.uniform2i(U.uMapI,W,H);gl.uniform1f(U.uBorderPx,1.15*sc);
   gl.uniform4f(U.uFlags,V.terrain?1:0,showProv()?1:0,V.alpha,V.borders?1:0);
-  bind(U.uSdf,tSdf,0);bind(U.uTerr,tTerr,1);bind(U.uProv,tProv,2);bind(U.uRelA,tRelA,3);bind(U.uRelB,tRelB,4);bind(U.uPal,tPal,5);bind(U.uBlend,tBlend,6);gl.uniform1f(U.uShowBlend,tool==='blend'&&!exporting?1:0);
+  bind(U.uSdf,tSdf,0);bind(U.uTerr,tTerr,1);bind(U.uProv,tProv,2);bind(U.uRelA,tRelA,3);bind(U.uRelB,tRelB,4);bind(U.uPal,tPal,5);bind(U.uBlend,tBlend,6);gl.uniform1f(U.uShowBlend,tool==='blend'&&!exporting?1:0);geoUni(U,geo);
   gl.drawArrays(gl.TRIANGLES,0,3);
   if(!V.lines||!S.lines.length)return;
-  gl.useProgram(PR);gl.uniform2f(UR.uRes,w,h);gl.uniform3f(UR.uView,vx,vy,vk);gl.uniform1f(UR.uScale,sc);gl.uniform2f(UR.uMap,W,H);bind(UR.uSdf,tSdf,0);
+  gl.useProgram(PR);gl.uniform2f(UR.uRes,w,h);gl.uniform3f(UR.uView,vx,vy,vk);gl.uniform1f(UR.uScale,sc);gl.uniform2f(UR.uMap,W,H);bind(UR.uSdf,tSdf,0);geoUni(UR,geo);
   gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.bindBuffer(gl.ARRAY_BUFFER,rbuf);
   const lp=gl.getAttribLocation(PR,'aPos'),lu=gl.getAttribLocation(PR,'aUV'),lh=gl.getAttribLocation(PR,'aHw');
   gl.enableVertexAttribArray(lp);gl.enableVertexAttribArray(lu);gl.enableVertexAttribArray(lh);
   gl.vertexAttribPointer(lp,2,gl.FLOAT,false,20,0);gl.vertexAttribPointer(lu,2,gl.FLOAT,false,20,8);gl.vertexAttribPointer(lh,1,gl.FLOAT,false,20,16);
-  const pcell=1/(vk*sc);
+  const pcell=geo?geo.pc:1/(vk*sc);
   for(const L of S.lines){if(L.kind!=='river')continue;const g=riverGeom(L);if(g.p.length<2)continue;const n=g.p.length,v=new Float32Array(n*10);
     for(let i=0;i<n;i++){const hv=Math.max(g.hw[i]*2.3,.6*pcell),half=hv*4.2+2*pcell,[x,y]=g.p[i],[nx,ny]=g.nrm[i];
       v.set([x+nx*half,y+ny*half,g.cum[i],half,g.hw[i],x-nx*half,y-ny*half,g.cum[i],-half,g.hw[i]],i*10)}
@@ -497,6 +514,18 @@ function exportGL(s){exporting=true;const w=Math.round(W*s),h=Math.round(H*s),fb
   flushGL();gl.enable(gl.SCISSOR_TEST);for(let y=0;y<h;y+=384){gl.scissor(0,y,w,Math.min(384,h-y));drawGL(w,h,0,0,s,1);gl.flush()}gl.disable(gl.SCISSOR_TEST);
   const px=new Uint8Array(w*h*4);gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,px);gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.deleteFramebuffer(fb);gl.deleteRenderbuffer(rb);
   const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d'),id=x.createImageData(w,h);for(let y=0;y<h;y++)id.data.set(px.subarray((h-1-y)*w*4,(h-y)*w*4),y*w*4);x.putImageData(id,0,0);exporting=false;needGL=true;ask();return c}
+
+function exportGeo(q){const mx=Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),gl.getParameter(gl.MAX_VIEWPORT_DIMS)[0],gl.getParameter(gl.MAX_VIEWPORT_DIMS)[1]);
+  const w=Math.max(1,Math.min(mx,q.w|0)),h=Math.max(1,Math.min(mx,q.h|0)),V0={...V},t0=tab;
+  exporting=true;tab='view';Object.assign(V,{terrain:true,lines:q.rivers!==false,provFill:!!q.provFill,borders:!!q.borders});
+  const fb=gl.createFramebuffer(),rb=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,rb);gl.renderbufferStorage(gl.RENDERBUFFER,gl.RGBA8,w,h);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.RENDERBUFFER,rb);
+  const geo={region:q.region==='harper'?1:0,box:q.box,ref:q.ref,km:q.km,pc:q.pc*(q.w/w)};
+  try{flushGL();gl.enable(gl.SCISSOR_TEST);for(let y=0;y<h;y+=384){gl.scissor(0,y,w,Math.min(384,h-y));drawGL(w,h,0,0,1,1,geo);gl.flush()}gl.disable(gl.SCISSOR_TEST);
+    const px=new Uint8Array(w*h*4);gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,px);
+    const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d'),id=x.createImageData(w,h);for(let y=0;y<h;y++)id.data.set(px.subarray((h-1-y)*w*4,(h-y)*w*4),y*w*4);x.putImageData(id,0,0);
+    return new Promise(r=>c.toBlob(r,'image/png'))}
+  finally{gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.deleteFramebuffer(fb);gl.deleteRenderbuffer(rb);Object.assign(V,V0);tab=t0;exporting=false;needGL=true}}
 
 /* ---------- view ---------- */
 const cv=$('#map'),ctx=cv.getContext('2d'),stage=$('#stage');
@@ -620,9 +649,40 @@ function stats(){if(terrDirty){terrDirty=false;reliefCalc()}
 function statsSoon(){clearTimeout(statT);statT=setTimeout(stats,120)}
 
 /* ---------- saving ---------- */
+const RENDER=new URLSearchParams(location.search).has('render');
 const KEY='vennsa-map-editor-v1';let db=null,downloads=null,saveT=0,saving=false,again=false,last={},cloudOff=false;
 function setStatus(s){$('#status').textContent=s}
-function changed(){S.updated=Date.now();statsSoon();clearTimeout(saveT);setStatus('Unsaved changes');saveT=setTimeout(saveAll,1500)}
+function changed(){S.updated=Date.now();statsSoon();clearTimeout(saveT);setStatus('Unsaved changes');saveT=setTimeout(saveAll,1500);lastAct=Date.now();bcastSoon()}
+/* the world map (and any other tab in this browser) hears about edits straight away */
+const bc=typeof BroadcastChannel==='function'?new BroadcastChannel('vennsa-map'):null;let bcT=0;
+function bcastSoon(){if(!bc||RENDER)return;clearTimeout(bcT);bcT=setTimeout(()=>{try{bc.postMessage({type:'state',meta:snap(),pr:rle(prov),te:rle(terr),bl:rle(blendL)})}catch(e){}},250)}
+/* /api/db speaks the same doc(path).get()/.set() shape the editor already saves through */
+function httpDb(){const api='/api/db';
+  return {http:true,doc:p=>({
+    async get(){const r=await fetch(api+'?path='+encodeURIComponent(p),{cache:'no-store'});if(!r.ok)throw Object.assign(new Error('db '+r.status),{code:'http'});const j=await r.json();if(liveSeq<0&&typeof j.seq==='number')liveSeq=j.seq;return{exists:!!j.exists,data:()=>j.data}},
+    async set(d){const r=await fetch(api,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({writes:[{path:p,data:d}]})});if(!r.ok)throw Object.assign(new Error('db '+r.status),{code:r.status===413?'quota_exceeded':'http'})}})}}
+/* live updates: watch the map docs and load other people's saves (this browser's own unsaved edits win) */
+const LIVE_WATCH=['maps/vennsa',...['prov','terr','blend'].flatMap(n=>Array.from({length:16},(_,i)=>`maps/vennsa-${n}-${i}`))].join(',');
+let liveSeq=-1,liveT=0,lastAct=Date.now(),polling=false;
+function livePoll(now){clearTimeout(liveT);if(!db||!db.http||document.hidden)return;const idle=Date.now()-lastAct;
+  liveT=setTimeout(async()=>{if(polling)return;polling=true;try{const r=await fetch(`/api/db?since=${liveSeq}&watch=${encodeURIComponent(LIVE_WATCH)}`,{cache:'no-store'});if(r.ok)await takeLive(await r.json())}catch(e){}finally{polling=false;livePoll()}},
+    now?0:RENDER?4000:idle<120000?5000:idle<900000?30000:120000)}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)livePoll(true)});
+addEventListener('pointerdown',()=>{const slow=Date.now()-lastAct>120000;lastAct=Date.now();if(slow)livePoll(true)},true);
+const busy=()=>!!(saveT||saving||stroke);
+async function takeLive(j){if(typeof j.seq==='number')liveSeq=Math.max(liveSeq,j.seq);let md=null;
+  for(const c of j.changes||[]){if(c.path==='maps/vennsa'){md=c.exists?c.data:null;continue}
+    const m=/^maps\/vennsa-(prov|terr|blend)-(\d+)$/.exec(c.path);if(m)(last[m[1]]=last[m[1]]||[])[+m[2]]=c.exists?String(c.data.rle||''):''}
+  if(!md||md.json===last.meta||md.json===snap()||busy())return;
+  const lay=async n=>{const cnt=+md[n]||0,ps=(last[n]||[]).slice(0,cnt),miss=[];for(let i=0;i<cnt;i++)if(ps[i]===undefined)miss.push(i);
+    if(miss.length){const docs=await Promise.all(miss.map(i=>db.doc(`maps/vennsa-${n}-${i}`).get()));miss.forEach((i,k)=>ps[i]=docs[k].exists?String(docs[k].data().rle||''):'')}
+    last[n]=ps;return ps.join('')};
+  const pr=await lay('prov'),te=await lay('terr'),bg=await lay('blend'),z=rle(new Uint8Array(N));if(busy())return;
+  applyRemote({...JSON.parse(String(md.json||'{}')),prov:pr||z,terr:te||z,blend:bg||z});
+  last.meta=md.json;last.np=+md.prov||0;last.nt=+md.terr||0;last.nb=+md.blend||0;
+  if(!RENDER){try{localStorage.setItem(KEY,JSON.stringify({meta:md.json,pr,te,bl:bg}))}catch(e){}setStatus('All changes saved')}}
+function applyRemote(o){const a=activeProv,b=activeTerr;try{load(o,true)}catch(e){return}if(P(a))activeProv=a;if(T(b))activeTerr=b;
+  if(!RENDER){undo=[];redo=[];btns();panel();opts();toast('Updated with someone else’s changes')}}
 function flushLocal(){if(!saveT)return;try{localStorage.setItem(KEY,JSON.stringify({meta:snap(),pr:rle(prov),te:rle(terr),bl:rle(blendL)}))}catch(e){}}
 addEventListener('pagehide',flushLocal);document.addEventListener('visibilitychange',()=>{if(document.hidden){flushLocal();if(saveT){clearTimeout(saveT);saveAll()}}});
 function rle(A){const o=[];let v=A[0],n=0;for(let i=0;i<N;i++){if(A[i]===v)n++;else{o.push(v.toString(36)+'.'+n.toString(36));v=A[i];n=1}}o.push(v.toString(36)+'.'+n.toString(36));return o.join(',')}
@@ -632,7 +692,7 @@ const CHUNK=200000,parts=s=>{const o=[];for(let i=0;i<s.length;i+=CHUNK)o.push(s
 async function putLayer(name,s){const ps=parts(s),prev=last[name]||[];for(let i=0;i<ps.length;i++)if(ps[i]!==prev[i])await db.doc(`maps/vennsa-${name}-${i}`).set({rle:ps[i]});last[name]=ps;return ps.length}
 async function getLayer(name,n){const docs=await Promise.all(Array.from({length:n},(_,i)=>db.doc(`maps/vennsa-${name}-${i}`).get()));const ps=docs.map(d=>d.exists?String(d.data().rle||''):'');last[name]=ps;return ps.join('')}
 async function saveAll(){
-  saveT=0;
+  saveT=0;if(RENDER)return;
   const meta=snap(),pr=rle(prov),te=rle(terr),bs=rle(blendL);let local=false;
   try{localStorage.setItem(KEY,JSON.stringify({meta,pr,te,bl:bs}));local=true}catch(e){}
   if(!db||cloudOff){setStatus(local?'Saved in this browser — download a map file to back it up':'Not saved — download a map file to keep it');return}
@@ -647,19 +707,41 @@ function load(o,silent){
   if(!o||!Array.isArray(o.provinces)||!Array.isArray(o.terrains))throw new Error('Not a Vennsa map file');
   const np=new Uint8Array(N),nt=new Uint8Array(N),nb=new Uint8Array(N);unrle(o.prov,np);unrle(o.terr,nt);if(o.blend)unrle(o.blend,nb);prov.set(np);terr.set(nt);blendL.set(nb);
   S={v:1,tv:3,title:o.title||'Republic of Vennsa',provinces:o.provinces,terrains:migrate(o.terrains,o.tv),lines:(o.lines||[]).filter(l=>l.kind==='river'),cities:o.cities||[],labels:o.labels||[],seq:o.seq||100,updated:o.updated||Date.now()};
-  sel=null;activeProv=S.provinces[0]?S.provinces[0].id:0;activeTerr=S.terrains[0]?S.terrains[0].id:0;colors();reliefCalc();terrDirty=false;raster();stats();panel();opts();if(!silent)toast('Map loaded')}
+  sel=null;activeProv=S.provinces[0]?S.provinces[0].id:0;activeTerr=S.terrains[0]?S.terrains[0].id:0;colors();reliefCalc();terrDirty=false;raster();stats();panel();opts();if(!silent)toast('Map loaded');postState()}
 async function connect(){
-  const cl=window.claude;if(!cl||!cl.use){setStatus('Saved in this browser — download a map file to back it up');return}
-  try{downloads=await cl.use('downloads')}catch(e){}
-  try{db=await cl.use('db')}catch(e){db=null}
+  const cl=window.claude;
+  if(cl&&cl.use){try{downloads=await cl.use('downloads')}catch(e){}
+    try{db=await cl.use('db')}catch(e){db=null}}
+  else if(/^https?:$/.test(location.protocol))db=httpDb();
   if(!db){setStatus('Saved in this browser — download a map file to back it up');return}
   setStatus('Loading your saved map…');
   try{const m=await db.doc('maps/vennsa').get();
     if(m.exists){const md=m.data(),cm=JSON.parse(String(md.json||'{}'));
       if((cm.updated||0)>=(S.updated||0)){const pr=await getLayer('prov',+md.prov||0),te=await getLayer('terr',+md.terr||0),bg=await getLayer('blend',+md.blend||0),z=rle(new Uint8Array(N));
-        if(!undo.length){load({...cm,prov:pr||z,terr:te||z,blend:bg||z},true);last.meta=md.json;last.np=+md.prov||0;last.nt=+md.terr||0;last.nb=+md.blend||0;setStatus('All changes saved');return}}}
-    if(S.updated)saveAll();else setStatus('Ready — your map saves automatically')}
-  catch(e){setStatus('Saved in this browser for now — download a map file to back it up')}}
+        if(!undo.length){load({...cm,prov:pr||z,terr:te||z,blend:bg||z},true);last.meta=md.json;last.np=+md.prov||0;last.nt=+md.terr||0;last.nb=+md.blend||0;setStatus('All changes saved');livePoll();return}}}
+    if(S.updated&&!RENDER)saveAll();else setStatus(db.http?'Ready — changes save for everyone automatically':'Ready — your map saves automatically');livePoll()}
+  catch(e){if(db&&db.http)db=null;setStatus('Saved in this browser for now — download a map file to back it up')}}
+
+/* ---------- render-only mode (/vennsa-map/?render=1): the world map loads the editor hidden and asks it for pictures ---------- */
+const GEO={main:{lat:MC.lat,lon:MC.lon,cx:MC.x,cy:MC.y,km:KMM},harper:{lat:HC.lat,lon:HC.lon,cx:HC.x,cy:HC.y,km:KMH},W,H,HX,HY};
+let hullCache=null;
+function hulls(){if(hullCache)return hullCache;const pts={main:[],harper:[]};
+  for(let y=0;y<H;y++){let a=-1,b=-1,c=-1,d=-1;for(let x=0;x<W;x++){if(!land[y*W+x])continue;if(inH(x,y)){if(c<0)c=x;d=x}else{if(a<0)a=x;b=x}}
+    if(a>=0)pts.main.push([a,y],[b+1,y],[a,y+1],[b+1,y+1]);if(c>=0)pts.harper.push([c,y],[d+1,y],[c,y+1],[d+1,y+1])}
+  const cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);
+  const hull=P=>{P.sort((p,q)=>p[0]-q[0]||p[1]-q[1]);const lo=[],up=[];for(const p of P){while(lo.length>1&&cr(lo[lo.length-2],lo[lo.length-1],p)<=0)lo.pop();lo.push(p)}
+    for(let i=P.length-1;i>=0;i--){const p=P[i];while(up.length>1&&cr(up[up.length-2],up[up.length-1],p)<=0)up.pop();up.push(p)}lo.pop();up.pop();return lo.concat(up)};
+  return hullCache={main:hull(pts.main),harper:hull(pts.harper)}}
+function postState(){if(!RENDER||parent===window)return;
+  const provs=S.provinces.map(p=>{const st=stat.p[p.id]||{};return{id:p.id,name:p.name,color:p.color,km:st.km||0,lx:st.lx,ly:st.ly}});
+  parent.postMessage({type:'vennsa-state',ok:!!PT,err:glErr,live:!!(db&&db.http),state:{title:S.title,cities:S.cities,labels:S.labels,provinces:provs,updated:S.updated},geo:GEO,hulls:hulls()},location.origin)}
+if(RENDER){
+  let q=Promise.resolve();
+  addEventListener('message',e=>{if(e.origin!==location.origin||e.source!==parent)return;const m=e.data||{};
+    if(m.type==='vennsa-hello')postState();
+    if(m.type==='vennsa-render')q=q.then(async()=>{let blob=null;try{if(PT)blob=await exportGeo(m)}catch(err){console.error(err)}parent.postMessage({type:'vennsa-image',id:m.id,blob},location.origin)})});
+  if(bc)bc.onmessage=e=>{const d=e.data||{};if(d.type!=='state'||d.meta===snap())return;try{load({...JSON.parse(d.meta),prov:d.pr,terr:d.te,blend:d.bl},true)}catch(err){}};
+}
 
 /* ---------- UI: tools ---------- */
 const IC={select:'<path d="M5 3l13 7.5-5.5 1.6L10 18z"/>',pan:'<path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/>',
@@ -867,7 +949,7 @@ function exportPng(){const c=renderExport();c.toBlob(async b=>{if(!b)return toas
 /* ---------- start ---------- */
 colors();reliefCalc();terrDirty=false;raster();stats();panel();setTool('lasso');btns();
 try{const l=JSON.parse(localStorage.getItem(KEY)||'null');if(l){const m=JSON.parse(l.meta);load({...m,prov:l.pr,terr:l.te,blend:l.bl},true)}}catch(e){}
-connect();
+postState();connect();
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(ask);
 }
 </script>

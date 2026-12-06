@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vennsa on the world map</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;1,500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
+<style>
+/* Vennsa placed where the lore puts it (mainland 33.27°N 179°55′E, Harper Island 23.48°N 143°53′E), drawn live by the
+   map editor's own renderer, with flight paths, distance rings and military reach on a real globe. */
+:root{--ink:#e7eef3;--muted:#9fb0bc;--panel:rgba(13,20,27,.9);--line:rgba(255,255,255,.12);--chip:rgba(255,255,255,.07);--accent:#d1495b;--gold:#ffd166}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:#05101a;color:var(--ink);font:15px/1.4 Barlow,system-ui,sans-serif;overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+#map{position:absolute;inset:0}
+#map.picking{cursor:crosshair}#map.picking .maplibregl-canvas{cursor:crosshair}
+#eng{position:absolute;left:-20px;top:0;width:8px;height:8px;border:0;opacity:0;pointer-events:none}
+
+#panel{position:absolute;top:10px;right:10px;bottom:10px;width:360px;display:flex;flex-direction:column;background:var(--panel);backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 30px #0008;overflow:hidden}
+#panel header{display:flex;align-items:center;gap:10px;padding:12px 14px 8px}
+#panel h1{margin:0;font:700 21px/1 "Barlow Condensed",Barlow,sans-serif;letter-spacing:.02em}
+#panel h1 span{font-weight:500;color:var(--muted)}
+#panel header a{margin-left:auto;font-size:13px;font-weight:600;color:var(--ink);text-decoration:none;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--chip);white-space:nowrap}
+#live{display:flex;align-items:center;gap:7px;margin:0 14px 8px;font-size:13px;color:var(--muted)}
+#live i{width:8px;height:8px;border-radius:50%;background:#7d8b95;flex:none}
+#live.on i{background:#5fd18b;box-shadow:0 0 0 3px #5fd18b33}
+#live.warn i{background:var(--accent)}
+#body{overflow:auto;padding:0 14px 18px;flex:1}
+section{border-top:1px solid var(--line);padding:12px 0}
+h2{margin:0 0 8px;font:600 12.5px/1.2 Barlow,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.seg{display:flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.seg button{flex:1;border:0;background:transparent;padding:7px 6px;font-weight:600;font-size:14px}
+.seg button.on{background:var(--ink);color:#0b1118}
+.row{display:flex;gap:6px;flex-wrap:wrap}
+.btn{border:1px solid var(--line);background:var(--chip);border-radius:8px;padding:6px 10px;font-weight:600;font-size:13.5px}
+.btn:hover{background:rgba(255,255,255,.13)}
+.btn.on{border-color:var(--gold);color:var(--gold)}
+label.ck{display:flex;align-items:center;gap:9px;min-height:32px;font-size:14.5px;cursor:pointer}
+label.ck input{width:17px;height:17px;accent-color:var(--gold);flex:none}
+.sw{display:flex;align-items:center;gap:10px;cursor:pointer;font-weight:600;font-size:15.5px}
+.sw input{appearance:none;width:38px;height:22px;border-radius:99px;background:rgba(255,255,255,.18);position:relative;flex:none;cursor:pointer;transition:background .15s}
+.sw input::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .15s}
+.sw input:checked{background:var(--gold)}.sw input:checked::after{left:19px}
+.sub{margin-top:10px;display:none}
+.on>.sub{display:block}
+.note{font-size:12.5px;color:var(--muted);margin:6px 0 0}
+.lst{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:1px}
+.lst li{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:8px;align-items:center;padding:4px 4px;border-radius:7px;font-size:14px;cursor:pointer}
+.lst li:hover{background:var(--chip)}
+.lst input{width:16px;height:16px;accent-color:var(--gold);margin:0}
+.lst .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lst .nm small{display:block;color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lst .v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.lst .v b{display:block;color:var(--gold)}
+.lst .v small{color:var(--muted);font-size:12px}
+.sw-dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:0}
+.mini{display:flex;gap:6px;margin-top:6px}
+.mini button{border:0;background:none;color:var(--muted);font-size:12.5px;padding:2px 0;text-decoration:underline}
+select.f{width:100%;background:#0b141c;border:1px solid var(--line);border-radius:8px;padding:7px 9px;margin-top:4px}
+#ptog{display:none}
+
+/* Vennsa markers: cities, labels, province names (hidden at globe zooms) */
+.vm{position:absolute;width:0;height:0;pointer-events:none}
+.vm .d{position:absolute;left:-5px;top:-5px;width:10px;height:10px;border-radius:50%;background:#fff;border:2px solid #0b1118;pointer-events:auto;cursor:pointer}
+.vm .t{position:absolute;left:9px;top:-10px;font:600 14px/20px "Barlow Condensed",Barlow,sans-serif;white-space:nowrap;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 1px 4px #000;pointer-events:auto;cursor:pointer}
+.vm.capital .d{left:-8px;top:-8px;width:16px;height:16px;background:#fff;display:grid;place-items:center}
+.vm.capital .d::after{content:"★";color:var(--accent);font-size:12px;line-height:1}
+.vm.capital .t{font-weight:700;font-size:16px;left:12px;letter-spacing:.04em}
+.vm.port .d{background:#8fd0ff}.vm.town .d{width:8px;height:8px;left:-4px;top:-4px;background:#e8e4dc}
+.vm.base .d{border-radius:2px;background:#7fc48f;transform:rotate(45deg)}.vm.landmark .d{background:#f2c57c;border-radius:2px;transform:rotate(45deg)}
+.vm.lab .t,.vm.prov .t{left:0;transform:translateX(-50%);top:-11px;cursor:default;pointer-events:none}
+.vm.lab.region .t{font-weight:600;text-transform:uppercase;letter-spacing:.18em;color:#f6f1e7}
+.vm.lab.water .t{font-style:italic;font-weight:500;color:#a9cbe4;text-shadow:none}
+.vm.lab.feature .t{font-style:italic;font-weight:500;color:#f1e1c2}
+.vm.prov .t{font-weight:700;letter-spacing:.12em;text-transform:uppercase;font-size:13px;opacity:.95}
+#map[data-z="0"] .vm:not(.capital){display:none}#map[data-z="0"] .vm.capital .t{display:none}
+#map[data-z="1"] .vm.lab,#map[data-z="1"] .vm.prov,#map[data-z="1"] .vm.town{display:none}
+#map[data-z="2"] .vm.prov,#map[data-z="2"] .vm.town{display:none}
+#map.no-cities .vm.city,#map.no-cities .vm.capital,#map.no-cities .vm.town,#map.no-cities .vm.port,#map.no-cities .vm.base,#map.no-cities .vm.landmark{display:none}
+#map.no-labels .vm.lab{display:none}#map.no-provnames .vm.prov{display:none}
+.maplibregl-popup-content{background:#0f1820;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:14px/1.4 Barlow,sans-serif;box-shadow:0 6px 20px #0009}
+.maplibregl-popup-content b{font-size:16px}.maplibregl-popup-content small{color:var(--muted)}
+.maplibregl-popup-tip{border-top-color:#0f1820!important;border-bottom-color:#0f1820!important}
+.maplibregl-popup-close-button{color:var(--muted);font-size:18px;padding:0 6px}
+.maplibregl-ctrl-attrib{font-size:11px}
+
+@media(max-width:820px){
+  #panel{top:auto;left:8px;right:8px;bottom:8px;width:auto;max-height:55dvh}
+  #panel.closed #body,#panel.closed #live{display:none}
+  #ptog{display:inline-block}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="map" data-z="0" aria-label="Globe showing Vennsa in the North Pacific"></div>
+
+<aside id="panel" aria-label="World map controls">
+  <header>
+    <h1>Vennsa <span>world map</span></h1>
+    <button class="btn" id="ptog" aria-expanded="true" aria-controls="body">Hide</button>
+    <a href="/vennsa-map/" target="_blank" rel="noopener" title="Open the map editor in a new tab; this map follows your edits">Map editor ↗</a>
+  </header>
+  <div id="live" role="status"><i></i><span>Starting the map renderer…</span></div>
+  <div id="body">
+    <section>
+      <h2>Basemap</h2>
+      <div class="seg" id="base">
+        <button data-b="satellite">Satellite</button><button data-b="streets">Streets</button><button data-b="dark">Dark</button>
+      </div>
+    </section>
+    <section>
+      <h2>Go to</h2>
+      <div class="row">
+        <button class="btn" data-go="vennsa">Vennsa</button>
+        <button class="btn" data-go="kalon">Kalon City</button>
+        <button class="btn" data-go="harper">Harper Island</button>
+        <button class="btn" data-go="pacific">Pacific</button>
+      </div>
+    </section>
+    <section>
+      <h2>Vennsa</h2>
+      <label class="ck"><input type="checkbox" id="o-cities"> Cities and bases</label>
+      <label class="ck"><input type="checkbox" id="o-labels"> Map labels</label>
+      <label class="ck"><input type="checkbox" id="o-provnames"> Province names</label>
+      <label class="ck"><input type="checkbox" id="o-borders"> Province borders</label>
+      <label class="ck"><input type="checkbox" id="o-provfill"> Province colours</label>
+      <p class="note" id="areaNote"></p>
+    </section>
+    <section id="s-fl">
+      <label class="sw"><input type="checkbox" id="t-fl"> Flight paths from Kalon City</label>
+      <div class="sub">
+        <ul class="lst" id="hubs"></ul>
+        <div class="mini"><button id="hubAll">Show all</button><button id="hubNone">Hide all</button></div>
+        <p class="note">Great-circle routes. Time = distance ÷ 850 km/h cruise + 30 min for take-off and landing.</p>
+      </div>
+    </section>
+    <section id="s-rg">
+      <label class="sw"><input type="checkbox" id="t-rg"> Distance rings</label>
+      <div class="sub">
+        <div class="seg" id="rgUnit"><button data-u="km">Kilometres</button><button data-u="h">Flight hours</button></div>
+        <div class="row" style="margin-top:8px"><button class="btn" id="rgKalon">Centre on Kalon City</button><button class="btn" id="rgPick">Pick a centre on the map</button></div>
+        <p class="note" id="rgNote"></p>
+      </div>
+    </section>
+    <section id="s-mr">
+      <label class="sw"><input type="checkbox" id="t-mr"> Military reach</label>
+      <div class="sub">
+        <label style="font-size:13px;color:var(--muted)">Launched from
+          <select class="f" id="mrFrom">
+            <option value="all">Anywhere in Vennsa (mainland and Harper Island)</option>
+            <option value="main">The mainland</option>
+            <option value="kalon">Kalon City</option>
+            <option value="harper">Harper Island (Joint Point Command)</option>
+          </select>
+        </label>
+        <ul class="lst" id="arms"></ul>
+        <p class="note">Maximum ranges from <i>Refits, Upgrades and Indigenous Systems</i>, drawn from the edge of the launch area. Air- and sea-launched weapons reach further once the aircraft or ship moves out.</p>
+      </div>
+    </section>
+  </div>
+</aside>
+
+<script>
+'use strict';
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const KMDEG=111.19508,RE=6371.0088,rad=d=>d*Math.PI/180,deg=r=>r*180/Math.PI;
+const mercY=lat=>Math.log(Math.tan(Math.PI/4+rad(lat)/2)),latOf=y=>deg(Math.atan(Math.sinh(y)));
+const fmt=n=>Math.round(n).toLocaleString('en');
+const fmtT=h=>{const m=Math.round(h*60);return `${Math.floor(m/60)}h ${String(m%60).padStart(2,'0')}m`};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const wrapLon=l=>((l+180)%360+360)%360-180;
+const near=(l,ref)=>{while(l-ref>180)l-=360;while(l-ref<-180)l+=360;return l};
+
+/* ---------- reference data ---------- */
+const LORE={main:{lat:33.27,lon:179.9167},harper:{lat:23.48,lon:143.8833}};
+const HUBS=[['HND','Tokyo Haneda',35.5494,139.7798],['ICN','Seoul Incheon',37.4602,126.4407],['TPE','Taipei Taoyuan',25.0797,121.2342],
+  ['HKG','Hong Kong',22.308,113.9185],['MNL','Manila',14.5086,121.0198],['SIN','Singapore Changi',1.3644,103.9915],['SYD','Sydney',-33.9399,151.1753],
+  ['HNL','Honolulu',21.3245,-157.9251],['ANC','Anchorage',61.1743,-149.9963],['YVR','Vancouver',49.1967,-123.1815],['SFO','San Francisco',37.6213,-122.379],
+  ['LAX','Los Angeles',33.9416,-118.4085],['DXB','Dubai',25.2532,55.3657],['LHR','London Heathrow',51.47,-0.4543],['JFK','New York JFK',40.6413,-73.7781],
+  ['VER','Port Veridia (Harper Island)',null,null]].map(([id,name,lat,lon])=>({id,name,lat,lon}));
+const NMI=1.852;
+const ARMS=[
+  {id:'tartarus',name:'TBMN-50 Tartarus',kind:'Ballistic missile · service entry 2036',nmi:1900,color:'#ff5d73',on:true},
+  {id:'retribution',name:'UGM-28 Retribution',kind:'Submarine-launched ballistic missile',nmi:1100,color:'#c77dff',on:true},
+  {id:'vendaval',name:'SCM-1 Vendaval',kind:'Cruise missile · ground and submarine launched',nmi:750,color:'#ff9f45',on:true},
+  {id:'alcm',name:'ALCM-28 Monsoon',kind:'Air-launched cruise missile',nmi:270,color:'#ffd166'},
+  {id:'hammerhead',name:'MSM-30 Hammerhead',kind:'Heavy supersonic anti-ship missile',nmi:240,color:'#4cc9f0',on:true},
+  {id:'atlatl',name:'Atlatl',kind:'Long-range air-to-air missile',nmi:200,color:'#80ed99'},
+  {id:'thresher',name:'MSM-92 Thresher',kind:'Anti-ship cruise missile',nmi:145,color:'#48bfe3'},
+  {id:'aspis',name:'NSAM Aspis',kind:'Naval surface-to-air missile',nmi:65,color:'#b8f2e6'}];
+const RINGS={km:[500,1000,2000,3000,5000],h:[1,2,3,4,6]};
+/* full-island pictures at a few resolutions (km per pixel), each shown only near 1:1 so nothing shimmers;
+   past the finest one, a picture of just the visible area is drawn at screen resolution */
+const LEVELS={main:[4,1.5,.55],harper:[1.6,.6,.22]};
+const dprNow=()=>Math.min(2,devicePixelRatio||1);
+const zoomFor=(r,kmpx)=>Math.log2(40075*Math.cos(rad(G[r].lat))/(512*kmpx*dprNow()));
+
+/* ---------- settings (kept in this browser) ---------- */
+const SKEY='vennsa-world-map-v1';
+const O=Object.assign({base:'satellite',cities:true,labels:true,provnames:true,borders:true,provfill:false,fl:false,rg:false,mr:false,
+  hubs:HUBS.map(h=>h.id),unit:'km',centre:null,from:'all',arms:ARMS.filter(a=>a.on).map(a=>a.id)},(()=>{try{return JSON.parse(localStorage.getItem(SKEY))||{}}catch(e){return{}}})());
+const saveO=()=>{try{localStorage.setItem(SKEY,JSON.stringify(O))}catch(e){}};
+
+/* ---------- geometry ---------- */
+function distKm(a,b){const p1=rad(a[1]),p2=rad(b[1]),dp=p2-p1,dl=rad(b[0]-a[0]);return 2*RE*Math.asin(Math.sqrt(Math.sin(dp/2)**2+Math.cos(p1)*Math.cos(p2)*Math.sin(dl/2)**2))}
+function dest(p,brg,km){const d=km/RE,t=rad(brg),p1=rad(p[1]),l1=rad(p[0]),p2=Math.asin(Math.sin(p1)*Math.cos(d)+Math.cos(p1)*Math.sin(d)*Math.cos(t));
+  return [deg(l1+Math.atan2(Math.sin(t)*Math.sin(d)*Math.cos(p1),Math.cos(d)-Math.sin(p1)*Math.sin(p2))),deg(p2)]}
+/* keep longitudes continuous so lines cross the date line cleanly (MapLibre wraps them onto the globe) */
+function unwrap(pts){for(let i=1;i<pts.length;i++)pts[i][0]=near(pts[i][0],pts[i-1][0]);return pts}
+function gcPath(a,b,n=160){const p1=rad(a[1]),l1=rad(a[0]),p2=rad(b[1]),l2=rad(b[0]),d=distKm(a,b)/RE,out=[];
+  for(let i=0;i<=n;i++){const f=i/n,A=Math.sin((1-f)*d)/Math.sin(d),B=Math.sin(f*d)/Math.sin(d),x=A*Math.cos(p1)*Math.cos(l1)+B*Math.cos(p2)*Math.cos(l2),
+    y=A*Math.cos(p1)*Math.sin(l1)+B*Math.cos(p2)*Math.sin(l2),z=A*Math.sin(p1)+B*Math.sin(p2);out.push([deg(Math.atan2(y,x)),deg(Math.atan2(z,Math.hypot(x,y)))])}
+  out[0]=[a[0],a[1]];return unwrap(out)}
+function circle(c,km,n=240){const o=[];for(let i=0;i<=n;i++)o.push(dest(c,360*i/n,km));o[0][0]=near(o[0][0],c[0]);return unwrap(o)}
+
+/* ---------- Vennsa's cells ↔ the globe (must match the editor's shader) ---------- */
+let G=null,HULL=null,ST={cities:[],labels:[],provinces:[]};
+const region=(x,y)=>x<G.HX&&y>=G.HY?'harper':'main';
+function cellToGeo(r,x,y){const g=G[r],lat=g.lat+(g.cy-y)*g.km/KMDEG;return [g.lon+(x-g.cx)*g.km/(KMDEG*Math.cos(rad(lat))),lat]}
+const geoOf=(x,y)=>cellToGeo(region(x,y),x,y);
+const boxCache={};
+function regionBox(r){if(boxCache[r])return boxCache[r];const P=HULL[r].map(([x,y])=>cellToGeo(r,x,y));
+  let l0=Infinity,l1=-Infinity,a0=Infinity,a1=-Infinity;for(const [lo,la] of P){l0=Math.min(l0,lo);l1=Math.max(l1,lo);a0=Math.min(a0,la);a1=Math.max(a1,la)}
+  const pl=Math.max(.12,(l1-l0)*.04),pa=Math.max(.1,(a1-a0)*.04);return boxCache[r]={lon0:l0-pl,lon1:l1+pl,lat0:a0-pa,lat1:a1+pa}}
+/* split a longitude span at the date line; each part is shown as its own picture */
+function spans(l0,l1){const out=[];let a=l0;while(a<l1){const cut=180+360*Math.floor((a-180)/360+1);const b=Math.min(l1,cut);if(b-a>1e-9)out.push([a,b]);a=b}return out}
+const shown=(a,b)=>{const m=(a+b)/2,s=wrapLon(m)-m;return [a+s,b+s]};
+
+function kalon(){const c=ST.cities.find(c=>/kalon/i.test(c.name))||ST.cities.find(c=>c.kind==='capital');return c&&G?geoOf(c.x,c.y):[LORE.main.lon,LORE.main.lat]}
+function veridia(){const c=ST.cities.find(c=>/veridia/i.test(c.name));return c&&G?geoOf(c.x,c.y):[LORE.harper.lon,LORE.harper.lat]}
+
+/* ---------- the map ---------- */
+const FONT=['Noto Sans Bold'],GLYPHS='https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
+const STYLES={
+  satellite:{version:8,glyphs:GLYPHS,sources:{
+      sat:{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],tileSize:256,maxzoom:13,attribution:'Imagery © Esri, Maxar, Earthstar Geographics'},
+      ref:{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}'],tileSize:256,maxzoom:12}},
+    layers:[{id:'bg',type:'background',paint:{'background-color':'#081521'}},{id:'sat',type:'raster',source:'sat'},{id:'ref',type:'raster',source:'ref',paint:{'raster-opacity':.9}}]},
+  streets:'https://tiles.openfreemap.org/styles/liberty',
+  dark:'https://tiles.openfreemap.org/styles/dark'};
+const map=new maplibregl.Map({container:'map',style:STYLES[O.base]||STYLES.satellite,center:[178,30],zoom:2.3,attributionControl:{compact:true},maxPitch:60});
+map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'top-left');
+map.addControl(new maplibregl.ScaleControl({unit:'metric'}),'bottom-left');
+
+const pieces=new Map(); // Vennsa pictures: id -> {url, coords, kind}
+let ready=false;
+const EMPTY={type:'FeatureCollection',features:[]};
+const data={reach:EMPTY,rings:EMPTY,routes:EMPTY,hubs:EMPTY,marks:EMPTY};
+function firstOverlay(kind){if(kind==='base'){for(const [id,p] of pieces)if(p.kind==='detail'&&map.getLayer('vr-'+id))return 'vr-'+id}return map.getLayer('reach-fill')?'reach-fill':undefined}
+function addPiece(id,p){if(map.getSource('vs-'+id))return;map.addSource('vs-'+id,{type:'image',url:p.url,coordinates:p.coords});
+  map.addLayer({id:'vr-'+id,type:'raster',source:'vs-'+id,minzoom:p.zr?p.zr[0]:0,maxzoom:p.zr?p.zr[1]:24,paint:{'raster-fade-duration':0,'raster-resampling':'linear'}},firstOverlay(p.kind))}
+function setPiece(id,url,coords,kind,zr){const old=pieces.get(id);pieces.set(id,{url,coords,kind,zr});
+  if(ready){const s=map.getSource('vs-'+id);if(s){s.updateImage({url,coordinates:coords});if(zr)map.setLayerZoomRange('vr-'+id,zr[0],zr[1])}else addPiece(id,pieces.get(id))}
+  if(old)setTimeout(()=>URL.revokeObjectURL(old.url),20000)}
+function dropPiece(id){const p=pieces.get(id);if(!p)return;pieces.delete(id);if(ready){if(map.getLayer('vr-'+id))map.removeLayer('vr-'+id);if(map.getSource('vs-'+id))map.removeSource('vs-'+id)}setTimeout(()=>URL.revokeObjectURL(p.url),20000)}
+
+function addOverlays(){
+  ready=false;try{map.setProjection({type:'globe'})}catch(e){}
+  try{map.setSky({'sky-color':'#0b1d2e','horizon-color':'#27486a','fog-color':'#0b1d2e','atmosphere-blend':['interpolate',['linear'],['zoom'],0,1,5,1,7,0]})}catch(e){}
+  for(const k of Object.keys(data))if(!map.getSource(k))map.addSource(k,{type:'geojson',data:data[k]});
+  const halo={'text-halo-color':'rgba(0,0,0,.85)','text-halo-width':1.4};
+  map.addLayer({id:'reach-fill',type:'fill',source:'reach',filter:['==',['geometry-type'],'Polygon'],paint:{'fill-color':['get','color'],'fill-opacity':.06}});
+  map.addLayer({id:'reach-line',type:'line',source:'reach',filter:['==',['geometry-type'],'Polygon'],paint:{'line-color':['get','color'],'line-width':1.6,'line-opacity':.95}});
+  map.addLayer({id:'rings-line',type:'line',source:'rings',filter:['==',['geometry-type'],'LineString'],paint:{'line-color':'#ffffff','line-width':1.3,'line-opacity':.8,'line-dasharray':[3,2]}});
+  map.addLayer({id:'routes-line',type:'line',source:'routes',layout:{'line-cap':'round'},paint:{'line-color':'#ffd166','line-width':['interpolate',['linear'],['zoom'],1,1.4,6,2.4],'line-opacity':.92}});
+  map.addLayer({id:'hubs-dot',type:'circle',source:'hubs',paint:{'circle-radius':4.5,'circle-color':'#ffd166','circle-stroke-color':'#1d2b36','circle-stroke-width':1.5}});
+  map.addLayer({id:'marks-dot',type:'circle',source:'marks',paint:{'circle-radius':5,'circle-color':'#fff','circle-stroke-color':'#d1495b','circle-stroke-width':2.5}});
+  map.addLayer({id:'reach-label',type:'symbol',source:'reach',filter:['==',['geometry-type'],'Point'],layout:{'text-field':['get','label'],'text-font':FONT,'text-size':12,'text-allow-overlap':false},paint:{'text-color':['get','color'],...halo}});
+  map.addLayer({id:'rings-label',type:'symbol',source:'rings',filter:['==',['geometry-type'],'Point'],layout:{'text-field':['get','label'],'text-font':FONT,'text-size':12},paint:{'text-color':'#ffffff',...halo}});
+  map.addLayer({id:'routes-label',type:'symbol',source:'routes',layout:{'symbol-placement':'line-center','text-field':['get','label'],'text-font':FONT,'text-size':12,'text-offset':[0,-.8]},paint:{'text-color':'#ffe6a7',...halo}});
+  map.addLayer({id:'hubs-label',type:'symbol',source:'hubs',layout:{'text-field':['get','name'],'text-font':FONT,'text-size':12.5,'text-anchor':'top','text-offset':[0,.7]},paint:{'text-color':'#fff',...halo}});
+  for(const [id,p] of pieces)if(p.kind==='base')addPiece(id,p);
+  for(const [id,p] of pieces)if(p.kind==='detail')addPiece(id,p);
+  ready=true}
+map.on('style.load',addOverlays);
+function setData(k,fc){data[k]=fc;const s=ready&&map.getSource(k);if(s)s.setData(fc)}
+
+/* ---------- the renderer: the map editor running hidden, drawing pictures on request ---------- */
+const eng=document.createElement('iframe');eng.id='eng';eng.title='Vennsa map renderer';eng.setAttribute('aria-hidden','true');eng.tabIndex=-1;
+let reqId=0;const waiting=new Map();let engOk=null,live=false,lastState=0;
+function render(q){return new Promise(res=>{const id=++reqId;waiting.set(id,res);eng.contentWindow.postMessage({type:'vennsa-render',id,...q},location.origin)})}
+addEventListener('message',e=>{if(e.origin!==location.origin||e.source!==eng.contentWindow)return;const m=e.data||{};
+  if(m.type==='vennsa-image'){const r=waiting.get(m.id);if(r){waiting.delete(m.id);r(m.blob)}}
+  if(m.type==='vennsa-state')onState(m)});
+eng.addEventListener('load',()=>eng.contentWindow.postMessage({type:'vennsa-hello'},location.origin));
+eng.src='/vennsa-map/?render=1';document.body.append(eng);
+
+function onState(m){const first=!G;G=m.geo;HULL=m.hulls;ST=m.state;engOk=m.ok;live=m.live;lastState=Date.now();
+  if(first)for(const k in boxCache)delete boxCache[k];
+  markers();refreshVectors();status();renderBase();
+  if(first&&!O.centre&&map.getZoom()<2.5)map.easeTo({center:[kalon()[0],31],zoom:2.6,duration:1200})}
+
+const opts=()=>({borders:O.borders,provFill:O.provfill});
+function quad(a,b,lat0,lat1){const [sa,sb]=shown(a,b);return [[sa,lat1],[sb,lat1],[sb,lat0],[sa,lat0]]}
+async function drawSpan(r,a,b,lat0,lat1,kmpx,maxPx){const g=G[r],myT=mercY(lat1),myB=mercY(lat0),spanKm=(b-a)*KMDEG*Math.cos(rad(g.lat));
+  let w=Math.max(8,Math.round(spanKm/kmpx)),h=Math.max(8,Math.round(w*(myT-myB)/rad(b-a)));const f=Math.min(1,maxPx/Math.max(w,h));w=Math.round(w*f);h=Math.round(h*f);
+  const blob=await render({region:r,w,h,box:[a,b,myT,myB],ref:[g.lat,g.lon,g.cx,g.cy],km:g.km,pc:spanKm/w/g.km,...opts()});
+  return blob?{url:URL.createObjectURL(blob),coords:quad(a,b,lat0,lat1)}:null}
+let baseBusy=false,baseAgain=false,drawing=0;
+async function renderBase(){if(!G||!engOk)return;if(baseBusy){baseAgain=true;return}baseBusy=true;drawing++;status();
+  try{const keep=new Set();
+    for(const r of ['main','harper']){const B=regionBox(r),L=LEVELS[r];
+      for(let li=L.length-1;li>=0;li--){const zr=[li?zoomFor(r,L[li-1]*.7):0,li<L.length-1?zoomFor(r,L[li]*.7):24];let i=0;
+        for(const [a,b] of spans(B.lon0,B.lon1)){const id=`${r}-L${li}-${i++}`,p=await drawSpan(r,a,b,B.lat0,B.lat1,L[li],4096);if(p){setPiece(id,p.url,p.coords,'base',zr);keep.add(id)}}}}
+    for(const [id,p] of [...pieces])if(p.kind==='base'&&!keep.has(id))dropPiece(id)}
+  finally{baseBusy=false;drawing--;status();if(baseAgain){baseAgain=false;renderBase()}else renderDetail()}}
+/* sharper picture of just what's on screen once you zoom past the full-island pictures */
+let detailBusy=false,detailAgain=false,detailT=0;
+async function renderDetail(){if(!G||!engOk)return;if(detailBusy||baseBusy){detailAgain=true;return}
+  const dpr=dprNow(),c=map.getCenter(),kmpx=40075*Math.cos(rad(c.lat))/(512*2**map.getZoom())/dpr,b=map.getBounds(),want=[];
+  for(const r of ['main','harper']){const L=LEVELS[r];if(kmpx>L[L.length-1]*.7)continue;const B=regionBox(r),g=G[r];let w=near(b.getWest(),g.lon),e=near(b.getEast(),g.lon);if(e<=w)e+=360;
+    const a0=Math.max(B.lon0,w),a1=Math.min(B.lon1,e),t0=Math.max(B.lat0,b.getSouth()),t1=Math.min(B.lat1,b.getNorth());if(a0<a1&&t0<t1)want.push([r,a0,a1,t0,t1])}
+  detailBusy=true;drawing++;status();
+  try{const keep=new Set();
+    for(const [r,a0,a1,t0,t1] of want){let i=0;for(const [a,b2] of spans(a0,a1)){const id=`detail-${r}-${i++}`,p=await drawSpan(r,a,b2,t0,t1,kmpx,2048);if(p){setPiece(id,p.url,p.coords,'detail');keep.add(id)}}}
+    for(const [id,p] of [...pieces])if(p.kind==='detail'&&!keep.has(id))dropPiece(id)}
+  finally{detailBusy=false;drawing--;status();if(detailAgain){detailAgain=false;renderDetail()}}}
+map.on('moveend',()=>{clearTimeout(detailT);detailT=setTimeout(renderDetail,250)});
+
+/* ---------- status line ---------- */
+function ago(t){if(!t)return'';const s=Math.max(0,(Date.now()-t)/1000);return s<60?'just now':s<3600?`${Math.round(s/60)} min ago`:s<86400?`${Math.round(s/3600)} h ago`:new Date(t).toLocaleDateString()}
+function status(){const el=$('#live'),t=el.querySelector('span');el.className='';
+  if(engOk===null){t.textContent='Starting the map renderer…';return}
+  if(!engOk){el.className='warn';t.textContent='This browser can’t draw Vennsa’s terrain (it needs WebGL2). Cities and overlays still work.';return}
+  el.className=live?'on':'';
+  t.textContent=(live?'Live: follows the map editor for everyone':'Showing the map saved in this browser')+(ST.updated?` · last edit ${ago(ST.updated)}`:'')+(drawing?' · drawing…':'')}
+setInterval(status,30000);
+
+/* ---------- Vennsa markers ---------- */
+let mk=[];const popup=new maplibregl.Popup({closeButton:true,maxWidth:'280px',offset:12});
+const ll=p=>[wrapLon(p[0]),p[1]];
+const fmtLL=p=>`${Math.abs(p[1]).toFixed(2)}°${p[1]>=0?'N':'S'} ${Math.abs(wrapLon(p[0])).toFixed(2)}°${wrapLon(p[0])>=0?'E':'W'}`;
+const KINDS={capital:'Capital',city:'City',town:'Town',port:'Port',base:'Military base',landmark:'Landmark'};
+function markers(){mk.forEach(m=>m.remove());mk=[];if(!G)return;
+  const add=(p,cls,html,click)=>{const el=document.createElement('div');el.className='vm '+cls;el.innerHTML=html;if(click)el.addEventListener('click',ev=>{ev.stopPropagation();click()});mk.push(new maplibregl.Marker({element:el,anchor:'center'}).setLngLat(ll(p)).addTo(map))};
+  const K=kalon();
+  for(const c of ST.cities){const p=geoOf(c.x,c.y),kind=KINDS[c.kind]?c.kind:'city',d=distKm(K,p);
+    add(p,kind+(kind!=='capital'?' city':''),`<i class="d"></i><span class="t">${esc(kind==='capital'?c.name.toUpperCase():c.name)}</span>`,
+      ()=>popup.setLngLat(ll(p)).setHTML(`<b>${esc(c.name)}</b><br><small>${KINDS[kind]} · ${fmtLL(p)}${d>5?` · ${fmt(d)} km from Kalon City`:''}</small>${c.notes?`<p style="margin:6px 0 0">${esc(c.notes)}</p>`:''}`).addTo(map))}
+  for(const L of ST.labels||[]){if(!L.text)continue;const z=Math.max(11,Math.min(26,(L.size||14)*.9));
+    add(geoOf(L.x,L.y),'lab '+(L.style||'region'),`<span class="t" style="font-size:${z}px;line-height:${z+6}px;top:${-(z+6)/2}px">${esc(L.text)}</span>`)}
+  for(const p of ST.provinces||[]){if(!p.km||p.lx==null)continue;add(geoOf(p.lx+.5,p.ly+.5),'prov',`<span class="t">${esc(p.name)}</span>`)}
+  applyVis();
+  const tot=(ST.provinces||[]).length;$('#areaNote').textContent=`292,811 km² (113,055 sq mi): about the size of Italy or the Philippines${tot?` · ${tot} provinces`:''}.`}
+function zoomClass(){const z=map.getZoom();$('#map').dataset.z=z<3.6?'0':z<5.2?'1':z<6.4?'2':'3'}
+map.on('zoom',zoomClass);zoomClass();
+function applyVis(){const m=$('#map').classList;m.toggle('no-cities',!O.cities);m.toggle('no-labels',!O.labels);m.toggle('no-provnames',!O.provnames)}
+
+/* ---------- flight paths ---------- */
+function hubRows(){const K=kalon(),v=veridia();return HUBS.map(h=>{const p=h.id==='VER'?v:[h.lon,h.lat],d=distKm(K,p);return{...h,p,d,t:d/850+.5}}).sort((a,b)=>a.t-b.t)}
+function drawHubs(){const rows=hubRows(),on=new Set(O.hubs);
+  $('#hubs').innerHTML=rows.map(r=>`<li data-h="${r.id}"><input type="checkbox" ${on.has(r.id)?'checked':''} aria-label="Show route to ${esc(r.name)}"><span class="nm">${esc(r.name)}<small>${r.id==='VER'?'Domestic':r.id}</small></span><span class="v"><b>${fmtT(r.t)}</b><small>${fmt(r.d)} km</small></span></li>`).join('');
+  if(!O.fl){setData('routes',EMPTY);setData('hubs',EMPTY);return}
+  const K=kalon(),sel=rows.filter(r=>on.has(r.id));
+  setData('routes',{type:'FeatureCollection',features:sel.map(r=>({type:'Feature',properties:{label:`${r.id==='VER'?'Port Veridia':r.name.split(' (')[0]} · ${fmtT(r.t)}`},geometry:{type:'LineString',coordinates:gcPath(K,r.p)}}))});
+  setData('hubs',{type:'FeatureCollection',features:sel.map(r=>({type:'Feature',properties:{id:r.id,name:r.id==='VER'?'Port Veridia':r.name,d:r.d,t:r.t},geometry:{type:'Point',coordinates:ll(r.p)}}))})}
+$('#hubs').addEventListener('click',e=>{const li=e.target.closest('li');if(!li)return;const id=li.dataset.h,s=new Set(O.hubs);
+  if(e.target.tagName!=='INPUT'){const r=hubRows().find(r=>r.id===id);if(s.has(id)&&O.fl){fitTo(gcPath(kalon(),r.p,64));return}}
+  s.has(id)?s.delete(id):s.add(id);O.hubs=[...s];if(!O.fl){O.fl=true;sync()}saveO();drawHubs()});
+$('#hubAll').onclick=()=>{O.hubs=HUBS.map(h=>h.id);saveO();drawHubs()};$('#hubNone').onclick=()=>{O.hubs=[];saveO();drawHubs()};
+map.on('click','hubs-dot',e=>{const f=e.features[0].properties;popup.setLngLat(e.lngLat).setHTML(`<b>${esc(f.name)}</b><br><small>From Kalon City</small><br>${fmtT(+f.t)} · ${fmt(+f.d)} km`).addTo(map)});
+for(const l of ['hubs-dot'])map.on('mouseenter',l,()=>map.getCanvas().style.cursor='pointer'),map.on('mouseleave',l,()=>map.getCanvas().style.cursor='');
+
+/* ---------- distance rings ---------- */
+let picking=false;
+function centre(){return O.centre||kalon()}
+function drawRings(){const c=centre(),u=O.unit==='h'?'h':'km';
+  $('#rgNote').textContent=O.centre?`Centred on ${fmtLL(c)}.`:'Centred on Kalon City.';
+  $('#rgPick').classList.toggle('on',picking);$('#rgKalon').disabled=!O.centre;
+  setData('marks',O.rg&&O.centre?{type:'FeatureCollection',features:[{type:'Feature',properties:{},geometry:{type:'Point',coordinates:ll(c)}}]}:EMPTY);
+  if(!O.rg){setData('rings',EMPTY);return}const f=[];
+  for(const v of RINGS[u]){const km=u==='h'?(v-.5)*850:v,lab=u==='h'?`${v} h flight · ${fmt(km)} km`:`${fmt(v)} km · ${fmt(v/1.609)} mi`;
+    f.push({type:'Feature',properties:{},geometry:{type:'LineString',coordinates:circle(c,km)}});
+    f.push({type:'Feature',properties:{label:lab},geometry:{type:'Point',coordinates:ll(dest(c,152,km))}})}
+  setData('rings',{type:'FeatureCollection',features:f})}
+$('#rgUnit').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;O.unit=b.dataset.u;saveO();seg();drawRings()});
+$('#rgKalon').onclick=()=>{O.centre=null;picking=false;$('#map').classList.remove('picking');saveO();drawRings()};
+$('#rgPick').onclick=()=>{picking=!picking;$('#map').classList.toggle('picking',picking);drawRings()};
+map.on('click',e=>{if(!picking)return;picking=false;$('#map').classList.remove('picking');O.centre=[e.lngLat.lng,e.lngLat.lat];if(!O.rg)O.rg=true;saveO();sync();drawRings()});
+
+/* ---------- military reach ---------- */
+/* reach from an area = its outline pushed out by the range: for each bearing, start from the hull point
+   furthest that way and travel the range along the globe (exact for a single point, close for an island) */
+function reachShape(r,km){const g=G[r],P=HULL[r].map(([x,y])=>[(x-g.cx)*g.km,(g.cy-y)*g.km]),out=[];
+  for(let i=0;i<=180;i++){const t=i*2,ux=Math.sin(rad(t)),uy=Math.cos(rad(t));let best=P[0],bv=-Infinity;for(const p of P){const v=p[0]*ux+p[1]*uy;if(v>bv){bv=v;best=p}}
+    out.push(dest(cellToGeo(r,g.cx+best[0]/g.km,g.cy-best[1]/g.km),t,km))}
+  out[0][0]=near(out[0][0],g.lon);unwrap(out);out[out.length-1]=[...out[0]];return out}
+function drawArms(){const on=new Set(O.arms);
+  $('#arms').innerHTML=ARMS.map(a=>`<li data-a="${a.id}"><input type="checkbox" ${on.has(a.id)?'checked':''} aria-label="Show ${esc(a.name)} range"><span class="nm"><span class="sw-dot" style="background:${a.color}"></span>${esc(a.name)}<small>${esc(a.kind)}</small></span><span class="v"><b style="color:${a.color}">${fmt(a.nmi*NMI)} km</b><small>${fmt(a.nmi)} nmi</small></span></li>`).join('');
+  if(!O.mr||!G){setData('reach',EMPTY);return}
+  const f=[],sel=ARMS.filter(a=>on.has(a.id)).sort((a,b)=>b.nmi-a.nmi);
+  sel.forEach((a,i)=>{const km=a.nmi*NMI,shapes=O.from==='kalon'?[circle(kalon(),km,180)]:O.from==='main'?[reachShape('main',km)]:O.from==='harper'?[reachShape('harper',km)]:[reachShape('main',km),reachShape('harper',km)];
+    for(const s of shapes)f.push({type:'Feature',properties:{color:a.color},geometry:{type:'Polygon',coordinates:[s]}});
+    const s0=shapes[0],k=Math.round((.3+.045*i)*(s0.length-1));
+    f.push({type:'Feature',properties:{color:a.color,label:`${a.name.replace(/^[A-Z]+-\d+\s/,'')} · ${fmt(km)} km`},geometry:{type:'Point',coordinates:ll(s0[k])}})});
+  setData('reach',{type:'FeatureCollection',features:f})}
+$('#arms').addEventListener('click',e=>{const li=e.target.closest('li');if(!li)return;const id=li.dataset.a,s=new Set(O.arms);s.has(id)?s.delete(id):s.add(id);O.arms=[...s];if(!O.mr){O.mr=true;sync()}saveO();drawArms()});
+$('#mrFrom').onchange=e=>{O.from=e.target.value;saveO();drawArms()};
+
+/* ---------- panel wiring ---------- */
+function seg(){$$('#base button').forEach(b=>b.classList.toggle('on',b.dataset.b===O.base));$$('#rgUnit button').forEach(b=>b.classList.toggle('on',b.dataset.u===O.unit))}
+function sync(){for(const k of ['cities','labels','provnames','borders','provfill'])$('#o-'+k).checked=!!O[k];
+  for(const k of ['fl','rg','mr']){$('#t-'+k).checked=!!O[k];$('#s-'+k).classList.toggle('on',!!O[k])}$('#mrFrom').value=O.from;seg()}
+function refreshVectors(){drawHubs();drawRings();drawArms()}
+for(const k of ['cities','labels','provnames'])$('#o-'+k).onchange=e=>{O[k]=e.target.checked;saveO();applyVis()};
+for(const k of ['borders','provfill'])$('#o-'+k).onchange=e=>{O[k]=e.target.checked;saveO();renderBase()};
+for(const k of ['fl','rg','mr'])$('#t-'+k).onchange=e=>{O[k]=e.target.checked;saveO();sync();refreshVectors();if(O[k]&&k!=='rg'&&map.getZoom()>3)map.flyTo({center:[wrapLon(kalon()[0]),k==='fl'?38:30],zoom:k==='fl'?1.9:2.5,duration:1400})};
+$('#base').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.dataset.b===O.base)return;O.base=b.dataset.b;saveO();seg();ready=false;map.setStyle(STYLES[O.base])});
+function fitTo(pts){if(!pts.length)return;let r=pts[0][0],a=Infinity,b=-Infinity,c=Infinity,d=-Infinity;for(const p of pts){const l=r=near(p[0],r);a=Math.min(a,l);b=Math.max(b,l);c=Math.min(c,p[1]);d=Math.max(d,p[1])}
+  const wide=innerWidth>820;map.fitBounds([[a,c],[b,d]],{padding:{top:60,bottom:60,left:60,right:wide?420:60},maxZoom:7,duration:1400})}
+const GO={vennsa:()=>G?fitTo([[regionBox('main').lon0,regionBox('main').lat0],[regionBox('main').lon1,regionBox('main').lat1]]):map.flyTo({center:[179.9,33.3],zoom:5}),
+  kalon:()=>map.flyTo({center:ll(kalon()),zoom:9,duration:1600}),
+  harper:()=>G?fitTo([[regionBox('harper').lon0,regionBox('harper').lat0],[regionBox('harper').lon1,regionBox('harper').lat1]]):map.flyTo({center:[143.88,23.48],zoom:8}),
+  pacific:()=>map.flyTo({center:[175,28],zoom:2.4,duration:1600})};
+$$('[data-go]').forEach(b=>b.onclick=()=>GO[b.dataset.go]());
+$('#ptog').onclick=()=>{const p=$('#panel'),c=p.classList.toggle('closed');$('#ptog').textContent=c?'Show':'Hide';$('#ptog').setAttribute('aria-expanded',String(!c))};
+sync();refreshVectors();status();
+</script>
+</body>
+</html>

@@ -1245,25 +1245,54 @@ function addTimeline() {
 }
 
 /* ---------- toolbar ---------- */
-$('tb').addEventListener('pointerdown', e => { if (e.target.closest('.tbtn')) e.preventDefault(); });
+for (const type of ['pointerdown', 'mousedown']) $('tb').addEventListener(type, e => { if (e.target.closest('.tbtn')) e.preventDefault(); });
 $('tb').addEventListener('click', e => {
   const b = e.target.closest('.tbtn'); if (!b) return;
   const cmd = b.dataset.cmd;
   if (cmd === 'image') { rememberCaret(); pickFiles(null); return; }
   if (cmd === 'timeline') { rememberCaret(); addTimeline(); return; }
-  const ae = document.activeElement;
-  if (ae && ae.classList && ae.classList.contains('rt')) {   /* inside a timeline: bold, italic, underline and strikethrough only */
-    if (INLINE_CMDS[cmd]) { rtExec(ae, INLINE_CMDS[cmd]); refreshTb(); }
-    return;
+  /* phones can move focus to the button when it is tapped: put the selection back where it was */
+  const field = editField(document.activeElement) || restoreSel();
+  if (!field) { toast('Select some words first, then tap ' + (b.getAttribute('aria-label') || 'the button').toLowerCase()); return; }
+  if (field.classList.contains('rt')) {   /* inside a timeline: bold, italic, underline and strikethrough only */
+    if (INLINE_CMDS[cmd]) rtExec(field, INLINE_CMDS[cmd]);
+    refreshTb(); return;
   }
-  let root = blockOf(document.activeElement);
-  if (!root || !root.classList.contains('text')) {
-    const texts = $('page').querySelectorAll('.text'); root = texts[texts.length - 1]; if (!root) return;
-    root.focus(); placeCaret(root, true);
-  }
-  applyFormat(cmd, root);
-  syncText(root); refreshTb();
+  applyFormat(cmd, field);
+  syncText(field); refreshTb();
 });
+/* the last place text was selected or typed in: a timeline field or a text block, as offsets so it survives a redraw */
+let lastSel = null;
+function editField(el) {
+  if (!el || el.nodeType !== 1) return null;
+  if (el.classList.contains('rt') && $('page').contains(el)) return el;
+  const blk = blockOf(el); return blk && blk.classList.contains('text') && $('page').contains(blk) ? blk : null;
+}
+function textOffset(root, node, off) { const r = document.createRange(); r.selectNodeContents(root); try { r.setEnd(node, off); } catch (e) { return 0; } return r.toString().length; }
+function pointAt(root, n) {
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let tn, last = null;
+  while ((tn = w.nextNode())) { if (n <= tn.data.length) return [tn, n]; n -= tn.data.length; last = tn; }
+  return last ? [last, last.data.length] : [root, root.childNodes.length];
+}
+function noteSel() {
+  const s = getSelection(); if (!s.rangeCount) return;
+  const r = s.getRangeAt(0), host = r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentElement;
+  const f = editField(host && host.closest('.rt, .text')); if (!f || !f.contains(r.endContainer)) return;
+  const blk = f.closest('[data-id]'), ev = f.closest('.ev');
+  lastSel = { id: blk && blk.dataset.id, ev: ev && ev.dataset.e, cls: f.classList.contains('rt') ? ['tlt', 'et', 'en'].find(c => f.classList.contains(c)) : '', a: textOffset(f, r.startContainer, r.startOffset), z: textOffset(f, r.endContainer, r.endOffset), at: Date.now() };
+}
+function restoreSel() {
+  const L = lastSel; if (!L || Date.now() - L.at > 8000) return null;
+  const blk = L.id && $('page').querySelector(`[data-id="${CSS.escape(L.id)}"]`); if (!blk) return null;
+  const f = !L.cls ? blk : L.ev ? blk.querySelector(`.ev[data-e="${CSS.escape(L.ev)}"] .${L.cls}`) : blk.querySelector('.' + L.cls);
+  if (!f) return null;
+  f.focus({ preventScroll: true });
+  const r = document.createRange(), [an, ao] = pointAt(f, L.a), [zn, zo] = pointAt(f, L.z);
+  try { r.setStart(an, ao); r.setEnd(zn, zo); } catch (e) { r.selectNodeContents(f); r.collapse(false); }
+  const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+  return f;
+}
+document.addEventListener('focusout', e => { if (lastSel && editField(e.target)) lastSel.at = Date.now(); });
 let fileTarget = null;
 function pickFiles(fn) { fileTarget = fn; $('file').click(); }
 $('file').addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; const fn = fileTarget; fileTarget = null; if (fn) fn(f); else addImages(f); });
@@ -1288,7 +1317,7 @@ function refreshTb() {
   const st = { bold: rt ? rtBold : inText && q('bold'), italic: inText && q('italic'), underline: inText && q('underline'), strike: inText && q('strikeThrough'), ul: !!ul && !ul.classList.contains('check'), ol: !!(!rt && inText && closestIn('OL', root)), check: !!ul && ul.classList.contains('check'), h2: !!(!rt && inText && closestIn('H2', root)) };
   for (const b of $('tb').querySelectorAll('.tbtn')) b.classList.toggle('act', !!st[b.dataset.cmd]);
 }
-document.addEventListener('selectionchange', () => { rememberCaret(); refreshTb(); });
+document.addEventListener('selectionchange', () => { rememberCaret(); noteSel(); refreshTb(); });
 
 /* keep the toolbar above the on-screen keyboard */
 const vv = window.visualViewport;
@@ -1728,11 +1757,11 @@ $('find').addEventListener('keydown', e => { if (e.key === 'Escape') { $('find')
 
 /* ---------- small UI bits ---------- */
 let toastEl = null, toastTimer = null, toastDone = null;
-function toast(msg, undo, after, ms = 5000) {
+function toast(msg, undo, after, ms = 5000, label = 'Undo') {
   if (toastEl) { toastEl.remove(); clearTimeout(toastTimer); if (toastDone) toastDone(); }
   toastEl = document.createElement('div'); toastEl.className = 'toast'; toastEl.setAttribute('role', 'status');
   const s = document.createElement('span'); s.textContent = msg; toastEl.appendChild(s);
-  if (undo) { const b = document.createElement('button'); b.textContent = 'Undo'; b.onclick = () => { clearTimeout(toastTimer); toastEl.remove(); toastEl = null; toastDone = null; undo(); }; toastEl.appendChild(b); }
+  if (undo) { const b = document.createElement('button'); b.textContent = label; b.onclick = () => { clearTimeout(toastTimer); toastEl.remove(); toastEl = null; toastDone = null; undo(); }; toastEl.appendChild(b); }
   document.body.appendChild(toastEl);
   toastDone = after || null;
   toastTimer = setTimeout(() => { if (toastEl) toastEl.remove(); toastEl = null; const f = toastDone; toastDone = null; if (f) f(); }, ms);
@@ -1746,6 +1775,25 @@ addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key.toLower
 
 /* never lose the last keystroke: flush on hide / close */
 function flushNow() { saveFocusedNow(); if (tree) LS.set(K('tree'), tree); for (const k of pending) push(k); }
+
+/* an installed app can stay open in the background for days: when it comes back to the front, check whether a
+   newer version has been deployed and load it (straight away if nothing is being edited, otherwise on a tap) */
+(() => {
+  if (location.protocol !== 'https:') return;
+  let tag0 = null, hiddenAt = 0, offered = false;
+  const tagOf = () => fetch(location.pathname, { method: 'HEAD', cache: 'no-store' }).then(r => r.ok ? r.headers.get('etag') || r.headers.get('last-modified') : null).catch(() => null);
+  setTimeout(() => tagOf().then(t => { tag0 = t; }), 4000);
+  const reload = () => { flushNow(); setTimeout(() => location.reload(), 400); };
+  async function check() {
+    if (!tag0 || offered) return;
+    const t = await tagOf(); if (!t || t === tag0) return;
+    const a = document.activeElement, editing = a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+    if (!editing && !document.querySelector('.lb')) reload();
+    else { offered = true; toast('A newer version is ready', reload, () => { offered = false; }, 30000, 'Reload'); }
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') hiddenAt = Date.now(); else if (Date.now() - hiddenAt > 20000) check(); });
+  setInterval(() => { if (document.visibilityState === 'visible') check(); }, 30 * 60 * 1000);
+})();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushNow(); else if (db) flushAll(); });
 addEventListener('pagehide', flushNow);
 addEventListener('beforeunload', flushNow);

@@ -1827,7 +1827,7 @@ function renderBookName() { $('bookname').textContent = bookName(); applyAccent(
 /* ---------- soft country gates ----------
    One small popup the first time you enter a country. Hardcoded on purpose: this is a
    gentle gate, not security. Keys are scrapbook ids; add a country here to gate it. */
-const BOOK_PASSWORDS = { main: 'vennsa', zaraya: 'zaraya' };
+const BOOK_PASSWORDS = { zaraya: 'zaraya' };
 const gateKey = id => 'sb.gate.' + id;
 const isUnlocked = id => !Object.prototype.hasOwnProperty.call(BOOK_PASSWORDS, id) || LS.get(gateKey(id)) === true;
 let gateEl = null;

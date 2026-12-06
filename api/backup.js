@@ -1,6 +1,6 @@
 // Hourly backup of the shared store to GitHub (a private, scheduler-only function).
 // Commits to the `data` branch only when something changed since the last backup:
-//   data/<doc path>.json   every page, page tree and scrapbook list
+//   data/<doc path>.json   every page, page tree, scrapbook list and map
 //   data/assets.json       uploaded image id -> Blob URL
 //   data/images/<file>     a copy of every uploaded image
 // Needs GITHUB_TOKEN: a fine-grained token with Contents read/write on this repo.
@@ -44,6 +44,7 @@ Each commit is a full snapshot of the shared store, so the branch history is the
 
 - \`data/meta/tree.json\`, \`data/pages/<id>.json\`: the main (Vennsa) scrapbook
 - \`data/meta/books.json\`, \`data/books/<id>.json\`, \`data/books/<id>/pages/<page>.json\`: the scrapbook list and the other scrapbooks
+- \`data/maps/\`: the Vennsa map
 - \`data/assets.json\` and \`data/images/\`: uploaded images
 
 To load a snapshot back into the site, see "Restoring from a backup" in the README on \`main\`.

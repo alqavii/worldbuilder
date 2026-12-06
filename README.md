@@ -6,24 +6,23 @@ vennsa + zaraya
 
 | Path | What it is |
 |---|---|
-| `index.html` | The Scrapbook web app (the whole site): tabs you can drag to reorder and nest into sections, rich text or Markdown editing, images, checklists and timelines. |
+| `index.html` | The Scrapbook web app (the whole site): tabs you can drag to reorder and nest into sections, rich text or Markdown editing, images, checklists and timelines. **Vennsa map** in the sidebar (or `/#map`) opens the map editor: provinces, terrain, rivers, roads, rail, cities and labels on Vennsa's coastline, with satellite-style terrain rendering and Harper Island as an inset. Areas use the official sizes. |
 | `seed.json`, `images/` | The Vennsa notes in Scrapbook form. The shared store is filled from `seed.json` the first time anyone opens the site. |
-| `api/`, `lib/` | The shared store and backups: `api/db.js` (pages, the page tree, scrapbook list, and per-page version history in Upstash Redis), `api/upload.js` (images into Vercel Blob), `api/blob.js` (serves `/_blob/<id>`), and `api/backup.js` (hourly GitHub backup to the `data` branch). |
+| `api/`, `lib/` | The shared store and backups: `api/db.js` (pages, the page tree, scrapbook list, per-page version history, and the map in Upstash Redis), `api/upload.js` (images into Vercel Blob), `api/blob.js` (serves `/_blob/<id>`), and `api/backup.js` (hourly GitHub backup to the `data` branch). |
 | `scripts/restore-backup.mjs` | Loads a `data` branch backup back into the shared store (and re-uploads any missing images). |
-| `vennsa-map/` | The Vennsa map editor: provinces, terrain, rivers, roads, rail, cities and labels on Vennsa's coastline, with Harper Island as an inset. Open it at `/vennsa-map/`. It saves in the browser it's opened in; use **Download map file** to move a map between devices. |
 | `vennsa/` | The Vennsa notes as Markdown, converted from OneNote (source material; not deployed). |
 
 Zaraya's OneNote section had no content yet, so there's no `zaraya/` folder.
 
 ## Deploying (Vercel)
 
-https://worldbuilder-zeta.vercel.app opens straight into the Scrapbook. Edits are batched: the app waits for a 2-second pause in typing (10 seconds at most while you keep typing), then sends every changed document in one request, which also brings back other people's changes. Background checks for changes run every 5 seconds while you're active, every 30 seconds after 2 idle minutes, every 2 minutes after 15 idle minutes, and stop entirely in a hidden tab. There are no accounts: anyone with the link can read and edit.
+https://worldbuilder-zeta.vercel.app opens straight into the Scrapbook. Every change, map included, is saved in the browser right away and synced to the shared store shortly after you stop editing. Page edits are batched: the app waits for a 2-second pause in typing (10 seconds at most while you keep typing), then sends every changed document in one request, which also brings back other people's changes. Background checks for changes run every 5 seconds while you're active, every 30 seconds after 2 idle minutes, every 2 minutes after 15 idle minutes, and stop entirely in a hidden tab. There are no accounts: anyone with the link can read and edit.
 
 The project needs the `KV_REST_API_URL` / `KV_REST_API_TOKEN` (Upstash for Redis, `worldbuilder-kv`) and `BLOB_READ_WRITE_TOKEN` (Blob store `worldbuilder-images`) environment variables, which the Vercel integrations set. Preview deployments use the same store as production.
 
-Pushes to `main` deploy to production (pushes to `data` do not). `.vercelignore` keeps `vennsa/` out of CLI deploys, and `/scrapbook/` and `/vennsa/` redirect to `/`. The map editor stays at `/vennsa-map/`.
+Pushes to `main` deploy to production (pushes to `data` do not). `.vercelignore` keeps `vennsa/` out of CLI deploys, and `/scrapbook/` and `/vennsa/` redirect to `/`. The old `/vennsa-map/` address opens the map inside the Scrapbook (`/#map`). The map loads the stored copy when it's opened; it doesn't pick up someone else's edits while it's already open.
 
-To start the shared store over from `seed.json`, delete every `{sb}:*` key in the Redis database. The next visit re-seeds it.
+To start the shared store over from `seed.json`, delete every `{sb}:*` key in the Redis database (this also deletes the map, which lives under `{sb}:doc:maps/*`). The next visit re-seeds it.
 
 ### Version history
 
@@ -31,7 +30,7 @@ Before each new round of editing (at most one snapshot every 10 minutes, last 60
 
 ### GitHub backups & restoring from a backup
 
-An hourly scheduled job (`api/backup.js`) commits a snapshot of all pages, the page tree, and copies of uploaded images to the `data` branch whenever something has changed.
+An hourly scheduled job (`api/backup.js`) commits a snapshot of all pages, the page tree, the map, and copies of uploaded images to the `data` branch whenever something has changed.
 
 To enable backups, create a fine-grained GitHub token with **Contents: read and write** on `alqavii/worldbuilder`, add it to Vercel, and optionally run the first backup right away:
 

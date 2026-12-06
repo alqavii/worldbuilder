@@ -348,6 +348,17 @@ body.md .tb{display:none!important}
 .hfoot button{border:1px solid var(--acc);background:var(--acc);color:#fff;border-radius:8px;padding:0 14px;min-height:38px;font-weight:600}
 .hfoot button:disabled{opacity:.45}
 @media(max-width:820px){.hbody{grid-template-columns:1fr;grid-template-rows:200px 1fr}.hlist{border-right:0;border-bottom:1px solid var(--line)}.hfoot .hnote{display:none}}
+.gate{position:fixed;inset:0;z-index:95;background:rgba(10,12,16,.45);display:grid;place-items:center;padding:16px}
+.gbox{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.3);width:min(380px,100%);padding:22px}
+.gbox h2{font:650 24px/1.2 Newsreader,Georgia,serif;margin:0 0 6px}
+.gbox p{color:var(--mute);font-size:14px;margin:0 0 16px}
+.gbox input{width:100%;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);font-size:16px}
+.gbox input:focus{outline:2px solid var(--acc);outline-offset:-1px}
+.gbox .gerr{color:var(--acc);font-size:13px;min-height:20px;margin-top:6px}
+.gbox .gact{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
+.gbox button{min-height:40px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--bg);font-weight:600}
+.gbox button:hover{border-color:var(--mute)}
+.gbox button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
 .drophint{position:fixed;inset:0;border:3px dashed var(--acc);background:color-mix(in srgb,var(--acc) 8%,transparent);z-index:90;pointer-events:none;display:none}
 </style>
     <div class="hdr">
@@ -1158,7 +1169,7 @@ pageEl.addEventListener('click', e => {
   const t = e.target;
   if (t.id === 'startBlank') { newItem(0, null); return; }
   if (t.id === 'importV') { importSeed(); return; }
-  const go = t.closest && t.closest('[data-go]'); if (go && statsOpen) { const [bk, pid] = go.dataset.go.split('|'); if (bk !== BOOK) switchBook(bk); openPage(pid); return; }
+  const go = t.closest && t.closest('[data-go]'); if (go && statsOpen) { const [bk, pid] = go.dataset.go.split('|'); switchBook(bk, () => openPage(pid)); return; }
   if (t.closest && t.closest('#ovnew')) { newItem(1, cur); return; }
   const card = t.closest && t.closest('.card[data-open]'); if (card) { openPage(card.dataset.open); return; }
   const thumb = t.closest && t.closest('.evimg'); if (thumb && !t.closest('.x2')) { const im = thumb.querySelector('img'); if (im) lightbox(im.src); return; }
@@ -1503,11 +1514,13 @@ function jumpToText(q) {
   }
 }
 function openHit(h) {
-  const q = $('find').value; const bk = h.dataset.book, id = h.dataset.id;
-  if (bk !== BOOK) { const keep = searchAll; switchBook(bk); $('find').value = q; searchAll = keep; }
-  openPage(id);
-  requestAnimationFrame(() => jumpToText(q));
-  if (!mobile()) runSearch(); else $('find').value = q;
+  const q = $('find').value; const bk = h.dataset.book, id = h.dataset.id, keep = searchAll;
+  switchBook(bk, () => {
+    $('find').value = q; searchAll = keep;
+    openPage(id);
+    requestAnimationFrame(() => jumpToText(q));
+    if (!mobile()) runSearch(); else $('find').value = q;
+  });
 }
 $('find').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 150); });
 $('find').addEventListener('keydown', e => { if (e.key === 'Escape') { $('find').value = ''; searchAll = null; renderNav(); } if (e.key === 'Enter') { const h = $('nav').querySelector('.hit'); if (h) { e.preventDefault(); openHit(h); } } });
@@ -1801,9 +1814,47 @@ function bookAccent(id = BOOK) { const a = (books.list.find(b => b.id === id) ||
 function applyAccent() { document.documentElement.style.setProperty('--acc', bookAccent()); const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = bookAccent(); }
 function setAccent(c) { const b = books.list.find(x => x.id === BOOK); if (!b || !/^#[0-9a-f]{6}$/i.test(c)) return; b.accent = c.toLowerCase(); applyAccent(); booksChanged(); }
 function renderBookName() { $('bookname').textContent = bookName(); applyAccent(); }
+
+/* ---------- soft country gates ----------
+   One small popup the first time you enter a country. Hardcoded on purpose: this is a
+   gentle gate, not security. Keys are scrapbook ids; add a country here to gate it. */
+const BOOK_PASSWORDS = { main: 'vennsa', zaraya: 'zaraya' };
+const gateKey = id => 'sb.gate.' + id;
+const isUnlocked = id => !Object.prototype.hasOwnProperty.call(BOOK_PASSWORDS, id) || LS.get(gateKey(id)) === true;
+let gateEl = null;
+function closeGate() {
+  if (!gateEl) return;
+  gateEl.remove(); gateEl = null;
+  document.removeEventListener('keydown', gateKeyHandler, true);
+}
+function gateKeyHandler(e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeGate(); } }
+function askPassword(id, done) {
+  closeGate(); saveFocusedNow();
+  const name = bookName(id);
+  gateEl = document.createElement('div'); gateEl.className = 'gate';
+  gateEl.innerHTML = `<form class="gbox" role="dialog" aria-modal="true" aria-labelledby="gtitle">
+    <h2 id="gtitle">Enter ${esc(name)}</h2>
+    <p>This country has a password.</p>
+    <input type="password" aria-label="Password for ${esc(name)}" placeholder="Password" autocomplete="current-password">
+    <div class="gerr" role="alert"></div>
+    <div class="gact"><button type="button" data-g="cancel">Cancel</button><button type="submit" class="pri">Enter</button></div>
+  </form>`;
+  document.body.appendChild(gateEl);
+  document.addEventListener('keydown', gateKeyHandler, true);
+  const input = gateEl.querySelector('input'), err = gateEl.querySelector('.gerr');
+  gateEl.addEventListener('click', e => { if (e.target === gateEl || e.target.closest('[data-g=cancel]')) closeGate(); });
+  gateEl.querySelector('form').addEventListener('submit', e => {
+    e.preventDefault();
+    if (input.value === BOOK_PASSWORDS[id]) { LS.set(gateKey(id), true); closeGate(); done(); }
+    else { err.textContent = 'That password is not right. Try again.'; input.value = ''; input.focus(); }
+  });
+  input.focus();
+}
+
 let treeUnsub = null, booksUnsub = null;
-function switchBook(id) {
-  if (id === BOOK) return;
+function switchBook(id, after, force) {
+  if (id === BOOK) { if (after) after(); return true; }
+  if (!force && !isUnlocked(id)) { askPassword(id, () => switchBook(id, after)); return false; }
   flushNow();
   if (statsOpen) { statsOpen = false; $('page').classList.remove('wide'); $('statsBtn').classList.remove('on'); }
   if (pageUnsub) { pageUnsub(); pageUnsub = null; }
@@ -1814,6 +1865,8 @@ function switchBook(id) {
   renderBookName(); renderNav();
   if (tree && tree.items.length) openPage(cur && idx(cur) >= 0 ? cur : tree.items[0].id); else { cur = null; renderEditor(); }
   subscribeTree();
+  if (after) after();
+  return true;
 }
 function openBookMenu(btn) {
   closeMenu();
@@ -1893,7 +1946,7 @@ function subscribeBooks() {
     }
     if (d.v <= books.v) return;
     books = { list: JSON.parse(JSON.stringify(d.list || [])), v: d.v }; LS.set('sb.books', books); renderBookName();
-    if (!books.list.some(b => b.id === BOOK)) switchBook('main');
+    if (!books.list.some(b => b.id === BOOK)) switchBook('main', null, true);
   }, () => {});
 }
 

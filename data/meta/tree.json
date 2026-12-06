@@ -78,7 +78,7 @@
    "id": "p011",
    "title": "National Identity",
    "depth": 0,
-   "collapsed": false,
+   "collapsed": true,
    "section": true
   },
   {
@@ -254,6 +254,6 @@
    "collapsed": false
   }
  ],
- "v": 1796581777737,
+ "v": 1796585086582,
  "by": "mxb1njdpe7qsm"
 }

@@ -1,0 +1,1820 @@
+/* Vennsa Map Editor — full topology editing, Mapgen4 presets & sculptors, river-aware cities,
+   node editing, synchronous Undo/Redo, and WebGL2 multi-layer renderer */
+(function () {
+  'use strict';
+
+  const { land, W, H, N, HX, HY, KM2M, KM2H, KMM, KMH, TOTAL, MC, HC, inH } = window.VM_BOOT;
+  const CANON_LAND = land.slice();
+  let coastEdited = false;
+
+  const TERR0 = [
+    [1,'Grassland','#4b5e35','grass'],[2,'Farmland','#4e583a','farm'],[3,'Forest','#283a24','forest'],
+    [4,'Tropical forest','#16200f','tropical'],[5,'Wetland / marsh','#565c45','wetland'],[6,'Beach / dunes','#bcab88','sand'],
+    [7,'Rolling hills','#3a4a2a','hills'],[8,'Mountains','#7f765f','mountain'],[9,'Volcanic rock','#3c2f28','volcanic'],
+    [10,'Scrub / dry land','#645c40','scrub'],[11,'City (mixed)','#777262','urban'],[12,'Reclaimed flats','#968e78','reclaimed'],
+    [13,'Lake / inland water','#101821','water'],[14,'High mountains / snow','#6e6a62','alpine'],[15,'Plateau / mesa','#93765a','plateau'],
+    [16,'Canyon / badlands','#a2826a','canyon'],[17,'Valley / lowland','#3f5530','valley'],[18,'Volcano','#3a3330','volcano'],
+    [19,'Sand dunes','#c4a578','dunes'],[20,'Glacier / snowfield','#e6eaee','snow'],[21,'Downtown / city core','#706e68','downtown'],
+    [22,'Suburbs / outer city','#61634f','suburbs']
+  ];
+  const DEFAULT_C2 = {
+    grass:'#6a783e', farm:'#6a6d42', forest:'#1d2d18', tropical:'#0f1a0a', wetland:'#3f4b3c',
+    sand:'#d4c29a', hills:'#546238', mountain:'#5f5848', volcanic:'#2a211d', scrub:'#867752',
+    urban:'#666258', reclaimed:'#847e6a', water:'#152430', alpine:'#8c8880', plateau:'#b08a66',
+    canyon:'#ba8c6c', valley:'#4e6936', volcano:'#4d3e38', dunes:'#d8b888', snow:'#cfd8e0',
+    downtown:'#5d5b56', suburbs:'#525a3c', generic:'#8a8474'
+  };
+  const OLDC = {1:'#cfd98f',2:'#ead27f',3:'#6aa063',4:'#3f8a5a',5:'#9cc8b0',6:'#f5e6b8',7:'#cdb586',8:'#a8988a',9:'#7d6b66',10:'#dcc39a',11:'#bdb5ad',12:'#e9d6ac',13:'#8ec8e8'};
+  const SURF_OPTS = [['grass','Grass'],['farm','Farmland fields'],['forest','Forest canopy'],['tropical','Rainforest canopy'],['wetland','Marsh'],['sand','Sand'],['hills','Rolling hills'],['mountain','Mountains'],['alpine','High mountains with snow'],['plateau','Plateau / mesa'],['canyon','Canyons / badlands'],['valley','Valley floor'],['volcano','Volcano cone'],['dunes','Sand dunes'],['volcanic','Lava rock'],['scrub','Scrub'],['downtown','Downtown / city core'],['suburbs','Suburbs / outer city'],['urban','City (mixed density)'],['reclaimed','Reclaimed fill'],['water','Water'],['snow','Snow / ice'],['generic','Plain texture']];
+  const PAL = ['#e07a5f','#3d8eb9','#81b29a','#f2b84b','#9c6ade','#d1495b','#5fa8a0','#e98a3b','#6c8ebf','#b5c95b','#c97c9c','#4f9d69','#8d6e63','#7f7fd5','#c9a227','#56a3d9'];
+  const QUICK = [['Fairmont','city','Southern Vennsa, far inland'],['New Providence','city','Northeast, along the Fosse River'],['Santa Clara','city','Southwest, near the coast'],['Monterey','city','Southeast, inland'],['Yorktown','city','Southern tip, on the Pacific'],['Port Veridia','port','Harper Island, the only large city there'],['Joint Point Command','base','Harper Island, next to Port Veridia']];
+  const CK = {capital:['Capital',6,15,700],city:['City',4.5,13,600],town:['Town',3,11.5,500],port:['Port',4.5,13,600],base:['Military base',5,12,600],landmark:['Landmark',4.5,12,500]};
+  const CITY_STYLES = [['grid','American Grid'],['european','European Historic'],['radial','Star-Radial (Haussmann)'],['organic','Terrain-Organic'],['asian','East Asian Superblock'],['coastal','Coastal / Port'],['industrial','Industrial / Logistics']];
+  const TOPO_STYLES = [['volcanic_arc','Volcanic Arc'],['alpine','Alpine Folded Ridges'],['shield','Shield Massif'],['canyon','Canyons & Mesas'],['highlands','Rolling Highlands']];
+  const LK = {river:['River',.9]};
+  const LS = {region:'Region',water:'Water',feature:'Feature'};
+  const defaultEnv = () => ({wind:270,rain:1.0,shadow:1.0,sunAz:315,sunAlt:42,relief:1.0,softness:1.0,coastRough:0.28,contours:false});
+
+  const blank = () => ({
+    v:1, tv:3, title:'Republic of Vennsa', provinces:[],
+    terrains: TERR0.map(([id,name,color,tex])=>({id,name,color,color2:DEFAULT_C2[tex]||color,variance:0.45,tex})),
+    lines:[], roads:[], parks:[], districts:[],
+    cities:[{id:'c1',name:'Kalon City',kind:'capital',x:827,y:257,style:'grid',notes:''}],
+    labels:[], env:defaultEnv(), seq:2, updated:0
+  });
+  let S = blank();
+  const EW = W >> 1, EH = H >> 1, EN = EW * EH;
+  const prov = new Uint8Array(N), terr = new Uint8Array(N), blendL = new Uint8Array(N);
+  const elevL = new Uint8Array(EN).fill(128), moistL = new Uint8Array(EN).fill(128), varL = new Uint8Array(EN).fill(128);
+  const landHalf = new Uint8Array(EN), sdfHalf = new Float32Array(EN);
+
+  const V = {mode:'sat',terrain:true,roads:true,buildings:true,coastStroke:true,overlay:0,provFill:false,borders:true,provLabels:true,lines:true,cities:true,labels:true,alpha:.45};
+  let tab='prov', layer='prov', tool='lasso', brush=12, protect=false;
+  let brushEdge='hard'; // hard | organic
+  let activeProv=0, activeTerr=1, gradTerr2=3, gradMode='linear', gradTarget='biome', gradBand=45, gradE0=128, gradE1=230, scatterDens=0.65;
+  let lineKind='river', riverMode='draw', roadKind='arterial', roadMode='poly', roadSnap=true;
+  let polyMode='park', distStyle='european';
+  let coastMode='add';
+  let cityKind='city', cityMode='place', cityStyle='grid', citySize='city', labelStyle='region';
+  let pending=null, sel=null, selVi=-1, openProv=0;
+  let sculptMode='raise', sculptStr=18, liveClimate=false, climateMode='wetter', climateStr=18, autoOverlay=true;
+  let genOpts = {
+    preset:'pacific_volcanic', scope:'whole', topo:'volcanic_arc', seed:101, mScale:1.15, jag:1.05,
+    minFlow:180, meander:0.35, wScale:1.0, preserveUrban:true,
+    cityTarget:'c1', cityStyle:'european', citySize:'city', cityDetail:'full', paintCityTerr:true, includePiers:true, includeAirport:false
+  };
+
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const fmt = n => Math.round(n).toLocaleString();
+  const rgb = h => [1,3,5].map(k => parseInt((h || '#888888').slice(k, k + 2), 16));
+  function colors() { palDirty = true; ask(); }
+  function migrate(list, tv) {
+    const def = {}; TERR0.forEach(([id,,c,tex]) => def[id] = [c,tex]);
+    for (const o of list) {
+      if (!o.tex) o.tex = def[o.id] && o.id <= 13 ? def[o.id][1] : 'generic';
+      if (OLDC[o.id] && o.color === OLDC[o.id] && def[o.id]) o.color = def[o.id][0];
+      if (!o.color2) o.color2 = DEFAULT_C2[o.tex] || o.color;
+      if (o.variance == null) o.variance = 0.45;
+    }
+    if ((tv || 0) < 3) for (const [id,name,color,tex] of TERR0.filter(r => r[0] > 13)) {
+      if (list.some(o => (o.tex === tex && tex !== 'snow') || o.name === name)) continue;
+      const nid = list.some(o => o.id === id) ? freeId(list) : id;
+      if (nid) list.push({id:nid,name,color,color2:DEFAULT_C2[tex]||color,variance:0.45,tex});
+    }
+    return list;
+  }
+  const P = id => S.provinces.find(p => p.id === id), T = id => S.terrains.find(t => t.id === id);
+  const arr = () => layer === 'terr' ? terr : prov;
+  const LAYERS = {terr, prov, blend:blendL, elev:elevL, moist:moistL, var:varL, land};
+  let blendMode = 'soften', blendStr = 200;
+  const activeVal = () => layer === 'terr' ? activeTerr : activeProv;
+  const actName = () => { const o = layer === 'terr' ? T(activeTerr) : P(activeProv); return o ? o : null; };
+
+  /* ---------- GPU renderer + vector coastline ---------- */
+  const KINDS = ['blank','grass','farm','forest','tropical','wetland','sand','hills','mountain','volcanic','scrub','urban','reclaimed','water','generic','snow','alpine','plateau','canyon','valley','volcano','dunes','downtown','suburbs'];
+  const CITYD = {11:.64, 22:1, 23:.38};
+  const KIND = {}; KINDS.forEach((n,i) => KIND[n] = i);
+  const RP = [[0,0,0,0,0],[0,.14,0,0,0],[0,.05,0,0,0],[0,.3,0,0,0],[0,.42,0,0,0],[0,0,-.03,0,0],[0,0,0,.25,0],[.04,1,.05,0,0],[.75,.35,.12,0,0],[0,.18,0,0,0],[0,.22,0,0,0],[0,.03,0,0,0],[0,0,0,0,0],[0,0,-.06,0,0],[0,.12,0,0,0],[.3,.25,.18,0,0],[1,.3,.32,0,0],[0,.12,.45,0,0],[.5,.1,-.22,0,0],[0,.08,-.12,0,0],[0,.1,0,0,1],[0,0,0,1,0],[0,.02,0,0,0],[0,.04,0,0,0]];
+
+  const SH = VMShaders.build(HX, HY);
+  const glc = $('#gl'), gl = glc.getContext('webgl2', {antialias:false, alpha:false, powerPreference:'high-performance'});
+  let PT=null, PR=null, PRoad=null, PPoly=null, U={}, UR={}, URd={}, UP={}, tTerr, tProv, tSdf, tRelA, tRelB, tPal, tBlend, tEnv, rbuf, roadBuf, parkBuf, bldBuf, vao, vaoRoad, vaoPoly, glErr='';
+  let roadCount=0, parkCount=0, bldCount=0, roadDirty=true, polyDirty=true, envDirty=true, roadLabelsCache=null;
+
+  let coast = VMCoast.buildCoast(land, W, H, HX, HY);
+  let sdfArr = coast.coarseSdf;
+  const dil = new Int32Array(N).fill(-1);
+  function updateMaskDerived() {
+    sdfArr = coast.coarseSdf;
+    dil.fill(-1);
+    let q = []; for (let i = 0; i < N; i++) if (land[i]) { dil[i] = i; q.push(i); }
+    for (let step = 0; step < 5 && q.length; step++) {
+      const nq = [];
+      for (const i of q) {
+        const x = i % W, y = (i / W) | 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx, yy = y + dy;
+          if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
+          const j = yy * W + xx;
+          if (dil[j] < 0) { dil[j] = dil[i]; nq.push(j); }
+        }
+      }
+      q = nq;
+    }
+    for (let y = 0; y < EH; y++) for (let x = 0; x < EW; x++) {
+      const mi = (y * 2) * W + (x * 2);
+      landHalf[y * EW + x] = land[mi];
+      sdfHalf[y * EW + x] = sdfArr[mi] * 0.5;
+    }
+  }
+  updateMaskDerived();
+
+  function rebuildCoast() {
+    coast = VMCoast.buildCoast(land, W, H, HX, HY);
+    updateMaskDerived();
+    if (PT && tSdf) {
+      gl.bindTexture(gl.TEXTURE_2D, tSdf);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, coast.W2, coast.H2, gl.RED, gl.FLOAT, coast.sdf2x);
+    }
+    terrDirty = true; roadDirty = true; polyDirty = true;
+    raster(); stats(); postState();
+  }
+
+  function chamferIn(m) {
+    const d = new Float32Array(N); for (let i = 0; i < N; i++) d[i] = m[i] ? 1e6 : 0;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x; let v = d[i]; if (!v) continue;
+      if (x) v = Math.min(v, d[i - 1] + 1);
+      if (y) { v = Math.min(v, d[i - W] + 1); if (x) v = Math.min(v, d[i - W - 1] + 1.414); if (x < W - 1) v = Math.min(v, d[i - W + 1] + 1.414); }
+      d[i] = v;
+    }
+    for (let y = H - 1; y >= 0; y--) for (let x = W - 1; x >= 0; x--) {
+      const i = y * W + x; let v = d[i]; if (!v) continue;
+      if (x < W - 1) v = Math.min(v, d[i + 1] + 1);
+      if (y < H - 1) { v = Math.min(v, d[i + W] + 1); if (x < W - 1) v = Math.min(v, d[i + W + 1] + 1.414); if (x) v = Math.min(v, d[i + W - 1] + 1.414); }
+      d[i] = v;
+    }
+    return d;
+  }
+  function sdfBil(x, y) {
+    x = Math.max(0, Math.min(W - 1.001, x - .5)); y = Math.max(0, Math.min(H - 1.001, y - .5));
+    const ix = x | 0, iy = y | 0, fx = x - ix, fy = y - iy, i = iy * W + ix;
+    const a = sdfArr[i] + (sdfArr[i + 1] - sdfArr[i]) * fx, b = sdfArr[i + W] + (sdfArr[i + W + 1] - sdfArr[i + W]) * fx;
+    return a + (b - a) * fy;
+  }
+  function mkProg(vs, fs) {
+    const mk = (t, s) => { const sh = gl.createShader(t); gl.shaderSource(sh, s); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh)); return sh; };
+    const p = gl.createProgram(); gl.attachShader(p, mk(gl.VERTEX_SHADER, vs)); gl.attachShader(p, mk(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    return p;
+  }
+  function mkTex(fmt, f2, type, w, h, filter, data) {
+    const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, fmt, w, h, 0, f2, type, data);
+    return t;
+  }
+  if (gl) {
+    try {
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      PT = mkProg(SH.VS_FULL, SH.FS_TERRAIN);
+      PR = mkProg(SH.VS_RIVER, SH.FS_RIVER);
+      PRoad = mkProg(SH.VS_ROAD, SH.FS_ROAD);
+      PPoly = mkProg(SH.VS_POLY, SH.FS_POLY);
+      for (const n of ['uRes','uView','uScale','uMap','uSdf','uTerr','uProv','uRelA','uRelB','uPal','uFlags','uMapI','uBorderPx','uBlend','uShowBlend','uEnv','uViewMode','uSun','uStyle','uGeo','uGeoBox','uGeoRef','uGeoKm']) U[n] = gl.getUniformLocation(PT, n);
+      for (const n of ['uRes','uView','uScale','uMap','uSdf','uSeed','uViewMode','uCoastRough','uGeo','uGeoBox','uGeoRef','uGeoKm']) UR[n] = gl.getUniformLocation(PR, n);
+      for (const n of ['uRes','uView','uScale','uMap','uSdf','uViewMode','uPass','uCoastRough','uGeo','uGeoBox','uGeoRef','uGeoKm']) URd[n] = gl.getUniformLocation(PRoad, n);
+      for (const n of ['uRes','uView','uScale','uViewMode','uGeo','uGeoBox','uGeoRef','uGeoKm']) UP[n] = gl.getUniformLocation(PPoly, n);
+      tTerr = mkTex(gl.R8UI, gl.RED_INTEGER, gl.UNSIGNED_BYTE, W, H, gl.NEAREST, new Uint8Array(N));
+      tProv = mkTex(gl.R8UI, gl.RED_INTEGER, gl.UNSIGNED_BYTE, W, H, gl.NEAREST, new Uint8Array(N));
+      tSdf = mkTex(gl.R16F, gl.RED, gl.FLOAT, coast.W2, coast.H2, gl.LINEAR, coast.sdf2x);
+      tRelA = mkTex(gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, W, H, gl.LINEAR, null);
+      tRelB = mkTex(gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, W, H, gl.LINEAR, null);
+      tPal = mkTex(gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, 256, 3, gl.NEAREST, null);
+      tBlend = mkTex(gl.R8, gl.RED, gl.UNSIGNED_BYTE, W, H, gl.LINEAR, new Uint8Array(N));
+      tEnv = mkTex(gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, EW, EH, gl.LINEAR, null);
+      vao = gl.createVertexArray(); vaoRoad = gl.createVertexArray(); vaoPoly = gl.createVertexArray();
+      rbuf = gl.createBuffer(); roadBuf = gl.createBuffer(); parkBuf = gl.createBuffer(); bldBuf = gl.createBuffer();
+    } catch (e) { glErr = String(e && e.message || e); }
+  } else glErr = 'WebGL2 is not available';
+
+  let dirty = null, palDirty = true;
+  function raster(x0 = 0, y0 = 0, x1 = W - 1, y1 = H - 1) {
+    x0 = Math.max(0, (x0 | 0) - 6); y0 = Math.max(0, (y0 | 0) - 6); x1 = Math.min(W - 1, (x1 | 0) + 6); y1 = Math.min(H - 1, (y1 | 0) + 6);
+    if (x0 === 0 && y0 === 0 && x1 === W - 1 && y1 === H - 1) palDirty = true;
+    dirty = dirty ? {x0:Math.min(dirty.x0,x0),y0:Math.min(dirty.y0,y0),x1:Math.max(dirty.x1,x1),y1:Math.max(dirty.y1,y1)} : {x0,y0,x1,y1};
+    ask();
+  }
+  function markRoads() { roadDirty = true; polyDirty = true; roadLabelsCache = null; ask(); }
+  function upload(t, A, r) {
+    const w = r.x1 - r.x0 + 1, h = r.y1 - r.y0 + 1, b = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) { const o = (r.y0 + y) * W + r.x0; for (let x = 0; x < w; x++) { const d = dil[o + x]; b[y * w + x] = d >= 0 ? A[d] : 0; } }
+    gl.bindTexture(gl.TEXTURE_2D, t); gl.texSubImage2D(gl.TEXTURE_2D, 0, r.x0, r.y0, w, h, gl.RED_INTEGER, gl.UNSIGNED_BYTE, b);
+  }
+  function flushGL() {
+    if (!PT) return;
+    if (dirty) {
+      upload(tTerr, terr, dirty); upload(tProv, prov, dirty);
+      const r = dirty, w = r.x1 - r.x0 + 1, h = r.y1 - r.y0 + 1, b = new Uint8Array(w * h);
+      for (let y = 0; y < h; y++) b.set(blendL.subarray((r.y0 + y) * W + r.x0, (r.y0 + y) * W + r.x0 + w), y * w);
+      gl.bindTexture(gl.TEXTURE_2D, tBlend); gl.texSubImage2D(gl.TEXTURE_2D, 0, r.x0, r.y0, w, h, gl.RED, gl.UNSIGNED_BYTE, b);
+      dirty = null;
+    }
+    if (envDirty) {
+      envDirty = false;
+      const b = new Uint8Array(EN * 4);
+      for (let i = 0; i < EN; i++) { const o = i * 4; b[o] = elevL[i]; b[o + 1] = moistL[i]; b[o + 2] = varL[i]; b[o + 3] = 255; }
+      gl.bindTexture(gl.TEXTURE_2D, tEnv); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, EW, EH, gl.RGBA, gl.UNSIGNED_BYTE, b);
+    }
+    if (palDirty) {
+      palDirty = false;
+      const b = new Uint8Array(256 * 3 * 4);
+      for (const t of S.terrains) {
+        const c = rgb(t.color), c2 = rgb(t.color2 || DEFAULT_C2[t.tex] || t.color), o = t.id * 4;
+        b[o] = c[0]; b[o + 1] = c[1]; b[o + 2] = c[2]; b[o + 3] = KIND[t.tex] ?? 14;
+        const o2 = 2048 + t.id * 4;
+        b[o2] = c2[0]; b[o2 + 1] = c2[1]; b[o2 + 2] = c2[2]; b[o2 + 3] = Math.round((t.variance ?? 0.45) * 255);
+      }
+      for (const p of S.provinces) { const c = rgb(p.color), o = 1024 + p.id * 4; b.set(c, o); b[o + 3] = 255; }
+      gl.bindTexture(gl.TEXTURE_2D, tPal); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 3, gl.RGBA, gl.UNSIGNED_BYTE, b);
+    }
+    if (roadDirty) {
+      roadDirty = false;
+      const data = VMStreets.buildRoadMesh(S.roads, land, S.lines, W, H);
+      roadCount = data.length / 9;
+      gl.bindBuffer(gl.ARRAY_BUFFER, roadBuf); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    }
+    if (polyDirty) {
+      polyDirty = false;
+      const res = VMStreets.deriveBuildingsAndParks(S.roads, S.parks, S.cities, S.districts, land, W, H);
+      parkCount = res.parkData.length / 7; bldCount = res.bldData.length / 7;
+      gl.bindBuffer(gl.ARRAY_BUFFER, parkBuf); gl.bufferData(gl.ARRAY_BUFFER, res.parkData, gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER, bldBuf); gl.bufferData(gl.ARRAY_BUFFER, res.bldData, gl.STATIC_DRAW);
+    }
+  }
+
+  let terrDirty = true;
+  function blur(a, b, r, horiz) {
+    const n = 2 * r + 1;
+    if (horiz) {
+      for (let y = 0; y < H; y++) { let s = 0; const o = y * W; for (let x = -r; x <= r; x++) s += a[o + Math.min(W - 1, Math.max(0, x))]; for (let x = 0; x < W; x++) { b[o + x] = s / n; s += a[o + Math.min(W - 1, x + r + 1)] - a[Math.max(0, x - r)]; } }
+    } else {
+      for (let x = 0; x < W; x++) { let s = 0; for (let y = -r; y <= r; y++) s += a[Math.min(H - 1, Math.max(0, y)) * W + x]; for (let y = 0; y < H; y++) { b[y * W + x] = s / n; s += a[Math.min(H - 1, y + r + 1) * W + x] - a[Math.max(0, y - r) * W + x]; } }
+    }
+  }
+  const styleIdOf = s => s === 'european' ? 2 : s === 'asian' ? 3 : s === 'coastal' ? 4 : s === 'industrial' ? 5 : 1;
+  function reliefCalc() {
+    if (!PT) return;
+    const kd = new Uint8Array(256); for (const t of S.terrains) kd[t.id] = KIND[t.tex] ?? 14;
+    let anyB = false; for (let i = 0; i < N; i++) if (blendL[i]) { anyB = true; break; }
+    let bw = null; if (anyB) { bw = new Float32Array(N); const b = new Float32Array(N); for (let i = 0; i < N; i++) bw[i] = blendL[i] / 255; blur(bw, b, 3, true); blur(b, bw, 3, false); }
+    const field = (get, r, passes) => {
+      const a = new Float32Array(N), b = new Float32Array(N); for (let i = 0; i < N; i++) a[i] = land[i] ? get(kd[terr[i]]) : 0;
+      let s = null; if (anyB) { s = a.slice(); for (let p = 0; p < 2; p++) { blur(s, b, 9, true); blur(b, s, 9, false); } }
+      for (let p = 0; p < passes; p++) { blur(a, b, r, true); blur(b, a, r, false); }
+      if (anyB) for (let i = 0; i < N; i++) a[i] += (s[i] - a[i]) * bw[i];
+      return a;
+    };
+    const ch = [[0,4,2],[1,3,2],[2,2,2],[3,2,2]].map(([c,r,passes]) => field(k => RP[k][c], r, passes)), cd = field(k => CITYD[k] || 0, 1, 1);
+    const vm = new Uint8Array(N); for (let i = 0; i < N; i++) vm[i] = land[i] && RP[kd[terr[i]]][4] > 0 ? 1 : 0;
+    const vd = chamferIn(vm), vc = new Float32Array(N), vs = new Float32Array(N), seen = new Uint8Array(N);
+    for (let i = 0; i < N; i++) {
+      if (!vm[i] || seen[i]) continue;
+      const comp = [i]; seen[i] = 1; let mx = 1;
+      for (let q = 0; q < comp.length; q++) {
+        const j = comp[q]; mx = Math.max(mx, vd[j]); const x = j % W;
+        for (const n of [j - 1, j + 1, j - W, j + W]) {
+          if (n < 0 || n >= N || seen[n] || !vm[n] || (n === j - 1 && x === 0) || (n === j + 1 && x === W - 1)) continue;
+          seen[n] = 1; comp.push(n);
+        }
+      }
+      for (const j of comp) { vc[j] = vd[j] / mx; vs[j] = Math.min(1, mx / 40); }
+    }
+    { const b = new Float32Array(N); for (let p = 0; p < 2; p++) { blur(vc, b, 3, true); blur(b, vc, 3, false); } blur(vs, b, 2, true); blur(b, vs, 2, false); }
+    const A = new Uint8Array(N * 4), B = new Uint8Array(N * 4);
+    for (let i = 0; i < N; i++) { const o = i * 4; A[o] = ch[0][i] * 255; A[o + 1] = ch[1][i] * 255; A[o + 2] = (ch[2][i] + .5) * 255; A[o + 3] = ch[3][i] * 255; B[o] = vc[i] * 255; B[o + 1] = vs[i] * 255; B[o + 2] = cd[i] * 255; B[o + 3] = 1; }
+    for (const c of S.cities) {
+      const sid = styleIdOf(c.style); if (sid === 1) continue;
+      const rad = Math.ceil(c.radius || 12), r2 = rad * rad;
+      const x0 = Math.max(0, Math.floor(c.x - rad)), x1 = Math.min(W - 1, Math.ceil(c.x + rad));
+      const y0 = Math.max(0, Math.floor(c.y - rad)), y1 = Math.min(H - 1, Math.ceil(c.y + rad));
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if ((x - c.x) ** 2 + (y - c.y) ** 2 <= r2) B[(y * W + x) * 4 + 3] = sid;
+    }
+    for (const D of S.districts || []) {
+      const pts = D.pts; if (!pts || pts.length < 3) continue;
+      const sid = styleIdOf(D.style);
+      let a = H, b = 0; for (const p of pts) { a = Math.min(a, p[1]); b = Math.max(b, p[1]); }
+      for (let y = Math.max(0, Math.floor(a)); y <= Math.min(H - 1, Math.ceil(b)); y++) {
+        const yc = y + .5, xs = [];
+        for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xa,ya] = pts[j], [xb,yb] = pts[i]; if ((ya <= yc) !== (yb <= yc)) xs.push(xa + (yc - ya) / (yb - ya) * (xb - xa)); }
+        xs.sort((m,n) => m - n);
+        for (let q = 0; q + 1 < xs.length; q += 2) { const xa = Math.max(0, Math.ceil(xs[q] - .5)), xb = Math.min(W - 1, Math.floor(xs[q + 1] - .5)); for (let x = xa; x <= xb; x++) B[(y * W + x) * 4 + 3] = sid; }
+      }
+    }
+    gl.bindTexture(gl.TEXTURE_2D, tRelA); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, A);
+    gl.bindTexture(gl.TEXTURE_2D, tRelB); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, B);
+    ask();
+  }
+
+  const riverCache = new WeakMap();
+  function riverGeom(L) {
+    let g = riverCache.get(L); if (g && g.src === L.pts && g.w === L.width) return g;
+    let p = smooth(L).slice();
+    if (p.length > 1 && sdfBil(p[0][0], p[0][1]) < sdfBil(p[p.length - 1][0], p[p.length - 1][1])) p.reverse();
+    const cum = [0]; for (let i = 1; i < p.length; i++) cum.push(cum[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]));
+    const len = cum[cum.length - 1] || 1, nrm = p.map((_, i) => { const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1; return [-dy / l, dx / l]; });
+    const hw = cum.map(c => { const t = c / len; return L.width / 2 * (.22 + .78 * t * t * (3 - 2 * t)); });
+    g = {src:L.pts,w:L.width,p,cum,nrm,hw,seed:[...String(L.id)].reduce((a,c)=>a*31+c.charCodeAt(0)&65535,7)/97};
+    riverCache.set(L, g);
+    return g;
+  }
+  function geoUni(u, g) { gl.uniform4f(u.uGeo, g ? 1 : 0, g ? g.region : 0, g ? g.pc : 0, 0); if (g) { gl.uniform4f(u.uGeoBox, ...g.box); gl.uniform4f(u.uGeoRef, ...g.ref); gl.uniform1f(u.uGeoKm, g.km); } }
+  const viewModeNum = () => V.mode === 'map' ? 1 : V.mode === 'hybrid' ? 2 : V.mode === 'topo' ? 3 : V.mode === 'pol' ? 4 : 0;
+
+  function drawPolyPass(buf, count, w, h, vx, vy, vk, sc, geo, vm) {
+    if (!PPoly || !count) return;
+    gl.useProgram(PPoly); gl.bindVertexArray(vaoPoly); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    const lPos = gl.getAttribLocation(PPoly, 'aPos'), lCol = gl.getAttribLocation(PPoly, 'aCol'), lKind = gl.getAttribLocation(PPoly, 'aKind');
+    gl.enableVertexAttribArray(lPos); gl.enableVertexAttribArray(lCol); gl.enableVertexAttribArray(lKind);
+    gl.vertexAttribPointer(lPos, 2, gl.FLOAT, false, 28, 0); gl.vertexAttribPointer(lCol, 4, gl.FLOAT, false, 28, 8); gl.vertexAttribPointer(lKind, 1, gl.FLOAT, false, 28, 24);
+    gl.uniform2f(UP.uRes, w, h); gl.uniform3f(UP.uView, vx, vy, vk); gl.uniform1f(UP.uScale, sc); gl.uniform1f(UP.uViewMode, vm); geoUni(UP, geo);
+    gl.drawArrays(gl.TRIANGLES, 0, count);
+    gl.disableVertexAttribArray(lPos); gl.disableVertexAttribArray(lCol); gl.disableVertexAttribArray(lKind);
+  }
+
+  function drawGL(w, h, vx, vy, vk, sc, geo) {
+    if (!PT) return;
+    const vm = viewModeNum(), E = S.env || defaultEnv();
+    const az = E.sunAz * Math.PI / 180, alt = E.sunAlt * Math.PI / 180;
+    const sx = Math.cos(alt) * Math.sin(az), sy = -Math.cos(alt) * Math.cos(az), sz = Math.sin(alt);
+    const ov = (tool === 'sculpt' && autoOverlay) ? 1 : (tool === 'climate' && autoOverlay) ? (climateMode.startsWith('var') ? 3 : 2) : V.overlay;
+    gl.viewport(0, 0, w, h); gl.useProgram(PT); gl.bindVertexArray(vao);
+    const bind = (u, t, unit) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(u, unit); };
+    gl.uniform2f(U.uRes, w, h); gl.uniform3f(U.uView, vx, vy, vk); gl.uniform1f(U.uScale, sc); gl.uniform2f(U.uMap, W, H); gl.uniform2i(U.uMapI, W, H); gl.uniform1f(U.uBorderPx, 1.15 * sc);
+    gl.uniform4f(U.uFlags, V.terrain ? 1 : 0, showProv() ? 1 : 0, V.alpha, V.borders ? 1 : 0);
+    gl.uniform1f(U.uViewMode, vm); gl.uniform4f(U.uSun, sx, sy, sz, E.relief); gl.uniform4f(U.uStyle, E.softness, E.contours ? 1 : 0, E.coastRough, exporting ? 0 : ov);
+    bind(U.uSdf, tSdf, 0); bind(U.uTerr, tTerr, 1); bind(U.uProv, tProv, 2); bind(U.uRelA, tRelA, 3); bind(U.uRelB, tRelB, 4); bind(U.uPal, tPal, 5); bind(U.uBlend, tBlend, 6); bind(U.uEnv, tEnv, 7);
+    gl.uniform1f(U.uShowBlend, tool === 'blend' && !exporting ? 1 : 0); geoUni(U, geo);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    if (V.roads && parkCount) drawPolyPass(parkBuf, parkCount, w, h, vx, vy, vk, sc, geo, vm);
+    if (V.lines && S.lines.length) {
+      gl.useProgram(PR); gl.uniform2f(UR.uRes, w, h); gl.uniform3f(UR.uView, vx, vy, vk); gl.uniform1f(UR.uScale, sc); gl.uniform2f(UR.uMap, W, H);
+      gl.uniform1f(UR.uViewMode, vm); gl.uniform1f(UR.uCoastRough, E.coastRough); bind(UR.uSdf, tSdf, 0); geoUni(UR, geo);
+      gl.bindBuffer(gl.ARRAY_BUFFER, rbuf);
+      const lp = gl.getAttribLocation(PR, 'aPos'), lu = gl.getAttribLocation(PR, 'aUV'), lh = gl.getAttribLocation(PR, 'aHw');
+      gl.enableVertexAttribArray(lp); gl.enableVertexAttribArray(lu); gl.enableVertexAttribArray(lh);
+      gl.vertexAttribPointer(lp, 2, gl.FLOAT, false, 20, 0); gl.vertexAttribPointer(lu, 2, gl.FLOAT, false, 20, 8); gl.vertexAttribPointer(lh, 1, gl.FLOAT, false, 20, 16);
+      const pcell = geo ? geo.pc : 1 / (vk * sc);
+      for (const L of S.lines) {
+        if (L.kind !== 'river') continue;
+        const g = riverGeom(L); if (g.p.length < 2) continue;
+        const n = g.p.length, v = new Float32Array(n * 10);
+        for (let i = 0; i < n; i++) {
+          const hv = Math.max(g.hw[i] * 2.3, .6 * pcell), half = hv * 4.2 + 2 * pcell, [x, y] = g.p[i], [nx, ny] = g.nrm[i];
+          v.set([x + nx * half, y + ny * half, g.cum[i], half, g.hw[i], x - nx * half, y - ny * half, g.cum[i], -half, g.hw[i]], i * 10);
+        }
+        gl.bufferData(gl.ARRAY_BUFFER, v, gl.STREAM_DRAW); gl.uniform1f(UR.uSeed, g.seed); gl.drawArrays(gl.TRIANGLE_STRIP, 0, n * 2);
+      }
+      gl.disableVertexAttribArray(lp); gl.disableVertexAttribArray(lu); gl.disableVertexAttribArray(lh);
+    }
+    if (V.roads && roadCount && PRoad) {
+      gl.useProgram(PRoad); gl.bindVertexArray(vaoRoad); gl.bindBuffer(gl.ARRAY_BUFFER, roadBuf);
+      const lC = gl.getAttribLocation(PRoad, 'aCenter'), lN = gl.getAttribLocation(PRoad, 'aNormal'), lS = gl.getAttribLocation(PRoad, 'aSide'), lA = gl.getAttribLocation(PRoad, 'aAlong'), lM = gl.getAttribLocation(PRoad, 'aMeta');
+      gl.enableVertexAttribArray(lC); gl.enableVertexAttribArray(lN); gl.enableVertexAttribArray(lS); gl.enableVertexAttribArray(lA); gl.enableVertexAttribArray(lM);
+      gl.vertexAttribPointer(lC, 2, gl.FLOAT, false, 36, 0); gl.vertexAttribPointer(lN, 2, gl.FLOAT, false, 36, 8); gl.vertexAttribPointer(lS, 1, gl.FLOAT, false, 36, 16); gl.vertexAttribPointer(lA, 1, gl.FLOAT, false, 36, 20); gl.vertexAttribPointer(lM, 4, gl.FLOAT, false, 36, 24);
+      gl.uniform2f(URd.uRes, w, h); gl.uniform3f(URd.uView, vx, vy, vk); gl.uniform1f(URd.uScale, sc); gl.uniform2f(URd.uMap, W, H);
+      gl.uniform1f(URd.uViewMode, vm); gl.uniform1f(URd.uCoastRough, E.coastRough); bind(URd.uSdf, tSdf, 0); geoUni(URd, geo);
+      if (vm > .5) { gl.uniform1f(URd.uPass, 0); gl.drawArrays(gl.TRIANGLES, 0, roadCount); gl.uniform1f(URd.uPass, 1); gl.drawArrays(gl.TRIANGLES, 0, roadCount); }
+      else { gl.uniform1f(URd.uPass, 1); gl.drawArrays(gl.TRIANGLES, 0, roadCount); }
+      gl.disableVertexAttribArray(lC); gl.disableVertexAttribArray(lN); gl.disableVertexAttribArray(lS); gl.disableVertexAttribArray(lA); gl.disableVertexAttribArray(lM);
+    }
+    if (V.roads && V.buildings && bldCount) drawPolyPass(bldBuf, bldCount, w, h, vx, vy, vk, sc, geo, vm);
+    gl.disable(gl.BLEND);
+  }
+  const showProv = () => V.provFill || V.mode === 'pol' || tab === 'prov';
+  let lowQ = false, lowT = 0; function interact() { lowQ = true; clearTimeout(lowT); lowT = setTimeout(() => { lowQ = false; needGL = true; }, 220); }
+  let exporting = false;
+  function exportGL(s) {
+    exporting = true; const w = Math.round(W * s), h = Math.round(H * s), fb = gl.createFramebuffer(), rb = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, w, h); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, rb);
+    flushGL(); gl.enable(gl.SCISSOR_TEST); for (let y = 0; y < h; y += 384) { gl.scissor(0, y, w, Math.min(384, h - y)); drawGL(w, h, 0, 0, s, 1); gl.flush(); } gl.disable(gl.SCISSOR_TEST);
+    const px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fb); gl.deleteRenderbuffer(rb);
+    const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'), id = x.createImageData(w, h); for (let y = 0; y < h; y++) id.data.set(px.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4); x.putImageData(id, 0, 0);
+    exporting = false; needGL = true; ask(); return c;
+  }
+  function exportGeo(q) {
+    const mx = Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), gl.getParameter(gl.MAX_VIEWPORT_DIMS)[0], gl.getParameter(gl.MAX_VIEWPORT_DIMS)[1]);
+    const w = Math.max(1, Math.min(mx, q.w | 0)), h = Math.max(1, Math.min(mx, q.h | 0)), V0 = {...V}, t0 = tab;
+    exporting = true; tab = 'view';
+    const mode = (q.style === 'streets' || q.style === 'dark') ? 'map' : q.style === 'topo' ? 'topo' : q.style === 'pol' ? 'pol' : 'sat';
+    Object.assign(V, {mode, terrain:true, lines:q.rivers !== false, roads:q.roads !== false, buildings:q.roads !== false, provFill:!!q.provFill, borders:!!q.borders});
+    const fb = gl.createFramebuffer(), rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, w, h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, rb);
+    const geo = {region:q.region === 'harper' ? 1 : 0, box:q.box, ref:q.ref, km:q.km, pc:q.pc * (q.w / w)};
+    try {
+      flushGL(); gl.enable(gl.SCISSOR_TEST); for (let y = 0; y < h; y += 384) { gl.scissor(0, y, w, Math.min(384, h - y)); drawGL(w, h, 0, 0, 1, 1, geo); gl.flush(); } gl.disable(gl.SCISSOR_TEST);
+      const px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'), id = x.createImageData(w, h); for (let y = 0; y < h; y++) id.data.set(px.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4); x.putImageData(id, 0, 0);
+      return new Promise(r => c.toBlob(r, 'image/png'));
+    } finally {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fb); gl.deleteRenderbuffer(rb); Object.assign(V, V0); tab = t0; exporting = false; needGL = true;
+    }
+  }
+
+  /* ---------- view ---------- */
+  const cv = $('#map'), ctx = cv.getContext('2d'), stage = $('#stage');
+  let k = 1, px = 0, py = 0, cw = 0, ch = 0, dpr = 1, moved = false, need = true, needGL = true, mouse = null;
+  const ask = () => { need = true; needGL = true; }, askO = () => { need = true; };
+  function fit() { k = Math.min(cw / W, ch / H) * .94; px = (cw - W * k) / 2; py = (ch - H * k) / 2; ask(); }
+  new ResizeObserver(() => {
+    const r = stage.getBoundingClientRect(); cw = r.width; ch = r.height; dpr = window.devicePixelRatio || 1;
+    cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
+    if (!moved && cw > 0) fit(); ask();
+  }).observe(stage);
+  function zoomAt(f, sx, sy) { moved = true; interact(); const nk = Math.min(400, Math.max(.25, k * f)); px = sx - (sx - px) * nk / k; py = sy - (sy - py) * nk / k; k = nk; ask(); }
+  const toMap = (sx, sy) => [(sx - px) / k, (sy - py) / k];
+
+  /* ---------- overlay: labels, markers, road shields, node handles, coast, compass ---------- */
+  const smoothCache = new WeakMap();
+  function smooth(L) {
+    let s = smoothCache.get(L); if (s && s.src === L.pts) return s.p;
+    let p = L.pts;
+    for (let n = 0; n < 3; n++) {
+      if (p.length < 3) break;
+      const q = [p[0]];
+      for (let i = 0; i < p.length - 1; i++) { const [a,b] = p[i], [c,d] = p[i + 1]; q.push([.75*a+.25*c,.75*b+.25*d],[.25*a+.75*c,.25*b+.75*d]); }
+      q.push(p[p.length - 1]); p = q;
+    }
+    smoothCache.set(L, {src:L.pts, p}); return p;
+  }
+  const fs = t => Math.min(2.2, Math.max(.65, Math.sqrt(t.k)));
+  function drawLine(c, L, t, hi) {
+    const pts = smooth(L).map(([x,y]) => [t.x + x * t.k, t.y + y * t.k]); if (pts.length < 2) return;
+    c.lineCap = 'round'; c.lineJoin = 'round'; c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) c.lineTo(pts[i][0], pts[i][1]);
+    if (hi) { c.strokeStyle = 'rgba(255,214,102,.55)'; c.lineWidth = Math.max(6, L.width * t.k * 1.2 + 6); c.stroke(); }
+    else { c.strokeStyle = 'rgba(0,0,0,.35)'; c.lineWidth = 4; c.stroke(); c.strokeStyle = '#8fc9ee'; c.lineWidth = 2; c.stroke(); }
+  }
+  function drawPolyEdit(c, ptsRaw, t, closed, col = 'rgba(255,214,102,.7)') {
+    const pts = ptsRaw.map(([x,y]) => [t.x + x * t.k, t.y + y * t.k]); if (pts.length < 2) return;
+    c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+    c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) c.lineTo(pts[i][0], pts[i][1]);
+    if (closed) c.closePath();
+    c.strokeStyle = col; c.lineWidth = 5; c.stroke();
+    /* Midpoint insert handles */
+    const segN = closed ? pts.length : pts.length - 1;
+    for (let i = 0; i < segN; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 16) continue;
+      const mx = (a[0] + b[0]) * 0.5, my = (a[1] + b[1]) * 0.5;
+      c.beginPath(); c.arc(mx, my, 3.2, 0, 7); c.fillStyle = 'rgba(255,255,255,.75)'; c.fill(); c.strokeStyle = '#0b1118'; c.lineWidth = 1; c.stroke();
+    }
+    /* Vertex handles */
+    for (let i = 0; i < pts.length; i++) {
+      const [x, y] = pts[i];
+      c.beginPath(); c.arc(x, y, i === selVi ? 6 : 4.5, 0, 7);
+      c.fillStyle = i === selVi ? '#fff' : '#ffd166'; c.fill();
+      c.strokeStyle = '#0b1118'; c.lineWidth = 1.5; c.stroke();
+    }
+    c.restore();
+  }
+  function halo(c, txt, x, y, fill, hw) { c.lineWidth = hw; c.strokeStyle = 'rgba(6,10,16,.7)'; c.lineJoin = 'round'; c.strokeText(txt, x, y); c.fillStyle = fill; c.fillText(txt, x, y); }
+  function drawRoadLabels(c, t) {
+    if (!V.roads || !S.roads.length) return;
+    if (!roadLabelsCache) roadLabelsCache = VMStreets.buildRoadLabels(S.roads);
+    const isLight = V.mode === 'map' || V.mode === 'topo' || V.mode === 'pol';
+    const placed = [];
+    c.save(); c.textAlign = 'center'; c.textBaseline = 'middle';
+    for (const rl of roadLabelsCache) {
+      if (rl.kind === 'arterial' && t.k < 2.2) continue;
+      if (rl.kind === 'collector' && t.k < 6) continue;
+      if (rl.kind === 'local' && t.k < 18) continue;
+      if (rl.kind === 'rail' && t.k < 3) continue;
+      const sx = t.x + rl.x * t.k, sy = t.y + rl.y * t.k;
+      if (placed.some(([px0, py0]) => Math.hypot(px0 - sx, py0 - sy) < 62)) continue;
+      if (rl.shield && rl.kind === 'highway') {
+        placed.push([sx, sy]);
+        c.font = '700 10.5px "Barlow Condensed",Barlow,sans-serif';
+        const tw = Math.max(22, c.measureText(rl.shield).width + 10);
+        c.fillStyle = '#d1495b'; c.strokeStyle = '#fff'; c.lineWidth = 1.4;
+        c.beginPath(); c.roundRect(sx - tw / 2, sy - 8.5, tw, 17, 4); c.fill(); c.stroke();
+        c.fillStyle = '#fff'; c.fillText(rl.shield, sx, sy + 0.5);
+      } else if (rl.name && rl.len * t.k > 34) {
+        placed.push([sx, sy]);
+        c.save(); c.translate(sx, sy); c.rotate(rl.angle);
+        c.font = '600 10.5px Barlow,sans-serif';
+        if (isLight) { c.lineWidth = 2.8; c.strokeStyle = 'rgba(255,255,255,.88)'; c.strokeText(rl.name, 0, 0); c.fillStyle = '#2d3740'; c.fillText(rl.name, 0, 0); }
+        else halo(c, rl.name, 0, 0, '#eef4f8', 2.6);
+        c.restore();
+      }
+    }
+    c.restore();
+  }
+  function drawCity(c, C, t, hi) {
+    const [,r0,f0,wt] = CK[C.kind] || CK.city, s = fs(t), r = r0 * s, x = t.x + C.x * t.k, y = t.y + C.y * t.k;
+    if (hi) { c.fillStyle = 'rgba(255,214,102,.4)'; c.beginPath(); c.arc(x, y, r + 8, 0, 7); c.fill(); }
+    c.lineWidth = Math.max(1.2, 1.6 * s); c.strokeStyle = '#0b1118';
+    if (C.kind === 'capital') { c.beginPath(); c.arc(x, y, r + 2 * s, 0, 7); c.fillStyle = '#fff'; c.fill(); c.stroke(); c.fillStyle = '#d1495b'; star(c, x, y, r * .95, r * .42); c.fill(); }
+    else if (C.kind === 'base') { c.beginPath(); c.moveTo(x, y - r * 1.2); c.lineTo(x + r * 1.1, y + r * .8); c.lineTo(x - r * 1.1, y + r * .8); c.closePath(); c.fillStyle = '#7fc48f'; c.fill(); c.stroke(); }
+    else if (C.kind === 'landmark') { c.beginPath(); c.moveTo(x, y - r); c.lineTo(x + r, y); c.lineTo(x, y + r); c.lineTo(x - r, y); c.closePath(); c.fillStyle = '#f2c57c'; c.fill(); c.stroke(); }
+    else { c.beginPath(); c.arc(x, y, r, 0, 7); c.fillStyle = C.kind === 'port' ? '#8fd0ff' : C.kind === 'town' ? '#e8e4dc' : '#fff'; c.fill(); c.stroke(); }
+    c.font = `${wt} ${f0 * s}px "Barlow Condensed",Barlow,sans-serif`; c.textBaseline = 'middle'; c.textAlign = 'left';
+    halo(c, C.kind === 'capital' ? C.name.toUpperCase() : C.name, x + r + 5 * s, y, '#fff', 3.4 * s);
+  }
+  function star(c, x, y, R, r) { c.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, d = i % 2 ? r : R; c.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d); } c.closePath(); }
+  function labelFont(L, s) { const z = L.size * s; return L.style === 'region' ? `600 ${z}px "Barlow Condensed",Barlow,sans-serif` : `italic 500 ${z}px "Barlow Condensed",Barlow,sans-serif`; }
+  function drawLabel(c, L, t, hi) {
+    const s = fs(t), x = t.x + L.x * t.k, y = t.y + L.y * t.k; c.font = labelFont(L, s); c.textAlign = 'center'; c.textBaseline = 'middle';
+    const txt = L.style === 'region' ? L.text.toUpperCase() : L.text;
+    if ('letterSpacing' in c) c.letterSpacing = L.style === 'region' ? `${.18 * L.size * s}px` : '0px';
+    if (hi) { const m = c.measureText(txt).width; c.fillStyle = 'rgba(255,214,102,.3)'; c.fillRect(x - m / 2 - 6, y - L.size * s * .75, m + 12, L.size * s * 1.5); }
+    if (L.style === 'water') { c.fillStyle = V.mode === 'map' || V.mode === 'topo' || V.mode === 'pol' ? '#497ca0' : '#a9cbe4'; c.fillText(txt, x, y); }
+    else halo(c, txt, x, y, L.style === 'feature' ? '#f1e1c2' : '#f6f1e7', 3 * s);
+    if ('letterSpacing' in c) c.letterSpacing = '0px';
+  }
+  function drawProvLabels(c, t) {
+    const s = fs(t); c.textAlign = 'center'; c.textBaseline = 'middle';
+    for (const p of S.provinces) {
+      const st = stat.p[p.id]; if (!st || !st.km) continue;
+      const z = Math.min(24, Math.max(10, 8 + Math.sqrt(st.km) / 14)) * s * .8;
+      c.font = `700 ${z}px "Barlow Condensed",Barlow,sans-serif`;
+      if ('letterSpacing' in c) c.letterSpacing = `${z * .12}px`;
+      halo(c, p.name.toUpperCase(), t.x + st.lx * t.k, t.y + st.ly * t.k, '#fff', 3 * s);
+    }
+    if ('letterSpacing' in c) c.letterSpacing = '0px';
+  }
+  const INSET = {x0:2,y0:676,x1:123,y1:1018};
+  function drawInset(c, t) {
+    const x = t.x + INSET.x0 * t.k, y = t.y + INSET.y0 * t.k, w = (INSET.x1 - INSET.x0) * t.k, h = (INSET.y1 - INSET.y0) * t.k;
+    c.lineJoin = 'miter'; c.lineWidth = Math.max(3, 4.5 * Math.min(t.k, 3)); c.strokeStyle = 'rgba(0,0,0,.55)'; c.strokeRect(x, y, w, h);
+    c.lineWidth = Math.max(1.3, 1.8 * Math.min(t.k, 3)); c.strokeStyle = 'rgba(255,255,255,.92)'; c.strokeRect(x, y, w, h);
+    const s = fs(t), lx = x + 4 * Math.min(t.k, 3) + 3, ly = y + 4 * Math.min(t.k, 3) + 3; c.textAlign = 'left'; c.textBaseline = 'top';
+    c.font = `700 ${10 * s}px "Barlow Condensed",Barlow,sans-serif`; halo(c, 'HARPER ISLAND', lx, ly, '#fff', 2.6 * s);
+    c.font = `500 ${8.5 * s}px "Barlow Condensed",Barlow,sans-serif`; halo(c, 'inset, larger scale', lx, ly + 12 * s, '#d5dde4', 2.4 * s);
+  }
+  function drawVectors(c, t, live) {
+    if (V.coastStroke && V.mode !== 'sat' && V.mode !== 'hybrid') coast.drawCoast(c, t, {color:V.mode === 'pol' ? '#4f6d7e' : '#5c7f91'});
+    if (live && sel) {
+      const it = findSel();
+      if (it) {
+        if (it[0] === 'line') drawPolyEdit(c, it[1].pts, t, false, 'rgba(143,201,238,.8)');
+        else if (it[0] === 'road') drawPolyEdit(c, it[1].pts, t, false);
+        else if (it[0] === 'park' || it[0] === 'district') drawPolyEdit(c, it[1].pts, t, true, it[0] === 'district' ? 'rgba(156,106,222,.75)' : 'rgba(129,178,154,.75)');
+      }
+    }
+    if (live && (tool === 'poly' || (sel && sel.t === 'district'))) {
+      c.save(); c.setLineDash([4, 3]); c.strokeStyle = 'rgba(156,106,222,.85)'; c.lineWidth = 1.6;
+      for (const D of S.districts || []) {
+        if (!D.pts || D.pts.length < 3) continue;
+        c.beginPath(); D.pts.forEach(([x,y], i) => { const sx = t.x + x * t.k, sy = t.y + y * t.k; i ? c.lineTo(sx, sy) : c.moveTo(sx, sy); });
+        c.closePath(); c.stroke();
+      }
+      c.restore();
+    }
+    drawRoadLabels(c, t);
+    if (V.provLabels) drawProvLabels(c, t);
+    if (V.labels) for (const L of S.labels) drawLabel(c, L, t, live && sel && sel.t === 'label' && sel.id === L.id);
+    if (V.cities) for (const C of S.cities) drawCity(c, C, t, live && sel && sel.t === 'city' && sel.id === C.id);
+  }
+  function drawWindCompass(c) {
+    const cx = cw - 32, cy = 178, r = 20, ang = ((S.env.wind ?? 270) * Math.PI) / 180;
+    c.save();
+    c.fillStyle = 'rgba(11,17,24,.72)'; c.strokeStyle = 'rgba(255,255,255,.28)'; c.lineWidth = 1.2;
+    c.beginPath(); c.arc(cx, cy, r, 0, 7); c.fill(); c.stroke();
+    c.translate(cx, cy); c.rotate(ang);
+    c.strokeStyle = '#ffd166'; c.lineWidth = 2.2; c.beginPath(); c.moveTo(-11, 0); c.lineTo(11, 0); c.lineTo(5, -5); c.moveTo(11, 0); c.lineTo(5, 5); c.stroke();
+    c.restore();
+    c.save(); c.font = '600 10px Barlow,sans-serif'; c.fillStyle = '#e4ecf0'; c.textAlign = 'center';
+    c.fillText('WIND', cx, cy + r + 11); c.restore();
+  }
+  function scaleBar(c, t, x, y, z = 1) {
+    const kmpx = KMM / t.k; let best = 10;
+    for (const v of [.01,.02,.05,.1,.2,.5,1,2,5,10,20,25,50,100,200,250]) { if (v / kmpx >= 60 * z && v / kmpx <= 170 * z) { best = v; break; } if (v / kmpx < 60 * z) best = v; }
+    const L = best / kmpx, lab = best < 1 ? `${Math.round(best * 1000)} m (${Math.round(best * 3281)} ft)` : `${best} km (${Math.round(best * .621)} mi)`;
+    c.fillStyle = 'rgba(6,10,16,.62)'; c.fillRect(x - 8 * z, y - 22 * z, L + 16 * z, 34 * z); c.fillStyle = '#fff'; c.fillRect(x, y, L, 4 * z); c.fillRect(x, y - 5 * z, 2 * z, 9 * z); c.fillRect(x + L - 2 * z, y - 5 * z, 2 * z, 9 * z);
+    c.font = `600 ${12 * z}px Barlow,sans-serif`; c.textAlign = 'center'; c.textBaseline = 'bottom'; c.fillText(lab, x + L / 2, y - 3 * z); return L;
+  }
+
+  let lasso=null, drawing=null, roadDraw=null, polyDraw=null, ridgeDraw=null, gradDrag=null, snapPt=null;
+  function frame() {
+    requestAnimationFrame(frame);
+    if (needGL && PT) {
+      needGL = false; const sc = lowQ ? Math.max(.5, dpr * .5) : dpr, w = Math.max(1, Math.round(cw * sc)), h = Math.max(1, Math.round(ch * sc));
+      if (glc.width !== w || glc.height !== h) { glc.width = w; glc.height = h; }
+      flushGL(); drawGL(w, h, px, py, k, w / cw);
+    }
+    if (!need) return; need = false;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, cw, ch);
+    if (!PT) { ctx.fillStyle = '#fff'; ctx.font = '600 16px Barlow,sans-serif'; ctx.textAlign = 'center'; ctx.fillText('This browser can’t run the map renderer (WebGL2 is needed). ' + glErr, cw / 2, ch / 2); return; }
+    const t = {x:px, y:py, k}; drawInset(ctx, t); drawVectors(ctx, t, true);
+    if (tab === 'gen' || tool === 'climate') drawWindCompass(ctx);
+    if (lasso && lasso.length > 1) {
+      ctx.beginPath(); lasso.forEach(([x,y], i) => { const sx = px + x * k, sy = py + y * k; i ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); });
+      ctx.closePath(); const col = (actName() || {}).color || '#d1495b'; ctx.fillStyle = col + '66'; ctx.fill();
+      ctx.setLineDash([6,4]); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.setLineDash([]);
+    }
+    if (drawing && drawing.pts.length > 1) drawLine(ctx, {kind:'river',width:LK.river[1],pts:drawing.pts}, t, false);
+    if (ridgeDraw && ridgeDraw.pts.length > 1) {
+      ctx.save(); ctx.beginPath(); ridgeDraw.pts.forEach(([x,y], i) => { const sx = px + x * k, sy = py + y * k; i ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); });
+      ctx.strokeStyle = sculptMode === 'valleyLine' ? '#6ec4ff' : '#ff9f45'; ctx.lineWidth = Math.max(3, brush * k * 0.4); ctx.lineCap = 'round'; ctx.stroke(); ctx.restore();
+    }
+    if (roadDraw && roadDraw.pts.length > 0) {
+      ctx.save(); ctx.beginPath();
+      roadDraw.pts.forEach(([x,y], i) => { const sx = px + x * k, sy = py + y * k; i ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); });
+      if (mouse && roadMode === 'poly') { const [mxp, myp] = snapPt || toMap(...mouse); ctx.lineTo(px + mxp * k, py + myp * k); }
+      ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 3; ctx.setLineDash([6,4]); ctx.stroke(); ctx.setLineDash([]);
+      for (const [x,y] of roadDraw.pts) { ctx.beginPath(); ctx.arc(px + x * k, py + y * k, 4, 0, 7); ctx.fillStyle = '#fff'; ctx.fill(); }
+      ctx.restore();
+    }
+    if (polyDraw && polyDraw.pts.length > 0) {
+      ctx.save(); ctx.beginPath();
+      polyDraw.pts.forEach(([x,y], i) => { const sx = px + x * k, sy = py + y * k; i ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); });
+      if (mouse) { const [mxp, myp] = toMap(...mouse); ctx.lineTo(px + mxp * k, py + myp * k); }
+      ctx.closePath(); ctx.fillStyle = polyMode === 'district' ? 'rgba(156,106,222,.28)' : 'rgba(129,178,154,.35)'; ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.setLineDash([5,4]); ctx.stroke(); ctx.setLineDash([]); ctx.restore();
+    }
+    if (tool === 'road' && snapPt) {
+      ctx.save(); ctx.beginPath(); ctx.arc(px + snapPt[0] * k, py + snapPt[1] * k, 7, 0, 7);
+      ctx.strokeStyle = '#5fd18b'; ctx.lineWidth = 2; ctx.stroke(); ctx.restore();
+    }
+    if (gradDrag) {
+      ctx.save();
+      const x0 = px + gradDrag.x0 * k, y0 = py + gradDrag.y0 * k, x1 = px + gradDrag.x1 * k, y1 = py + gradDrag.y1 * k;
+      ctx.setLineDash([5,4]); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+      if (gradMode === 'radial') { ctx.beginPath(); ctx.arc(x0, y0, Math.hypot(x1 - x0, y1 - y0), 0, 7); ctx.stroke(); }
+      ctx.setLineDash([]); ctx.fillStyle = gradTarget === 'biome' ? ((T(activeTerr)||{}).color || '#fff') : '#ff9f45'; ctx.beginPath(); ctx.arc(x0, y0, 5, 0, 7); ctx.fill();
+      ctx.fillStyle = gradTarget === 'biome' ? ((T(gradTerr2)||{}).color || '#fff') : '#5fd18b'; ctx.beginPath(); ctx.arc(x1, y1, 5, 0, 7); ctx.fill();
+      ctx.restore();
+    }
+    if (mouse && (['brush','erase','blend','scatter','climate','coast'].includes(tool) || (tool === 'sculpt' && sculptMode !== 'ridgeLine' && sculptMode !== 'valleyLine'))) {
+      ctx.beginPath(); ctx.arc(mouse[0], mouse[1], Math.max(2, brush * k), 0, 7);
+      ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.stroke();
+      ctx.lineWidth = 1.2; ctx.strokeStyle = '#fff'; ctx.stroke();
+    }
+    if (cw < 600) scaleBar(ctx, t, 16, 34); else scaleBar(ctx, t, cw - 210, ch - 26);
+  }
+  requestAnimationFrame(frame);
+
+  /* ---------- synchronous history ---------- */
+  let undo = [], redo = [];
+  const snap = () => JSON.stringify(S);
+  const snapBuf = () => ({
+    s: snap(), terr: terr.slice(), prov: prov.slice(), blend: blendL.slice(),
+    elev: elevL.slice(), moist: moistL.slice(), var: varL.slice(),
+    land: coastEdited ? land.slice() : null, coastEdited
+  });
+  function applyBuf(b) {
+    S = JSON.parse(b.s);
+    terr.set(b.terr); prov.set(b.prov); blendL.set(b.blend);
+    elevL.set(b.elev); moistL.set(b.moist); varL.set(b.var);
+    if (b.land) { land.set(b.land); coastEdited = true; rebuildCoast(); }
+    else if (coastEdited) { land.set(CANON_LAND); coastEdited = false; rebuildCoast(); }
+    envDirty = true; terrDirty = true; colors(); markRoads(); raster(); stats();
+  }
+  function pushAct(a) { undo.push(a); if (undo.length > 80) undo.shift(); redo = []; btns(); changed(); }
+  function pushJson(before) { const after = snap(); if (after !== before) pushAct({k:'json', b:before, a:after}); }
+  function pushFullBuf(before) { pushAct({k:'fullBuf', b:before, a:snapBuf()}); }
+  function apply(a, fwd) {
+    if (a.k === 'multi') { (fwd ? a.list : [...a.list].reverse()).forEach(x => apply(x, fwd)); return; }
+    if (a.k === 'px') {
+      const A = LAYERS[a.L];
+      if (a.L === 'terr' || a.L === 'blend') terrDirty = true;
+      if (a.L === 'elev' || a.L === 'moist' || a.L === 'var') envDirty = true;
+      for (let j = 0; j < a.idx.length; j++) A[a.idx[j]] = fwd ? a.val : a.old[j];
+      if (a.L === 'land') { coastEdited = true; rebuildCoast(); }
+    }
+    if (a.k === 'pxv') {
+      const A = LAYERS[a.L];
+      if (a.L === 'terr' || a.L === 'blend') terrDirty = true;
+      if (a.L === 'elev' || a.L === 'moist' || a.L === 'var') envDirty = true;
+      for (let j = 0; j < a.idx.length; j++) A[a.idx[j]] = fwd ? a.val[j] : a.old[j];
+    }
+    if (a.k === 'json') { S = JSON.parse(fwd ? a.a : a.b); colors(); markRoads(); }
+    if (a.k === 'fullBuf') { applyBuf(fwd ? a.a : a.b); }
+    if (a.k === 'full') { load(JSON.parse(fwd ? a.a : a.b), true); }
+  }
+  function doUndo() { const a = undo.pop(); if (!a) return; apply(a, false); redo.push(a); after(); }
+  function doRedo() { const a = redo.pop(); if (!a) return; apply(a, true); undo.push(a); after(); }
+  function after() { if (sel && !findSel()) sel = null; colors(); markRoads(); raster(); btns(); changed(); panel(); }
+  function btns() { $('#undo').disabled = !undo.length; $('#redo').disabled = !redo.length; }
+
+  /* ---------- painting, sculpting, smudge, gradient, coast ---------- */
+  const stamp = new Uint32Array(N); let sid = 0, stroke = null;
+  function begin(val, L) { sid++; L = L || layer; stroke = {id:sid, L, A:LAYERS[L], val, idx:[], old:[]}; }
+  function setPx(i, force) {
+    const s = stroke; if (stamp[i] === s.id) return;
+    if (s.L !== 'land' && !land[i]) return;
+    const cur = s.A[i]; if (cur === s.val) return;
+    if (protect && !force && s.L !== 'blend' && s.L !== 'land') { if (s.val !== 0 && cur !== 0) return; if (s.val === 0 && cur !== activeVal()) return; }
+    stamp[i] = s.id; s.idx.push(i); s.old.push(cur); s.A[i] = s.val;
+  }
+  function disc(cx, cy, r) {
+    const x0 = Math.max(0, Math.floor(cx - r)), x1 = Math.min(W - 1, Math.ceil(cx + r));
+    const y0 = Math.max(0, Math.floor(cy - r)), y1 = Math.min(H - 1, Math.ceil(cy + r)), r2 = r * r;
+    const isOrg = (tool === 'brush' && brushEdge === 'organic' && layer === 'terr');
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const dx = x + .5 - cx, dy = y + .5 - cy, d2 = dx * dx + dy * dy;
+      if (d2 > r2) continue;
+      if (isOrg) {
+        const dist = Math.sqrt(d2) / Math.max(1, r);
+        const n = ((Math.sin(x * .47 + y * .31) + Math.cos(x * .29 - y * .53)) * 0.25 + 0.5);
+        if (dist > 0.65 && n < (dist - 0.65) / 0.35) continue;
+        if (dist > 0.6 && land[y * W + x]) blendL[y * W + x] = Math.max(blendL[y * W + x], 160);
+      }
+      setPx(y * W + x);
+    }
+    interact(); raster(x0, y0, x1, y1);
+  }
+  function end() {
+    const s = stroke; stroke = null; if (!s || !s.idx.length) return;
+    if (s.L === 'land') { coastEdited = true; rebuildCoast(); }
+    else if (s.L !== 'prov') terrDirty = true;
+    pushAct({k:'px', L:s.L, idx:Int32Array.from(s.idx), old:Uint8Array.from(s.old), val:s.val});
+  }
+
+  let varStroke = null;
+  function beginVar(L) { sid++; varStroke = {id:sid, L, A:LAYERS[L], map:new Map()}; }
+  function setVarPx(i, newVal) {
+    const s = varStroke; if (!s) return;
+    newVal = Math.max(0, Math.min(255, newVal | 0));
+    if (s.A[i] === newVal) return;
+    if (!s.map.has(i)) s.map.set(i, s.A[i]);
+    s.A[i] = newVal;
+  }
+  function endVar() {
+    const s = varStroke; varStroke = null; if (!s || !s.map.size) return;
+    const n = s.map.size, idx = new Int32Array(n), old = new Uint8Array(n), val = new Uint8Array(n);
+    let k = 0; for (const [i, ov] of s.map.entries()) { idx[k] = i; old[k] = ov; val[k] = s.A[i]; k++; }
+    if (s.L === 'terr' || s.L === 'blend') terrDirty = true; else envDirty = true;
+    pushAct({k:'pxv', L:s.L, idx, old, val});
+  }
+
+  function smudgeDisc(cx, cy, r, vx, vy) {
+    const len = Math.hypot(vx, vy); if (len < 0.2) return;
+    const sx = -(vx / len) * Math.min(4, len * 0.8), sy = -(vy / len) * Math.min(4, len * 0.8);
+    const x0 = Math.max(0, Math.floor(cx - r)), x1 = Math.min(W - 1, Math.ceil(cx + r));
+    const y0 = Math.max(0, Math.floor(cy - r)), y1 = Math.min(H - 1, Math.ceil(cy + r)), r2 = r * r;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const i = y * W + x; if (!land[i]) continue;
+      const dx = x + .5 - cx, dy = y + .5 - cy; if (dx * dx + dy * dy > r2) continue;
+      const n = Math.sin(x * .5 + y * .3) * 1.2;
+      const qx = Math.max(0, Math.min(W - 1, Math.round(x + sx + n)));
+      const qy = Math.max(0, Math.min(H - 1, Math.round(y + sy - n)));
+      const qi = qy * W + qx;
+      if (land[qi] && terr[qi]) { setVarPx(i, terr[qi]); blendL[i] = Math.max(blendL[i], 150); }
+    }
+    interact(); raster(x0, y0, x1, y1);
+  }
+
+  function scatterDisc(cx, cy, r) {
+    const val = activeVal();
+    const x0 = Math.max(0, Math.floor(cx - r)), x1 = Math.min(W - 1, Math.ceil(cx + r));
+    const y0 = Math.max(0, Math.floor(cy - r)), y1 = Math.min(H - 1, Math.ceil(cy + r)), r2 = r * r;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const i = y * W + x; if (!land[i]) continue;
+      const dx = x + .5 - cx, dy = y + .5 - cy, d2 = dx * dx + dy * dy; if (d2 > r2) continue;
+      const falloff = 1 - Math.sqrt(d2) / Math.max(1, r);
+      const n = ((Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1 + 1) % 1;
+      if (n < falloff * scatterDens) {
+        if (protect && terr[i] !== 0 && terr[i] !== val) continue;
+        setVarPx(i, val);
+      }
+    }
+    interact(); raster(x0, y0, x1, y1);
+  }
+
+  function applyGradient(x0, y0, x1, y1) {
+    const vx = x1 - x0, vy = y1 - y0, len2 = vx * vx + vy * vy;
+    if (len2 < 4) return;
+    const len = Math.sqrt(len2);
+    const before = snapBuf();
+    if (gradTarget === 'elev' || gradTarget === 'moist') {
+      const A = gradTarget === 'elev' ? elevL : moistL;
+      const hx0 = x0 * 0.5, hy0 = y0 * 0.5, hx1 = x1 * 0.5, hy1 = y1 * 0.5, hvx = hx1 - hx0, hvy = hy1 - hy0, hl2 = hvx * hvx + hvy * hvy || 1, hlen = Math.sqrt(hl2);
+      const hb = gradBand * 0.5;
+      for (let y = 0; y < EH; y++) for (let x = 0; x < EW; x++) {
+        const i = y * EW + x; if (!landHalf[i]) continue;
+        let t;
+        if (gradMode === 'radial') { const d = Math.hypot(x - hx0, y - hy0); if (d > hlen) continue; t = d / hlen; }
+        else {
+          const perp = Math.abs((x - hx0) * (-hvy / hlen) + (y - hy0) * (hvx / hlen));
+          if (perp > hb) continue;
+          t = Math.max(0, Math.min(1, ((x - hx0) * hvx + (y - hy0) * hvy) / hl2));
+        }
+        A[i] = Math.round(gradE0 + (gradE1 - gradE0) * t);
+      }
+      envDirty = true; ask(); pushFullBuf(before); return;
+    }
+
+    const tA = activeTerr, tB = gradTerr2;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x; if (!land[i]) continue;
+      let t;
+      if (gradMode === 'radial') { const d = Math.hypot(x - x0, y - y0); if (d > len) continue; t = d / len; }
+      else {
+        const perp = Math.abs((x - x0) * (-vy / len) + (y - y0) * (vx / len));
+        if (perp > gradBand) continue;
+        t = Math.max(0, Math.min(1, ((x - x0) * vx + (y - y0) * vy) / len2));
+      }
+      const jit = (Math.sin(x * .23 + y * .17) * 0.5 + Math.cos(x * .11 - y * .29) * 0.5) * 0.14;
+      const chosen = (t + jit) < 0.5 ? tA : tB;
+      if (!protect || terr[i] === 0) terr[i] = chosen;
+      if (t > 0.12 && t < 0.88) blendL[i] = Math.max(blendL[i], Math.round((1 - Math.abs(t - 0.5) * 2.6) * 230));
+    }
+    terrDirty = true; raster(); stats(); pushFullBuf(before);
+  }
+
+  let flatTarget = 128;
+  function sculptDisc(cx, cy, r) {
+    const rx = r * 0.5, ex0 = Math.max(0, Math.floor(cx * 0.5 - rx)), ex1 = Math.min(EW - 1, Math.ceil(cx * 0.5 + rx));
+    const ey0 = Math.max(0, Math.floor(cy * 0.5 - rx)), ey1 = Math.min(EH - 1, Math.ceil(cy * 0.5 + rx)), r2 = rx * rx;
+    for (let y = ey0; y <= ey1; y++) for (let x = ex0; x <= ex1; x++) {
+      const ei = y * EW + x; if (!landHalf[ei]) continue;
+      const dx = x + .5 - cx * 0.5, dy = y + .5 - cy * 0.5, d2 = dx * dx + dy * dy; if (d2 > r2) continue;
+      const f = Math.pow(1 - Math.sqrt(d2) / Math.max(1, rx), 1.5);
+      const cur = elevL[ei];
+      let nv = cur;
+      if (sculptMode === 'raise') nv = cur + sculptStr * f;
+      else if (sculptMode === 'lower') nv = cur - sculptStr * f;
+      else if (sculptMode === 'ridge') { const rd = 1 - Math.abs(Math.sin(x * 0.25 + y * 0.18)); nv = cur + sculptStr * f * (0.4 + 0.9 * rd); }
+      else if (sculptMode === 'flatten') nv = cur + (flatTarget - cur) * Math.min(1, f * 0.55);
+      else if (sculptMode === 'terrace') { const tgt = Math.round(cur / 24) * 24; nv = cur + (tgt - cur) * f * 0.7; }
+      else if (sculptMode === 'smooth') { const l = x > 0 ? elevL[ei - 1] : cur, rr = x < EW - 1 ? elevL[ei + 1] : cur, u = y > 0 ? elevL[ei - EW] : cur, d = y < EH - 1 ? elevL[ei + EW] : cur; nv = cur + ((l + rr + u + d) * 0.25 - cur) * f * 0.65; }
+      else if (sculptMode === 'roughen') { const n = Math.sin(x * 12.98 + y * 78.23) * 0.5; nv = cur + n * sculptStr * f; }
+      setVarPx(ei, Math.round(nv));
+    }
+    interact(); envDirty = true; ask();
+  }
+
+  function climateDisc(cx, cy, r) {
+    const isVar = climateMode.startsWith('var');
+    const A = isVar ? varL : moistL;
+    const rx = r * 0.5, ex0 = Math.max(0, Math.floor(cx * 0.5 - rx)), ex1 = Math.min(EW - 1, Math.ceil(cx * 0.5 + rx));
+    const ey0 = Math.max(0, Math.floor(cy * 0.5 - rx)), ey1 = Math.min(EH - 1, Math.ceil(cy * 0.5 + rx)), r2 = rx * rx;
+    for (let y = ey0; y <= ey1; y++) for (let x = ex0; x <= ex1; x++) {
+      const ei = y * EW + x; if (!landHalf[ei]) continue;
+      const dx = x + .5 - cx * 0.5, dy = y + .5 - cy * 0.5, d2 = dx * dx + dy * dy; if (d2 > r2) continue;
+      const f = 1 - Math.sqrt(d2) / Math.max(1, rx), cur = A[ei];
+      let nv = cur;
+      if (climateMode === 'wetter' || climateMode === 'varUp') nv = cur + climateStr * f;
+      else if (climateMode === 'drier' || climateMode === 'varDown') nv = cur - climateStr * f;
+      else nv = 128 + Math.sin(x * 0.31 + y * 0.27) * 90;
+      setVarPx(ei, Math.round(nv));
+    }
+    interact(); envDirty = true; ask();
+  }
+
+  function fillPoly(pts) {
+    if (pts.length < 3) return;
+    begin(activeVal()); let a = H, b = 0; for (const p of pts) { a = Math.min(a, p[1]); b = Math.max(b, p[1]); }
+    for (let y = Math.max(0, Math.floor(a)); y <= Math.min(H - 1, Math.ceil(b)); y++) {
+      const yc = y + .5, xs = [];
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xa,ya] = pts[j], [xb,yb] = pts[i]; if ((ya <= yc) !== (yb <= yc)) xs.push(xa + (yc - ya) / (yb - ya) * (xb - xa)); }
+      xs.sort((m,n) => m - n);
+      for (let q = 0; q + 1 < xs.length; q += 2) { const xa = Math.max(0, Math.ceil(xs[q] - .5)), xb = Math.min(W - 1, Math.floor(xs[q + 1] - .5)); for (let x = xa; x <= xb; x++) setPx(y * W + x); }
+    }
+    raster(); end();
+  }
+  function flood(x, y) {
+    const A = arr(), s0 = y * W + x; if (!land[s0]) return;
+    const tgt = A[s0], val = activeVal(); if (tgt === val) return;
+    begin(val); const vis = new Uint8Array(N), st = new Int32Array(N); let n = 0;
+    const add = j => { if (!vis[j] && land[j] && A[j] === tgt) { vis[j] = 1; st[n++] = j; } };
+    add(s0);
+    while (n) { const i = st[--n]; setPx(i, true); const xx = i % W; if (xx > 0) add(i - 1); if (xx < W - 1) add(i + 1); if (i >= W) add(i - W); if (i < N - W) add(i + W); }
+    raster(); end();
+  }
+
+  /* ---------- stats ---------- */
+  let stat = {p:{}, t:{}, assigned:0}, statT = 0;
+  function stats() {
+    if (terrDirty) { terrDirty = false; reliefCalc(); }
+    const cm = new Float64Array(256), chh = new Float64Array(256), sx = new Float64Array(256), sy = new Float64Array(256), tm = new Float64Array(256);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x; if (!land[i]) continue;
+      const h = inH(x, y), f = h ? KM2H : KM2M, p = prov[i];
+      if (p) { if (h) chh[p]++; else { cm[p]++; sx[p] += x; sy[p] += y; } }
+      tm[terr[i]] += f;
+    }
+    const out = {p:{}, t:{}, assigned:0}, cx = {}, cy = {}, bd = {}, bx = {}, by = {};
+    for (const p of S.provinces) { const km = cm[p.id] * KM2M + chh[p.id] * KM2H; out.p[p.id] = {km}; out.assigned += km; if (cm[p.id]) { cx[p.id] = sx[p.id] / cm[p.id]; cy[p.id] = sy[p.id] / cm[p.id]; bd[p.id] = 1e18; } }
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const p = prov[y * W + x]; if (!p || bd[p] === undefined || inH(x, y)) continue; const d = (x - cx[p]) ** 2 + (y - cy[p]) ** 2; if (d < bd[p]) { bd[p] = d; bx[p] = x; by[p] = y; } }
+    for (const p of S.provinces) { const o = out.p[p.id]; if (bx[p.id] !== undefined) { o.lx = bx[p.id]; o.ly = by[p.id]; } else if (o.km) { for (let i = 0; i < N; i++) if (prov[i] === p.id) { o.lx = i % W; o.ly = (i / W) | 0; break; } } }
+    for (const t of S.terrains) out.t[t.id] = tm[t.id]; out.unpainted = tm[0]; stat = out; ask(); statsUI();
+  }
+  function statsSoon() { clearTimeout(statT); statT = setTimeout(stats, 120); }
+
+  /* ---------- saving ---------- */
+  const RENDER = new URLSearchParams(location.search).has('render');
+  const KEY = 'vennsa-map-editor-v1';
+  let db = null, downloads = null, saveT = 0, saving = false, again = false, last = {}, cloudOff = false;
+  function setStatus(s) { $('#status').textContent = s; }
+  function changed() { S.updated = Date.now(); statsSoon(); clearTimeout(saveT); setStatus('Unsaved changes'); saveT = setTimeout(saveAll, 1500); lastAct = Date.now(); bcastSoon(); }
+
+  let envCv = null;
+  function packEnvPng() {
+    if (!envCv) { envCv = document.createElement('canvas'); envCv.width = EW; envCv.height = EH; }
+    const x = envCv.getContext('2d'), id = x.createImageData(EW, EH), d = id.data;
+    for (let i = 0; i < EN; i++) { const o = i * 4; d[o] = elevL[i]; d[o + 1] = moistL[i]; d[o + 2] = varL[i]; d[o + 3] = 255; }
+    x.putImageData(id, 0, 0); return envCv.toDataURL('image/png');
+  }
+  function unpackEnvPng(url) {
+    if (!url) { elevL.fill(128); moistL.fill(128); varL.fill(128); envDirty = true; return; }
+    const img = new Image();
+    img.onload = () => {
+      if (!envCv) { envCv = document.createElement('canvas'); envCv.width = EW; envCv.height = EH; }
+      const x = envCv.getContext('2d'); x.clearRect(0, 0, EW, EH); x.drawImage(img, 0, 0, EW, EH);
+      const d = x.getImageData(0, 0, EW, EH).data;
+      for (let i = 0; i < EN; i++) { const o = i * 4; elevL[i] = d[o]; moistL[i] = d[o + 1]; varL[i] = d[o + 2]; }
+      envDirty = true; ask();
+    };
+    img.src = url;
+  }
+
+  const bc = typeof BroadcastChannel === 'function' ? new BroadcastChannel('vennsa-map') : null; let bcT = 0;
+  function bcastSoon() {
+    if (!bc || RENDER) return; clearTimeout(bcT);
+    bcT = setTimeout(() => { try { bc.postMessage({type:'state', meta:snap(), pr:rle(prov), te:rle(terr), bl:rle(blendL), ln:coastEdited ? rle(land) : '', envPng:packEnvPng()}); } catch (e) {} }, 250);
+  }
+  function httpDb() {
+    const api = '/api/db';
+    return {http:true, doc:p => ({
+      async get() { const r = await fetch(api + '?path=' + encodeURIComponent(p), {cache:'no-store'}); if (!r.ok) throw Object.assign(new Error('db ' + r.status), {code:'http'}); const j = await r.json(); if (liveSeq < 0 && typeof j.seq === 'number') liveSeq = j.seq; return {exists:!!j.exists, data:() => j.data}; },
+      async set(d) { const r = await fetch(api, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({writes:[{path:p, data:d}]})}); if (!r.ok) throw Object.assign(new Error('db ' + r.status), {code:r.status === 413 ? 'quota_exceeded' : 'http'}); }
+    })};
+  }
+  const LIVE_WATCH = ['maps/vennsa', 'maps/vennsa-env-0', ...['prov','terr','blend','vec','land'].flatMap(n => Array.from({length:16}, (_,i) => `maps/vennsa-${n}-${i}`))].join(',');
+  let liveSeq = -1, liveT = 0, lastAct = Date.now(), polling = false;
+  function livePoll(now) {
+    clearTimeout(liveT); if (!db || !db.http || document.hidden) return; const idle = Date.now() - lastAct;
+    liveT = setTimeout(async () => {
+      if (polling) return; polling = true;
+      try { const r = await fetch(`/api/db?since=${liveSeq}&watch=${encodeURIComponent(LIVE_WATCH)}`, {cache:'no-store'}); if (r.ok) await takeLive(await r.json()); }
+      catch (e) {} finally { polling = false; livePoll(); }
+    }, now ? 0 : RENDER ? 4000 : idle < 120000 ? 5000 : idle < 900000 ? 30000 : 120000);
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) livePoll(true); });
+  addEventListener('pointerdown', () => { const slow = Date.now() - lastAct > 120000; lastAct = Date.now(); if (slow) livePoll(true); }, true);
+  const busy = () => !!(saveT || saving || stroke || varStroke);
+  async function takeLive(j) {
+    if (typeof j.seq === 'number') liveSeq = Math.max(liveSeq, j.seq);
+    let md = null;
+    for (const c of j.changes || []) {
+      if (c.path === 'maps/vennsa') { md = c.exists ? c.data : null; continue; }
+      if (c.path === 'maps/vennsa-env-0') { last.envPng = c.exists ? String(c.data.png || '') : ''; continue; }
+      const m = /^maps\/vennsa-(prov|terr|blend|vec|land)-(\d+)$/.exec(c.path);
+      if (m) (last[m[1]] = last[m[1]] || [])[+m[2]] = c.exists ? String(c.data.rle || '') : '';
+    }
+    if (!md || md.json === last.meta || md.json === snap() || busy()) return;
+    const lay = async n => {
+      const cnt = +md[n] || 0, ps = (last[n] || []).slice(0, cnt), miss = [];
+      for (let i = 0; i < cnt; i++) if (ps[i] === undefined) miss.push(i);
+      if (miss.length) { const docs = await Promise.all(miss.map(i => db.doc(`maps/vennsa-${n}-${i}`).get())); miss.forEach((i, k) => ps[i] = docs[k].exists ? String(docs[k].data().rle || '') : ''); }
+      last[n] = ps; return ps.join('');
+    };
+    const pr = await lay('prov'), te = await lay('terr'), bg = await lay('blend'), vc = md.vec ? await lay('vec') : '', ln = md.land ? await lay('land') : '', z = rle(new Uint8Array(N));
+    let ep = last.envPng || '';
+    if (md.env && !ep) { const d = await db.doc('maps/vennsa-env-0').get(); ep = d.exists ? String(d.data().png || '') : ''; last.envPng = ep; }
+    if (busy()) return;
+    const vecObj = vc ? JSON.parse(vc) : {};
+    applyRemote({...JSON.parse(String(md.json || '{}')), ...vecObj, prov:pr || z, terr:te || z, blend:bg || z, land:ln || '', envPng:ep});
+    last.meta = md.json; last.np = +md.prov || 0; last.nt = +md.terr || 0; last.nb = +md.blend || 0; last.nv = +md.vec || 0; last.nl = +md.land || 0;
+    if (!RENDER) { try { localStorage.setItem(KEY, JSON.stringify({meta:md.json, pr, te, bl:bg, ln, envPng:ep})); } catch (e) {} setStatus('All changes saved'); }
+  }
+  function applyRemote(o) {
+    const a = activeProv, b = activeTerr;
+    try { load(o, true); } catch (e) { return; }
+    if (P(a)) activeProv = a; if (T(b)) activeTerr = b;
+    if (!RENDER) { undo = []; redo = []; btns(); panel(); opts(); toast('Updated with someone else’s changes'); }
+  }
+  function flushLocal() { if (!saveT) return; try { localStorage.setItem(KEY, JSON.stringify({meta:snap(), pr:rle(prov), te:rle(terr), bl:rle(blendL), ln:coastEdited ? rle(land) : '', envPng:packEnvPng()})); } catch (e) {} }
+  addEventListener('pagehide', flushLocal);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { flushLocal(); if (saveT) { clearTimeout(saveT); saveAll(); } } });
+  function rle(A) { const o = []; let v = A[0], n = 0; for (let i = 0; i < N; i++) { if (A[i] === v) n++; else { o.push(v.toString(36) + '.' + n.toString(36)); v = A[i]; n = 1; } } o.push(v.toString(36) + '.' + n.toString(36)); return o.join(','); }
+  function unrle(s, A) { let p = 0; for (const t of String(s || '').split(',')) { if (!t) continue; const [v,n] = t.split('.').map(z => parseInt(z, 36)); if (!(n > 0) || p + n > N) throw new Error('bad layer'); A.fill(v & 255, p, p + n); p += n; } if (p !== N) throw new Error('bad layer'); }
+  const serial = () => ({...S, prov:rle(prov), terr:rle(terr), blend:rle(blendL), land:coastEdited ? rle(land) : undefined, envPng:packEnvPng()});
+  const CHUNK = 200000, parts = s => { const o = []; for (let i = 0; i < s.length; i += CHUNK) o.push(s.slice(i, i + CHUNK)); return o; };
+  async function putLayer(name, s) { const ps = parts(s), prev = last[name] || []; for (let i = 0; i < ps.length; i++) if (ps[i] !== prev[i]) await db.doc(`maps/vennsa-${name}-${i}`).set({rle:ps[i]}); last[name] = ps; return ps.length; }
+  async function getLayer(name, n) { const docs = await Promise.all(Array.from({length:n}, (_,i) => db.doc(`maps/vennsa-${name}-${i}`).get())); const ps = docs.map(d => d.exists ? String(d.data().rle || '') : ''); last[name] = ps; return ps.join(''); }
+  async function saveAll() {
+    saveT = 0; if (RENDER) return;
+    const vecStr = JSON.stringify({roads:S.roads, parks:S.parks, districts:S.districts});
+    const metaCore = {...S, roads:undefined, parks:undefined, districts:undefined};
+    const meta = JSON.stringify(metaCore), pr = rle(prov), te = rle(terr), bs = rle(blendL), ln = coastEdited ? rle(land) : '', ep = packEnvPng();
+    let local = false;
+    try { localStorage.setItem(KEY, JSON.stringify({meta:snap(), pr, te, bl:bs, ln, envPng:ep})); local = true; } catch (e) {}
+    if (!db || cloudOff) { setStatus(local ? 'Saved in this browser — download a map file to back it up' : 'Not saved — download a map file to keep it'); return; }
+    if (saving) { again = true; return; } saving = true; setStatus('Saving…');
+    try {
+      const np = await putLayer('prov', pr), nt = await putLayer('terr', te), nb = await putLayer('blend', bs), nv = await putLayer('vec', vecStr);
+      const nl = coastEdited ? await putLayer('land', ln) : 0;
+      if (ep !== last.envPng) { await db.doc('maps/vennsa-env-0').set({png:ep}); last.envPng = ep; }
+      if (meta !== last.meta || np !== last.np || nt !== last.nt || nb !== last.nb || nv !== last.nv || nl !== last.nl) {
+        await db.doc('maps/vennsa').set({json:meta, prov:np, terr:nt, blend:nb, vec:nv, land:nl, env:1, updated:S.updated});
+        last.meta = meta; last.np = np; last.nt = nt; last.nb = nb; last.nv = nv; last.nl = nl;
+      }
+      setStatus('All changes saved');
+    } catch (e) {
+      const c = e && e.code;
+      if (c === 'invalid_argument' || c === 'quota_exceeded' || c === 'revoked' || c === 'not_granted' || c === 'capability_disabled') {
+        cloudOff = true; setStatus(local ? 'Saved in this browser only — download a map file to keep it' : 'Not saved — download a map file');
+      } else setStatus('Couldn’t reach storage — will retry on your next change');
+    } finally { saving = false; if (again) { again = false; saveAll(); } }
+  }
+  function load(o, silent) {
+    if (!o || !Array.isArray(o.provinces) || !Array.isArray(o.terrains)) throw new Error('Not a Vennsa map file');
+    const np = new Uint8Array(N), nt = new Uint8Array(N), nb = new Uint8Array(N);
+    unrle(o.prov, np); unrle(o.terr, nt); if (o.blend) unrle(o.blend, nb);
+    if (o.land) { const nl = new Uint8Array(N); unrle(o.land, nl); land.set(nl); coastEdited = true; rebuildCoast(); }
+    else if (coastEdited) { land.set(CANON_LAND); coastEdited = false; rebuildCoast(); }
+    prov.set(np); terr.set(nt); blendL.set(nb);
+    unpackEnvPng(o.envPng || '');
+    S = {
+      v:1, tv:3, title:o.title || 'Republic of Vennsa', provinces:o.provinces, terrains:migrate(o.terrains, o.tv),
+      lines:(o.lines || []).filter(l => l.kind === 'river'), roads:o.roads || [], parks:o.parks || [], districts:o.districts || [],
+      cities:o.cities || [], labels:o.labels || [], env:{...defaultEnv(), ...(o.env || {})},
+      seq:o.seq || 100, updated:o.updated || Date.now()
+    };
+    sel = null; selVi = -1; activeProv = S.provinces[0] ? S.provinces[0].id : 0; activeTerr = S.terrains[0] ? S.terrains[0].id : 0;
+    colors(); markRoads(); reliefCalc(); terrDirty = false; raster(); stats(); panel(); opts();
+    if (!silent) toast('Map loaded'); postState();
+  }
+  async function connect() {
+    const cl = window.claude;
+    if (cl && cl.use) { try { downloads = await cl.use('downloads'); } catch (e) {} try { db = await cl.use('db'); } catch (e) { db = null; } }
+    else if (/^https?:$/.test(location.protocol)) db = httpDb();
+    if (!db) { setStatus('Saved in this browser — download a map file to back it up'); return; }
+    setStatus('Loading your saved map…');
+    try {
+      const m = await db.doc('maps/vennsa').get();
+      if (m.exists) {
+        const md = m.data(), cm = JSON.parse(String(md.json || '{}'));
+        if ((cm.updated || 0) >= (S.updated || 0)) {
+          const pr = await getLayer('prov', +md.prov || 0), te = await getLayer('terr', +md.terr || 0), bg = await getLayer('blend', +md.blend || 0);
+          const vc = md.vec ? await getLayer('vec', +md.vec || 0) : '', ln = md.land ? await getLayer('land', +md.land || 0) : '', z = rle(new Uint8Array(N));
+          let ep = ''; if (md.env) { const ed = await db.doc('maps/vennsa-env-0').get(); ep = ed.exists ? String(ed.data().png || '') : ''; last.envPng = ep; }
+          if (!undo.length) {
+            if (!RENDER) stashLocal(md.json);
+            const vecObj = vc ? JSON.parse(vc) : {};
+            load({...cm, ...vecObj, prov:pr || z, terr:te || z, blend:bg || z, land:ln || '', envPng:ep}, true);
+            last.meta = md.json; last.np = +md.prov || 0; last.nt = +md.terr || 0; last.nb = +md.blend || 0; last.nv = +md.vec || 0; last.nl = +md.land || 0;
+            setStatus('All changes saved'); livePoll(); return;
+          }
+        }
+      }
+      if (S.updated && !RENDER) saveAll(); else setStatus(db.http ? 'Ready — changes save for everyone automatically' : 'Ready — your map saves automatically'); livePoll();
+    } catch (e) { if (db && db.http) db = null; setStatus('Saved in this browser for now — download a map file to back it up'); }
+  }
+  function stashLocal(remote) {
+    try {
+      const l = localStorage.getItem(KEY); if (!l) return; const o = JSON.parse(l);
+      if (!o.meta || o.meta === remote || !JSON.parse(o.meta).updated) return;
+      localStorage.setItem(KEY + '-before-sync', l); $('#keepLocal').hidden = false;
+    } catch (e) {}
+  }
+  $('#keepLocal').onclick = () => {
+    try {
+      const o = JSON.parse(localStorage.getItem(KEY + '-before-sync'));
+      importText(JSON.stringify({...JSON.parse(o.meta), prov:o.pr, terr:o.te, blend:o.bl, land:o.ln || '', envPng:o.envPng || ''}));
+      localStorage.removeItem(KEY + '-before-sync'); $('#keepLocal').hidden = true;
+    } catch (e) { toast('Couldn’t read this browser’s copy'); }
+  };
+  try { if (!RENDER && localStorage.getItem(KEY + '-before-sync')) $('#keepLocal').hidden = false; } catch (e) {}
+
+  /* ---------- render-only mode (/vennsa-map/?render=1) ---------- */
+  const GEO = {main:{lat:MC.lat,lon:MC.lon,cx:MC.x,cy:MC.y,km:KMM}, harper:{lat:HC.lat,lon:HC.lon,cx:HC.x,cy:HC.y,km:KMH}, W, H, HX, HY};
+  function postState() {
+    if (!RENDER || parent === window) return;
+    const provs = S.provinces.map(p => { const st = stat.p[p.id] || {}; return {id:p.id, name:p.name, color:p.color, km:st.km || 0, lx:st.lx, ly:st.ly}; });
+    parent.postMessage({type:'vennsa-state', ok:!!PT, err:glErr, live:!!(db && db.http), state:{title:S.title, cities:S.cities, labels:S.labels, provinces:provs, updated:S.updated}, geo:GEO, hulls:coast.hulls()}, location.origin);
+  }
+  if (RENDER) {
+    let q = Promise.resolve();
+    addEventListener('message', e => {
+      if (e.origin !== location.origin || e.source !== parent) return;
+      const m = e.data || {};
+      if (m.type === 'vennsa-hello') postState();
+      if (m.type === 'vennsa-render') q = q.then(async () => { let blob = null; try { if (PT) blob = await exportGeo(m); } catch (err) { console.error(err); } parent.postMessage({type:'vennsa-image', id:m.id, blob}, location.origin); });
+    });
+    if (bc) bc.onmessage = e => { const d = e.data || {}; if (d.type !== 'state' || d.meta === snap()) return; try { load({...JSON.parse(d.meta), prov:d.pr, terr:d.te, blend:d.bl, land:d.ln || '', envPng:d.envPng || ''}, true); } catch (err) {} };
+  }
+
+  /* ---------- UI: tools ---------- */
+  const IC = {
+    select:'<path d="M5 3l13 7.5-5.5 1.6L10 18z"/>',
+    pan:'<path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/>',
+    lasso:'<ellipse cx="12" cy="9" rx="8" ry="5.5"/><path d="M7 13c-1 2 0 4 2 4s2 2 0 4"/>',
+    brush:'<path d="M14.5 4.5l5 5L11 18l-5-5z"/><path d="M6 13c-2 0-3 2-3 4v3h3c2 0 4-1 4-3"/>',
+    scatter:'<circle cx="7" cy="9" r="1.5"/><circle cx="13" cy="7" r="1.8"/><circle cx="17" cy="11" r="1.4"/><circle cx="10" cy="14" r="1.6"/><circle cx="15" cy="17" r="1.5"/><circle cx="6" cy="17" r="1.2"/>',
+    gradient:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 14l5-5 4 4 7-7"/>',
+    blend:'<circle cx="6" cy="12" r="3"/><circle cx="12.5" cy="12" r="2.1" opacity=".75"/><circle cx="18" cy="12" r="1.3" opacity=".5"/>',
+    fill:'<path d="M5 11l7-7 7 7-7 7z"/><path d="M19.5 15s2 2.6 2 3.8a2 2 0 0 1-4 0c0-1.2 2-3.8 2-3.8z"/>',
+    erase:'<path d="M4 16l8-8 6 6-5 5H8z"/><path d="M13 7l3-3 4 4-3 3M10 20h10"/>',
+    pick:'<path d="M4 20l1-4 9-9 3 3-9 9z"/><path d="M14 4l6 6M16.5 7.5l2-2"/>',
+    sculpt:'<path d="M3 19l6-11 4 6 3-4 5 9z"/>',
+    climate:'<path d="M12 3s5 6 5 10a5 5 0 0 1-10 0c0-4 5-10 5-10z"/>',
+    coast:'<path d="M3 16c3-3 6 1 9-2s6-5 9-2"/><path d="M4 9l4-4 4 4M8 5v7"/>',
+    line:'<path d="M3 18c3-7 6 2 9-3s5-9 9-7"/>',
+    road:'<path d="M6 20L10 4M18 20L14 4M12 6v3M12 12v3M12 18v2"/>',
+    poly:'<polygon points="5,6 15,4 20,13 13,20 4,15"/>',
+    city:'<path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/>',
+    label:'<path d="M5 6h14M12 6v13M9 19h6"/>'
+  };
+  const TOOLS = [
+    ['select','Select & edit nodes (V)'],['pan','Move map (H, or hold Space)'],null,
+    ['lasso','Lasso fill (L)'],['brush','Brush (B)'],['scatter','Biome scatter (S)'],['gradient','Gradient (D)'],['blend','Blend / Smudge (G)'],['fill','Fill area (F)'],['erase','Eraser (E)'],['pick','Pick from map (I)'],null,
+    ['sculpt','Sculpt elevation & ridges (U)'],['climate','Moisture & variance (M)'],['coast','Sculpt coastline / land (W)'],null,
+    ['line','Draw / trace river (R)'],['road','Draw street / road / rail (K)'],['poly','Parks, districts & airports (P)'],['city','Place or grow city (C)'],['label','Add a label (T)']
+  ];
+  $('#rail').innerHTML = TOOLS.map(t => t ? `<button class="tb" data-tool="${t[0]}" title="${t[1]}" aria-label="${t[1]}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${IC[t[0]]}</svg></button>` : '<hr>').join('');
+  const PAINT = ['lasso','brush','scatter','gradient','blend','fill','erase','pick'];
+  function setTool(t) {
+    tool = t;
+    if ((t === 'blend' || t === 'scatter' || t === 'gradient' || t === 'sculpt' || t === 'climate') && tab !== 'terr' && tab !== 'gen') setTab('terr');
+    else if (PAINT.includes(t) && tab !== 'prov' && tab !== 'terr') setTab(layer);
+    if (['line','road','poly','city','label'].includes(t) && tab !== 'feat' && tab !== 'gen') setTab('feat');
+    if (t !== 'city') pending = null;
+    if (t !== 'road') roadDraw = null;
+    if (t !== 'poly') polyDraw = null;
+    document.querySelectorAll('.tb').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
+    stage.style.cursor = t === 'pan' ? 'grab' : t === 'select' ? 'default' : 'crosshair';
+    opts(); ask();
+  }
+  $('#rail').onclick = e => { const b = e.target.closest('.tb'); if (b) setTool(b.dataset.tool); };
+
+  function opts() {
+    const a = actName(), lay = layer === 'terr' ? 'terrain' : 'province';
+    const chip = a ? `<span class="chipc"><span class="dot" style="background:${esc(a.color)}"></span>${esc(a.name)}</span>` : `<span class="chipc">No ${lay} chosen</span>`;
+    const size = `<label>Size <input type="range" min="1" max="70" value="${brush}" id="bsz" aria-label="Brush size"></label>`;
+    const prot = `<label class="ck" style="min-height:0"><input type="checkbox" id="prot" ${protect ? 'checked' : ''}> Don't paint over others</label>`;
+    let h = '';
+    if (tool === 'lasso') h = `<b>Lasso</b> Draw a loop to fill it with ${chip} ${prot}`;
+    else if (tool === 'brush') h = `<b>Brush</b> ${chip} ${size} <span class="seg" id="bed"><button data-k="hard" class="${brushEdge==='hard'?'on':''}">Hard</button><button data-k="organic" class="${brushEdge==='organic'?'on':''}">Organic</button></span> ${prot}`;
+    else if (tool === 'scatter') h = `<b>Scatter</b> ${chip} ${size} <label>Density <input type="range" min="0.15" max="1" step="0.05" value="${scatterDens}" id="sdn"></label> ${prot}`;
+    else if (tool === 'gradient') h = `<b>Gradient</b> <select id="gtgt">${[['biome','Biome'],['elev','Elevation'],['moist','Moisture']].map(([k,n])=>`<option value="${k}" ${k===gradTarget?'selected':''}>${n}</option>`).join('')}</select> <span class="seg" id="gm"><button data-k="linear" class="${gradMode==='linear'?'on':''}">Linear</button><button data-k="radial" class="${gradMode==='radial'?'on':''}">Radial</button></span> ${gradTarget==='biome'?`From ${chip} to <select id="gt2">${S.terrains.map(t=>`<option value="${t.id}" ${t.id===gradTerr2?'selected':''}>${esc(t.name)}</option>`).join('')}</select>`:`<label>Start <input type="range" min="10" max="250" value="${gradE0}" id="ge0"></label><label>End <input type="range" min="10" max="250" value="${gradE1}" id="ge1"></label>`} ${gradMode==='linear'?`<label>Band <input type="range" min="10" max="160" value="${gradBand}" id="gbd"></label>`:''}`;
+    else if (tool === 'erase') h = `<b>Eraser</b> Clears ${lay}s ${size} ${prot}`;
+    else if (tool === 'blend') h = `<b>Blend</b> <span class="seg" id="bm"><button data-k="soften" class="${blendMode==='soften'?'on':''}">Blend</button><button data-k="sharpen" class="${blendMode==='sharpen'?'on':''}">Unblend</button><button data-k="smudge" class="${blendMode==='smudge'?'on':''}">Smudge</button></span> ${size} ${blendMode!=='smudge'?`<label>Strength <input type="range" min="40" max="255" value="${blendStr}" id="bst"></label>`:''}`;
+    else if (tool === 'fill') h = `<b>Fill</b> Click an area to fill it with ${chip}`;
+    else if (tool === 'pick') h = `<b>Pick</b> Click the map to choose the ${lay} there`;
+    else if (tool === 'sculpt') h = `<b>Topology</b> <select id="scm">${[['raise','Raise'],['ridge','Mountain Ridge'],['lower','Lower'],['flatten','Flatten'],['terrace','Terrace / Mesa'],['smooth','Smooth'],['roughen','Roughen'],['ridgeLine','Draw Mountain Spine'],['valleyLine','Draw Valley / Canyon']].map(([v,n])=>`<option value="${v}" ${v===sculptMode?'selected':''}>${n}</option>`).join('')}</select> ${size} <label>Power <input type="range" min="4" max="45" value="${sculptStr}" id="scs"></label> <label class="ck" style="min-height:0"><input type="checkbox" id="aov" ${autoOverlay?'checked':''}> Elevation</label> <label class="ck" style="min-height:0"><input type="checkbox" id="lcl" ${liveClimate?'checked':''}> Live climate</label>`;
+    else if (tool === 'climate') h = `<b>Climate</b> <select id="clm">${[['wetter','Wetter'],['drier','Drier'],['varUp','Variance +'],['varDown','Variance −'],['varRand','Jitter Variance']].map(([v,n])=>`<option value="${v}" ${v===climateMode?'selected':''}>${n}</option>`).join('')}</select> ${size} <label>Power <input type="range" min="4" max="45" value="${climateStr}" id="cls"></label> <label class="ck" style="min-height:0"><input type="checkbox" id="aov" ${autoOverlay?'checked':''}> Show overlay</label>`;
+    else if (tool === 'coast') h = `<b>Coastline</b> <span class="seg" id="cmod"><button data-k="add" class="${coastMode==='add'?'on':''}">Add Land</button><button data-k="carve" class="${coastMode==='carve'?'on':''}">Carve Sea</button></span> ${size} Vector outline updates on release`;
+    else if (tool === 'line') h = `<b>River</b> <span class="seg" id="rmd"><button data-k="draw" class="${riverMode==='draw'?'on':''}">Draw</button><button data-k="auto" class="${riverMode==='auto'?'on':''}">Auto-flow downhill</button></span> ${riverMode === 'auto' ? 'Click high ground to trace river to sea' : 'Drag from source toward sea'}`;
+    else if (tool === 'road') h = `<b>Street / Road</b> <select id="rkd">${Object.entries(VMStreets.ROAD_CLASSES).map(([k,v])=>`<option value="${k}" ${k===roadKind?'selected':''}>${v.label}</option>`).join('')}</select> <span class="seg" id="rdm"><button data-k="poly" class="${roadMode==='poly'?'on':''}">Polyline</button><button data-k="free" class="${roadMode==='free'?'on':''}">Freehand</button></span> <label class="ck" style="min-height:0"><input type="checkbox" id="rsnp" ${roadSnap?'checked':''}> Snap</label>`;
+    else if (tool === 'poly') h = `<b>Zone</b> <span class="seg" id="pmd"><button data-k="park" class="${polyMode==='park'?'on':''}">Park / Plaza</button><button data-k="district" class="${polyMode==='district'?'on':''}">Urban District</button><button data-k="airport" class="${polyMode==='airport'?'on':''}">Place Airport</button></span> ${polyMode==='district'?`<select id="dsty">${CITY_STYLES.map(([k,n])=>`<option value="${k}" ${k===distStyle?'selected':''}>${n}</option>`).join('')}</select>`:''} ${polyMode==='airport'?'Click map to place runway':'Click corners, double-click/Enter to close'}`;
+    else if (tool === 'city') h = pending ? `<b>Place</b> Click the map to place <span class="chipc">${esc(pending[0])}</span>` : `<b>City</b> <span class="seg" id="cmd"><button data-k="place" class="${cityMode==='place'?'on':''}">Marker</button><button data-k="grow" class="${cityMode==='grow'?'on':''}">Place & Grow Streets</button></span> <select id="ck">${Object.entries(CK).map(([k,v])=>`<option value="${k}" ${k===cityKind?'selected':''}>${v[0]}</option>`).join('')}</select> ${cityMode==='grow'?`<select id="cst">${CITY_STYLES.map(([k,n])=>`<option value="${k}" ${k===cityStyle?'selected':''}>${n}</option>`).join('')}</select>`:''}`;
+    else if (tool === 'label') h = `<b>Label</b> <span class="seg" id="ls">${Object.entries(LS).map(([k,v])=>`<button data-k="${k}" class="${k===labelStyle?'on':''}">${v}</button>`).join('')}</span> Click to add text`;
+    else if (tool === 'select') h = `<b>Select</b> Drag vertices, click `+` midpoints to add nodes, Alt/Right-click vertex to delete.`;
+    else h = `<b>Move</b> Drag to pan. Scroll or pinch to zoom.`;
+    $('#opts').innerHTML = h;
+    const bs = $('#bsz'); if (bs) bs.oninput = e => { brush = +e.target.value; ask(); };
+    const pr = $('#prot'); if (pr) pr.onchange = e => { protect = e.target.checked; };
+    const bed = $('#bed'); if (bed) bed.onclick = e => { const b = e.target.closest('button'); if (b) { brushEdge = b.dataset.k; opts(); } };
+    const sdn = $('#sdn'); if (sdn) sdn.oninput = e => { scatterDens = +e.target.value; };
+    const gtgt = $('#gtgt'); if (gtgt) gtgt.onchange = e => { gradTarget = e.target.value; opts(); };
+    const gm = $('#gm'); if (gm) gm.onclick = e => { const b = e.target.closest('button'); if (b) { gradMode = b.dataset.k; opts(); } };
+    const gt2 = $('#gt2'); if (gt2) gt2.onchange = e => { gradTerr2 = +e.target.value; };
+    const ge0 = $('#ge0'); if (ge0) ge0.oninput = e => { gradE0 = +e.target.value; };
+    const ge1 = $('#ge1'); if (ge1) ge1.oninput = e => { gradE1 = +e.target.value; };
+    const gbd = $('#gbd'); if (gbd) gbd.oninput = e => { gradBand = +e.target.value; };
+    const bm = $('#bm'); if (bm) bm.onclick = e => { const b = e.target.closest('button'); if (b) { blendMode = b.dataset.k; opts(); } };
+    const bst = $('#bst'); if (bst) bst.oninput = e => { blendStr = +e.target.value; };
+    const scm = $('#scm'); if (scm) scm.onchange = e => { sculptMode = e.target.value; opts(); ask(); };
+    const scs = $('#scs'); if (scs) scs.oninput = e => { sculptStr = +e.target.value; };
+    const lcl = $('#lcl'); if (lcl) lcl.onchange = e => { liveClimate = e.target.checked; };
+    const clm = $('#clm'); if (clm) clm.onchange = e => { climateMode = e.target.value; ask(); };
+    const cls = $('#cls'); if (cls) cls.oninput = e => { climateStr = +e.target.value; };
+    const aov = $('#aov'); if (aov) aov.onchange = e => { autoOverlay = e.target.checked; ask(); };
+    const cmod = $('#cmod'); if (cmod) cmod.onclick = e => { const b = e.target.closest('button'); if (b) { coastMode = b.dataset.k; opts(); } };
+    const rmd = $('#rmd'); if (rmd) rmd.onclick = e => { const b = e.target.closest('button'); if (b) { riverMode = b.dataset.k; opts(); } };
+    const rkd = $('#rkd'); if (rkd) rkd.onchange = e => { roadKind = e.target.value; };
+    const rdm = $('#rdm'); if (rdm) rdm.onclick = e => { const b = e.target.closest('button'); if (b) { roadMode = b.dataset.k; roadDraw = null; opts(); ask(); } };
+    const rsnp = $('#rsnp'); if (rsnp) rsnp.onchange = e => { roadSnap = e.target.checked; };
+    const pmd = $('#pmd'); if (pmd) pmd.onclick = e => { const b = e.target.closest('button'); if (b) { polyMode = b.dataset.k; polyDraw = null; opts(); ask(); } };
+    const dsty = $('#dsty'); if (dsty) dsty.onchange = e => { distStyle = e.target.value; };
+    const cmd = $('#cmd'); if (cmd) cmd.onclick = e => { const b = e.target.closest('button'); if (b) { cityMode = b.dataset.k; opts(); } };
+    const ck = $('#ck'); if (ck) ck.onchange = e => { cityKind = e.target.value; };
+    const cst = $('#cst'); if (cst) cst.onchange = e => { cityStyle = e.target.value; };
+    const ls = $('#ls'); if (ls) ls.onclick = e => { const b = e.target.closest('button'); if (b) { labelStyle = b.dataset.k; opts(); } };
+  }
+
+  /* ---------- scoped masks for generators ---------- */
+  function getScopes() {
+    if (genOpts.scope === 'whole') return { scopeHalf: null, scopeFull: null };
+    const scopeFull = new Uint8Array(N), scopeHalf = new Uint8Array(EN);
+    if (genOpts.scope === 'unpainted') {
+      for (let i = 0; i < N; i++) if (land[i] && terr[i] === 0) scopeFull[i] = 1;
+    } else if (genOpts.scope === 'prov' && activeProv) {
+      for (let i = 0; i < N; i++) if (land[i] && prov[i] === activeProv) scopeFull[i] = 1;
+    } else return { scopeHalf: null, scopeFull: null };
+    for (let y = 0; y < EH; y++) for (let x = 0; x < EW; x++) if (scopeFull[(y * 2) * W + (x * 2)]) scopeHalf[y * EW + x] = 1;
+    return { scopeHalf, scopeFull };
+  }
+
+  /* ---------- UI: panel ---------- */
+  function setTab(t) {
+    const was = showProv(); tab = t; if (showProv() !== was) ask();
+    if (t === 'prov' || t === 'terr') layer = t;
+    document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+    panel(); opts();
+  }
+  $('#tabs').onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    setTab(b.dataset.t);
+    if (!PAINT.includes(tool) && (b.dataset.t === 'prov' || b.dataset.t === 'terr')) setTool('lasso');
+  };
+  const area = km => `${fmt(km)} km²`;
+  function catRow(o, on, meta, extra) {
+    return `<li class="it${on ? ' on' : ''}" data-id="${o.id}"><input type="color" value="${esc(o.color)}" aria-label="Colour"><input class="nm" value="${esc(o.name)}" aria-label="Name"><span class="meta" data-m="${o.id}">${meta}</span><button class="x" data-del="${o.id}" aria-label="Delete">×</button>${extra || ''}</li>`;
+  }
+  function panel() {
+    const p = $('#pane'); let h = '';
+    const E = S.env || defaultEnv();
+    if (tab === 'prov') {
+      h = `<p class="note">Choose a province, block it out with <b>lasso</b>, tidy with <b>brush</b>, or use <b>Fill</b>.</p><div class="row2"><button class="btn pri" id="addP">+ Add province</button></div>`;
+      h += S.provinces.length ? `<ul class="list" id="cl">${S.provinces.map(o => {
+        const st = stat.p[o.id] || {km:0};
+        return catRow(o, o.id === activeProv, `${area(st.km)} · ${(st.km / TOTAL * 100).toFixed(1)}%`, o.id === openProv ? `<div class="more"><label class="f">Capital<input data-f="capital" value="${esc(o.capital)}"></label><label class="f">Population<input data-f="population" inputmode="numeric" value="${esc(o.population)}"></label><label class="f">Notes<textarea data-f="notes">${esc(o.notes)}</textarea></label></div>` : '');
+      }).join('')}</ul>` : `<div class="empty">No provinces yet. Add one, then draw it onto the map.</div>`;
+      h += `<div class="sum" id="psum"></div>`;
+    } else if (tab === 'terr') {
+      h = `<div class="card"><b>Biome blending &amp; overlays</b><label class="f">Biome edge softness: <span id="softV">${E.softness.toFixed(2)}</span><input type="range" id="soft" min="0" max="2" step="0.05" value="${E.softness}"></label><label class="f">Data overlay<select id="ovSel">${[['0','None'],['1','Elevation'],['2','Moisture / Rainfall'],['3','Intra-biome Variance']].map(([v,n])=>`<option value="${v}" ${+v===V.overlay?'selected':''}>${n}</option>`).join('')}</select></label></div>`;
+      h += `<div class="row2"><button class="btn" id="addT">+ Add terrain type</button></div><ul class="list" id="cl">${S.terrains.map(o => catRow(o, o.id === activeTerr, area(stat.t[o.id] || 0), o.id === activeTerr ? `<div class="more"><label class="f">Looks like<select data-f="tex">${SURF_OPTS.map(([v,n])=>`<option value="${v}" ${v===o.tex?'selected':''}>${n}</option>`).join('')}</select></label><div class="row2" style="margin:2px 0;align-items:center"><label class="f" style="flex:1">Variance tone<input type="color" data-f="color2" value="${esc(o.color2||DEFAULT_C2[o.tex]||o.color)}" style="width:100%;height:32px"></label><label class="f" style="flex:2">Variance amount<input type="range" data-f="variance" min="0" max="1" step="0.05" value="${o.variance??0.45}"></label></div></div>` : '')).join('')}</ul><div class="sum" id="tsum"></div>`;
+    } else if (tab === 'gen') {
+      h = `<div class="card"><b>Quick Start: 1-Click Island Base</b><label class="f">Preset<select id="gPreset">${Object.entries(VMGen.BASE_PRESETS).map(([k,v])=>`<option value="${k}" ${k===genOpts.preset?'selected':''}>${v.label}</option>`).join('')}</select></label><button class="btn pri" id="gAll">Build Full Realistic Base</button><label class="f">Generation scope<select id="gScope">${[['whole','Whole island'],['unpainted','Unpainted land only'],['prov','Active province only']].map(([k,n])=>`<option value="${k}" ${k===genOpts.scope?'selected':''}>${n}</option>`).join('')}</select></label></div>`;
+      h += `<div class="card"><b>1. Topology &amp; Erosion</b><label class="f">Seed<input type="number" id="gSeed" value="${genOpts.seed}"></label><label class="f">Topology style<select id="gTopo">${TOPO_STYLES.map(([k,n])=>`<option value="${k}" ${k===genOpts.topo?'selected':''}>${n}</option>`).join('')}</select></label><label class="f">Mountain height: ${genOpts.mScale.toFixed(2)}<input type="range" id="gMsc" min="0.3" max="2" step="0.05" value="${genOpts.mScale}"></label><label class="f">Jaggedness: ${genOpts.jag.toFixed(2)}<input type="range" id="gJag" min="0.4" max="2" step="0.05" value="${genOpts.jag}"></label><div class="row2"><button class="btn pri" id="gRel">Generate Relief</button><button class="btn" id="gErode">Hydraulic Erosion</button><button class="btn" id="gTherm">Thermal Erosion</button></div></div>`;
+      h += `<div class="card"><b>2. Wind, Rainfall &amp; Biomes</b><label class="f">Wind direction: ${E.wind}°<input type="range" id="gWind" min="0" max="360" step="5" value="${E.wind}"></label><label class="f">Raininess: ${E.rain.toFixed(2)}<input type="range" id="gRain" min="0.3" max="2" step="0.05" value="${E.rain}"></label><label class="f">Rain shadow: ${E.shadow.toFixed(2)}<input type="range" id="gShad" min="0.2" max="2" step="0.05" value="${E.shadow}"></label><label class="ck"><input type="checkbox" id="gPresU" ${genOpts.preserveUrban?'checked':''}> Preserve existing cities</label><div class="row2"><button class="btn" id="gClim">Simulate Rainfall</button><button class="btn pri" id="gBio">Auto-Paint Biomes</button></div></div>`;
+      h += `<div class="card"><b>3. Hydrology Rivers</b><label class="f">Min watershed flow: ${genOpts.minFlow}<input type="range" id="gFlow" min="60" max="450" step="10" value="${genOpts.minFlow}"></label><label class="f">Meander: ${genOpts.meander.toFixed(2)}<input type="range" id="gMean" min="0" max="1" step="0.05" value="${genOpts.meander}"></label><div class="row2"><button class="btn pri" id="gRiv">Generate Rivers</button></div></div>`;
+      h += `<div class="card"><b>4. Cities &amp; Street Networks</b><label class="f">Target city<select id="gCtgt">${S.cities.map(c=>`<option value="${c.id}" ${c.id===genOpts.cityTarget?'selected':''}>${esc(c.name)}</option>`).join('')}<option value="click" ${genOpts.cityTarget==='click'?'selected':''}>Click map to place new…</option></select></label><label class="f">Layout style<select id="gCsty">${CITY_STYLES.map(([k,n])=>`<option value="${k}" ${k===genOpts.cityStyle?'selected':''}>${n}</option>`).join('')}</select></label><label class="f">City size<select id="gCsiz">${[['town','Town'],['small','Small City'],['city','Major City'],['metro','Metropolis']].map(([k,n])=>`<option value="${k}" ${k===genOpts.citySize?'selected':''}>${n}</option>`).join('')}</select></label><label class="f">Street detail<select id="gCdet"><option value="full" ${genOpts.cityDetail==='full'?'selected':''}>Full street grid + buildings</option><option value="major" ${genOpts.cityDetail==='major'?'selected':''}>Major arterials only</option></select></label><label class="ck"><input type="checkbox" id="gPTerr" ${genOpts.paintCityTerr?'checked':''}> Paint urban terrain</label><label class="ck"><input type="checkbox" id="gPiers" ${genOpts.includePiers?'checked':''}> Include harbor piers</label><label class="ck"><input type="checkbox" id="gAir" ${genOpts.includeAirport?'checked':''}> Include airport</label><div class="row2"><button class="btn pri" id="gCityGo">Generate / Regenerate City</button><button class="btn warn" id="gCityClr">Clear City Streets</button></div><div class="row2"><button class="btn" id="gNetH">Connect Cities (Highways)</button><button class="btn" id="gNetR">Connect (Rail)</button></div><div class="row2"><button class="btn" id="gSug">Suggest Settlements</button></div></div>`;
+    } else if (tab === 'feat') {
+      const it = findSel();
+      if (it) {
+        const [t, o] = it;
+        h += `<div class="card"><b>${t==='city'?'Selected place':t==='label'?'Selected label':t==='road'?'Selected road':t==='park'?'Selected park/feature':t==='district'?'Selected district':'Selected river'}</b>`;
+        if (t === 'city') h += `<label class="f">Name<input id="sn" value="${esc(o.name)}"></label><label class="f">Type<select id="sk">${Object.entries(CK).map(([k,v])=>`<option value="${k}" ${k===o.kind?'selected':''}>${v[0]}</option>`).join('')}</select></label><label class="f">Urban style<select id="scsSel">${CITY_STYLES.map(([k,n])=>`<option value="${k}" ${k===(o.style||'grid')?'selected':''}>${n}</option>`).join('')}</select></label><label class="f">Notes<textarea id="so">${esc(o.notes)}</textarea></label><div class="note" style="margin:0">${geo(o.x, o.y)}</div><div class="row2"><button class="btn pri" id="growHere">Regenerate Streets</button><button class="btn" id="addAir">Add Airport</button><button class="btn warn" id="clrHere">Clear Streets</button></div>`;
+        if (t === 'label') h += `<label class="f">Text<input id="sn" value="${esc(o.text)}"></label><label class="f">Style<select id="sk">${Object.entries(LS).map(([k,v])=>`<option value="${k}" ${k===o.style?'selected':''}>${v}</option>`).join('')}</select></label><label class="f">Size<input id="sz" type="range" min="8" max="44" value="${o.size}"></label>`;
+        if (t === 'line') h += `<label class="f">Name<input id="sn" value="${esc(o.name)}"></label><label class="f">Width at mouth: <span id="szv">${fmt(o.width * KMM * 1000)} m</span><input id="sz" type="range" min="0.15" max="4" step="0.05" value="${o.width}"></label><div class="note" style="margin:0">Length about ${fmt(lineKm(o))} km</div>${selVi>0&&selVi<o.pts.length-1?`<button class="btn" id="splitBtn">Split river at vertex #${selVi}</button>`:''}`;
+        if (t === 'road') h += `<label class="f">Name<input id="sn" value="${esc(o.name)}"></label><label class="f">Shield (e.g. V-1)<input id="rsh" value="${esc(o.shield||'')}"></label><label class="f">Class<select id="sk">${Object.entries(VMStreets.ROAD_CLASSES).map(([k,v])=>`<option value="${k}" ${k===o.kind?'selected':''}>${v.label}</option>`).join('')}</select></label><div class="note" style="margin:0">Length about ${fmt(lineKm(o))} km</div>${selVi>0&&selVi<o.pts.length-1?`<button class="btn" id="splitBtn">Split road at vertex #${selVi}</button>`:''}`;
+        if (t === 'park') h += `<label class="f">Name<input id="sn" value="${esc(o.name||'Park')}"></label>`;
+        if (t === 'district') h += `<label class="f">Name<input id="sn" value="${esc(o.name||'District')}"></label><label class="f">Style<select id="dSt">${CITY_STYLES.map(([k,n])=>`<option value="${k}" ${k===(o.style||'grid')?'selected':''}>${n}</option>`).join('')}</select></label>`;
+        h += `<div class="row2" style="margin:0"><button class="btn warn" id="sdel">Delete</button><button class="btn" id="sdone">Done</button></div></div>`;
+      }
+      h += `<h3>Cities &amp; places</h3>`;
+      h += S.cities.length ? `<ul class="list">${S.cities.map(c => `<li class="it${sel && sel.id === c.id ? ' on' : ''}" data-sel="city:${c.id}" style="grid-template-columns:22px minmax(0,1fr) auto"><span class="dot" style="background:${c.kind==='capital'?'#d1495b':c.kind==='port'?'#2f6f9a':c.kind==='base'?'#3d6b4f':'#1d2b36'}"></span><span>${esc(c.name)}</span><span class="meta">${CK[c.kind]?CK[c.kind][0]:''}</span></li>`).join('')}</ul>` : '<div class="empty">No places yet.</div>';
+      const q = QUICK.filter(([n]) => !S.cities.some(c => c.name.toLowerCase() === n.toLowerCase()));
+      if (q.length) h += `<h3>From your notes</h3>` + q.map(([n,kd,hint]) => `<div class="qk"><span>${esc(n)}<small>${esc(hint)}</small></span><button class="btn" data-place="${esc(n)}" data-kind="${kd}">Place</button></div>`).join('');
+      h += `<h3>Roads &amp; Streets (${S.roads.length})</h3>`;
+      if (S.roads.length) {
+        h += `<ul class="list" style="max-height:160px;overflow:auto">${S.roads.slice(0, 60).map(r => `<li class="it${sel && sel.id === r.id ? ' on' : ''}" data-sel="road:${r.id}" style="grid-template-columns:22px minmax(0,1fr) auto"><span class="dot" style="background:${r.kind==='highway'?'#f59d56':r.kind==='arterial'?'#ffd97d':r.kind==='rail'?'#5a646e':'#ccc'};border-radius:3px"></span><span>${esc(r.shield ? `[${r.shield}] ${r.name}` : r.name || r.kind)}</span><span class="meta">${r.kind}</span></li>`).join('')}</ul>`;
+      } else h += '<div class="empty">Use Street/Road (K) or Generate tab.</div>';
+      h += `<h3>Parks, Piers &amp; Districts (${S.parks.length + (S.districts||[]).length})</h3>`;
+      if (S.parks.length || (S.districts||[]).length) {
+        h += `<ul class="list" style="max-height:130px;overflow:auto">${S.parks.slice(0, 30).map(pk => `<li class="it${sel && sel.id === pk.id ? ' on' : ''}" data-sel="park:${pk.id}" style="grid-template-columns:22px minmax(0,1fr) auto"><span class="dot" style="background:#5fa878;border-radius:3px"></span><span>${esc(pk.name||'Park')}</span><span class="meta">${pk.kind||'park'}</span></li>`).join('')}${(S.districts||[]).map(d => `<li class="it${sel && sel.id === d.id ? ' on' : ''}" data-sel="district:${d.id}" style="grid-template-columns:22px minmax(0,1fr) auto"><span class="dot" style="background:#9c6ade;border-radius:3px"></span><span>${esc(d.name||'District')}</span><span class="meta">${d.style}</span></li>`).join('')}</ul>`;
+      } else h += '<div class="empty">Use Zone tool (P) to draw parks or urban style districts.</div>';
+      h += `<h3>Rivers</h3>` + (S.lines.length ? `<ul class="list">${S.lines.map(l => `<li class="it${sel && sel.id === l.id ? ' on' : ''}" data-sel="line:${l.id}" style="grid-template-columns:22px minmax(0,1fr) auto"><span class="dot" style="background:#3b86c6;border-radius:3px"></span><span>${esc(l.name)}</span><span class="meta">${fmt(lineKm(l))} km</span></li>`).join('')}</ul>` : '<div class="empty">No rivers yet.</div>');
+      h += `<h3>Labels</h3>` + (S.labels.length ? `<ul class="list">${S.labels.map(l => `<li class="it${sel && sel.id === l.id ? ' on' : ''}" data-sel="label:${l.id}" style="grid-template-columns:22px minmax(0,1fr) auto"><span style="font-weight:700">T</span><span>${esc(l.text)}</span><span class="meta">${LS[l.style]}</span></li>`).join('')}</ul>` : '<div class="empty">No labels yet.</div>');
+    } else {
+      h = `<h3>Map style</h3><div class="row2">${[['sat','Satellite'],['map','Map'],['hybrid','Hybrid'],['topo','Topo'],['pol','Political']].map(([m,n])=>`<button class="btn${V.mode===m?' pri':''}" data-mode="${m}">${n}</button>`).join('')}</div>`;
+      h += [['terrain','Terrain'],['roads','Streets & roads'],['buildings','Building footprints'],['coastStroke','Vector coastline (Map/Topo)'],['lines','Rivers'],['provFill','Province colours'],['borders','Province borders'],['provLabels','Province names'],['cities','Cities & places'],['labels','Labels']].map(([k,n]) => `<label class="ck"><input type="checkbox" data-v="${k}" ${V[k] ? 'checked' : ''}> ${n}</label>`).join('');
+      h += `<label class="f" style="margin-top:6px">Province colour strength<input type="range" id="alpha" min="0.15" max="1" step="0.05" value="${V.alpha}"></label>`;
+      h += `<h3>Lighting &amp; Relief</h3><div class="card"><label class="f">Sun direction: ${E.sunAz}°<input type="range" id="sAz" min="0" max="360" step="5" value="${E.sunAz}"></label><label class="f">Sun altitude: ${E.sunAlt}°<input type="range" id="sAlt" min="12" max="85" step="1" value="${E.sunAlt}"></label><label class="f">Relief height: ${E.relief.toFixed(2)}<input type="range" id="sRel" min="0.2" max="2.5" step="0.05" value="${E.relief}"></label><label class="f">Coastline detail: ${E.coastRough.toFixed(2)}<input type="range" id="sCst" min="0" max="0.8" step="0.02" value="${E.coastRough}"></label><label class="ck"><input type="checkbox" id="sCnt" ${E.contours?'checked':''}> Elevation contour lines</label></div>`;
+      h += `<h3>Save &amp; share</h3><label class="f">Title on exported image<input id="ttl" value="${esc(S.title)}"></label><div class="row2"><button class="btn pri" id="expP">Download image (.png)</button><button class="btn" id="expJ">Download map file</button></div><div class="row2"><button class="btn" id="expSvg">Coastline .svg</button><button class="btn" id="expGeo">Coastline .geojson</button></div><div class="row2"><button class="btn" id="imp">Open a map file…</button><button class="btn" id="paste">Paste map data</button></div><div id="io"></div>`;
+      h += `<h3>Start over</h3><div class="row2"><button class="btn warn" id="clrP">Clear provinces</button><button class="btn warn" id="clrT">Clear terrain</button><button class="btn warn" id="clrR">Clear roads</button><button class="btn warn" id="clrE">Reset elevation/climate</button><button class="btn warn" id="rstCst">Reset coastline</button></div>`;
+    }
+    p.innerHTML = h; statsUI(); bindPanel();
+  }
+  function statsUI() {
+    if (tab === 'prov') {
+      for (const o of S.provinces) { const e = document.querySelector(`[data-m="${o.id}"]`), st = stat.p[o.id] || {km:0}; if (e) e.textContent = `${area(st.km)} · ${(st.km / TOTAL * 100).toFixed(1)}%`; }
+      const s = $('#psum'); if (s) { const pct = stat.assigned / TOTAL * 100, pop = S.provinces.reduce((a,o) => a + (+String(o.population || '').replace(/[^\d.]/g, '') || 0), 0); s.innerHTML = `${pct.toFixed(1)}% of Vennsa assigned · ${fmt(TOTAL - stat.assigned)} km² left${pop ? ` · population entered: ${fmt(pop)}` : ''}<div class="bar"><i style="width:${Math.min(100, pct)}%"></i></div>`; }
+    }
+    if (tab === 'terr') {
+      for (const o of S.terrains) { const e = document.querySelector(`[data-m="${o.id}"]`); if (e) e.textContent = area(stat.t[o.id] || 0); }
+      const s = $('#tsum'); if (s) s.textContent = `${fmt(stat.unpainted || 0)} km² not painted yet`;
+    }
+  }
+  let focusBefore = null;
+  function paintCityFootprint(cx, cy, radius, seed) {
+    const byTex = {}; for (const t of S.terrains) if (!byTex[t.tex]) byTex[t.tex] = t.id;
+    const idDown = byTex.downtown || byTex.urban, idUrb = byTex.urban || byTex.downtown, idSub = byTex.suburbs || byTex.urban;
+    if (!idDown) return;
+    const x0 = Math.max(0, Math.floor(cx - radius - 2)), x1 = Math.min(W - 1, Math.ceil(cx + radius + 2));
+    const y0 = Math.max(0, Math.floor(cy - radius - 2)), y1 = Math.min(H - 1, Math.ceil(cy + radius + 2));
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const i = y * W + x; if (!land[i]) continue;
+      const d = Math.hypot(x - cx, y - cy) / radius + Math.sin(x * .4 + y * .3 + seed) * 0.14;
+      if (d < 0.35) terr[i] = idDown;
+      else if (d < 0.72) terr[i] = idUrb;
+      else if (d < 1.0) { terr[i] = idSub; blendL[i] = Math.max(blendL[i], 140); }
+    }
+    terrDirty = true; raster(x0, y0, x1, y1);
+  }
+  function clearCityStreets(cityId) {
+    if (!cityId) return;
+    S.roads = S.roads.filter(r => r.cityId !== cityId);
+    S.parks = S.parks.filter(p => p.cityId !== cityId);
+  }
+  function runGrowCity(cx, cy, name, style, size, detail, paintTerr, targetCity) {
+    const before = snapBuf();
+    const cid = targetCity ? targetCity.id : ('c' + S.seq);
+    if (targetCity) clearCityStreets(cid);
+    const res = VMStreets.generateCity({
+      cx, cy, cityId: cid, style, size, detail, seed: genOpts.seed + S.seq, paintTerrain: paintTerr,
+      includePiers: genOpts.includePiers, includeAirport: genOpts.includeAirport,
+      land, sdfBil, elevL, EW, EH, W, H, rivers: S.lines, cityName: name || 'City'
+    });
+    S.roads.push(...res.roads); S.parks.push(...res.parks);
+    if (targetCity) { targetCity.style = style; targetCity.radius = res.radius; }
+    if (paintTerr) paintCityFootprint(cx, cy, res.radius, genOpts.seed);
+    markRoads(); reliefCalc(); pushFullBuf(before);
+    toast(`Generated ${res.roads.length} streets (${style})`);
+  }
+
+  function bindPanel() {
+    const p = $('#pane'), cats = tab === 'terr' ? 'terrains' : 'provinces';
+    const cl = $('#cl');
+    if (cl) {
+      cl.onclick = e => {
+        const li = e.target.closest('.it'); if (!li) return; const id = +li.dataset.id; const del = e.target.closest('[data-del]');
+        if (del) { if (!del.classList.contains('sure')) { del.classList.add('sure'); del.textContent = 'Delete?'; setTimeout(() => { if (del.isConnected) { del.classList.remove('sure'); del.textContent = '×'; } }, 3000); return; } removeCat(id); return; }
+        if (e.target.closest('input,textarea,select,.more')) return;
+        if (tab === 'terr') activeTerr = id; else { activeProv = id; openProv = openProv === id ? 0 : id; }
+        if (!PAINT.includes(tool)) setTool('lasso'); panel(); opts();
+      };
+      cl.addEventListener('focusin', e => { if (e.target.matches('input,textarea,select')) { focusBefore = snap(); const li = e.target.closest('.it'); if (li) { const id = +li.dataset.id; if (tab === 'terr') activeTerr = id; else activeProv = id; opts(); } } });
+      cl.addEventListener('input', e => {
+        const li = e.target.closest('.it'); if (!li) return; const o = S[cats].find(x => x.id === +li.dataset.id); if (!o) return;
+        if (e.target.type === 'color' && !e.target.dataset.f) { o.color = e.target.value; colors(); }
+        else if (e.target.dataset.f === 'color2') { o.color2 = e.target.value; colors(); }
+        else if (e.target.dataset.f === 'variance') { o.variance = +e.target.value; colors(); }
+        else if (e.target.dataset.f === 'tex') { o.tex = e.target.value; colors(); terrDirty = true; statsSoon(); }
+        else if (e.target.classList.contains('nm')) o.name = e.target.value;
+        else if (e.target.dataset.f) o[e.target.dataset.f] = e.target.value;
+        ask(); opts(); if (e.target.dataset.f === 'population') statsUI();
+      });
+      cl.addEventListener('change', () => { if (focusBefore) { pushJson(focusBefore); focusBefore = snap(); } });
+    }
+    const soft = $('#soft'); if (soft) soft.oninput = e => { S.env.softness = +e.target.value; $('#softV').textContent = S.env.softness.toFixed(2); ask(); };
+    const ovSel = $('#ovSel'); if (ovSel) ovSel.onchange = e => { V.overlay = +e.target.value; ask(); };
+    const ap = $('#addP'); if (ap) ap.onclick = () => { const b = snap(), id = freeId(S.provinces); if (!id) return toast('255 provinces is the limit'); S.provinces.push({id,name:`Province ${S.provinces.length+1}`,color:PAL[(S.provinces.length)%PAL.length],capital:'',population:'',notes:''}); activeProv = id; openProv = id; colors(); pushJson(b); panel(); opts(); setTool('lasso'); const inp = document.querySelector(`.it[data-id="${id}"] .nm`); if (inp) { inp.focus(); inp.select(); } };
+    const at = $('#addT'); if (at) at.onclick = () => { const b = snap(), id = freeId(S.terrains); if (!id) return; S.terrains.push({id,name:'New terrain',color:'#b9a27a',color2:'#8a7452',variance:0.45,tex:'generic'}); activeTerr = id; colors(); pushJson(b); panel(); opts(); const inp = document.querySelector(`.it[data-id="${id}"] .nm`); if (inp) { inp.focus(); inp.select(); } };
+
+    /* Generate tab wiring */
+    const gPreset = $('#gPreset'); if (gPreset) gPreset.onchange = e => {
+      genOpts.preset = e.target.value;
+      const P0 = VMGen.BASE_PRESETS[genOpts.preset];
+      if (P0) { Object.assign(genOpts, {topo:P0.topo, mScale:P0.mScale, jag:P0.jag, minFlow:P0.minFlow, meander:P0.meander, cityStyle:P0.cityStyle}); Object.assign(S.env, {wind:P0.wind, rain:P0.rain, shadow:P0.shadow}); panel(); ask(); }
+    };
+    const gScope = $('#gScope'); if (gScope) gScope.onchange = e => { genOpts.scope = e.target.value; };
+    const gSeed = $('#gSeed'); if (gSeed) gSeed.onchange = e => { genOpts.seed = +e.target.value || 101; };
+    const gTopo = $('#gTopo'); if (gTopo) gTopo.onchange = e => { genOpts.topo = e.target.value; };
+    const gMsc = $('#gMsc'); if (gMsc) gMsc.oninput = e => { genOpts.mScale = +e.target.value; };
+    const gJag = $('#gJag'); if (gJag) gJag.oninput = e => { genOpts.jag = +e.target.value; };
+    const gWind = $('#gWind'); if (gWind) gWind.oninput = e => { S.env.wind = +e.target.value; askO(); };
+    const gRain = $('#gRain'); if (gRain) gRain.oninput = e => { S.env.rain = +e.target.value; };
+    const gShad = $('#gShad'); if (gShad) gShad.oninput = e => { S.env.shadow = +e.target.value; };
+    const gPresU = $('#gPresU'); if (gPresU) gPresU.onchange = e => { genOpts.preserveUrban = e.target.checked; };
+    const gFlow = $('#gFlow'); if (gFlow) gFlow.oninput = e => { genOpts.minFlow = +e.target.value; };
+    const gMean = $('#gMean'); if (gMean) gMean.oninput = e => { genOpts.meander = +e.target.value; };
+    const gCtgt = $('#gCtgt'); if (gCtgt) gCtgt.onchange = e => { genOpts.cityTarget = e.target.value; };
+    const gCsty = $('#gCsty'); if (gCsty) gCsty.onchange = e => { genOpts.cityStyle = e.target.value; cityStyle = e.target.value; };
+    const gCsiz = $('#gCsiz'); if (gCsiz) gCsiz.onchange = e => { genOpts.citySize = e.target.value; citySize = e.target.value; };
+    const gCdet = $('#gCdet'); if (gCdet) gCdet.onchange = e => { genOpts.cityDetail = e.target.value; };
+    const gPTerr = $('#gPTerr'); if (gPTerr) gPTerr.onchange = e => { genOpts.paintCityTerr = e.target.checked; };
+    const gPiers = $('#gPiers'); if (gPiers) gPiers.onchange = e => { genOpts.includePiers = e.target.checked; };
+    const gAir = $('#gAir'); if (gAir) gAir.onchange = e => { genOpts.includeAirport = e.target.checked; };
+
+    const gAll = $('#gAll'); if (gAll) gAll.onclick = () => {
+      const before = snapBuf(), P0 = VMGen.BASE_PRESETS[genOpts.preset] || {};
+      const { scopeHalf, scopeFull } = getScopes();
+      VMGen.generateRelief(elevL, landHalf, sdfHalf, EW, EH, {seed:genOpts.seed, topo:P0.topo || genOpts.topo, mountainScale:P0.mScale || genOpts.mScale, jaggedness:P0.jag || genOpts.jag, scopeHalf});
+      VMGen.erodeElevation(elevL, landHalf, EW, EH, {seed:genOpts.seed, scopeHalf});
+      VMGen.thermalErosion(elevL, landHalf, EW, EH, {scopeHalf});
+      VMGen.simulateClimate(elevL, moistL, landHalf, EW, EH, {windAngleDeg:P0.wind ?? S.env.wind, raininess:P0.rain ?? S.env.rain, rainShadow:P0.shadow ?? S.env.shadow, scopeHalf});
+      VMGen.autoPaintBiomes(terr, blendL, elevL, moistL, varL, land, sdfArr, S.terrains, W, H, EW, EH, {seed:genOpts.seed, preserveUrban:genOpts.preserveUrban, scopeFull});
+      S.lines = VMGen.generateRivers(elevL, land, sdfArr, W, H, EW, EH, {seed:genOpts.seed, minFlow:P0.minFlow ?? genOpts.minFlow, meander:P0.meander ?? genOpts.meander, scopeHalf});
+      const sug = VMGen.suggestCities(elevL, moistL, land, sdfArr, S.lines, S.cities, W, H, EW, EH, {count:4, defaultStyle:P0.cityStyle || genOpts.cityStyle});
+      for (const c of sug) S.cities.push({id:'c' + S.seq++, ...c});
+      S.roads.push(...VMStreets.generateIntercityNetwork({cities:S.cities, mode:'highway', land, elevL, EW, EH, W, H, HX, HY, seed:genOpts.seed}));
+      envDirty = true; terrDirty = true; markRoads(); raster(); stats(); pushFullBuf(before);
+      toast(`Built ${P0.label || 'island'} base`);
+    };
+    const gRel = $('#gRel'); if (gRel) gRel.onclick = () => {
+      const b = snapBuf(), { scopeHalf } = getScopes();
+      VMGen.generateRelief(elevL, landHalf, sdfHalf, EW, EH, {seed:genOpts.seed, topo:genOpts.topo, mountainScale:genOpts.mScale, jaggedness:genOpts.jag, scopeHalf});
+      envDirty = true; pushFullBuf(b); ask(); toast('Relief generated');
+    };
+    const gErode = $('#gErode'); if (gErode) gErode.onclick = () => {
+      const b = snapBuf(), { scopeHalf } = getScopes();
+      VMGen.erodeElevation(elevL, landHalf, EW, EH, {seed:genOpts.seed, scopeHalf});
+      envDirty = true; pushFullBuf(b); ask(); toast('Hydraulic erosion applied');
+    };
+    const gTherm = $('#gTherm'); if (gTherm) gTherm.onclick = () => {
+      const b = snapBuf(), { scopeHalf } = getScopes();
+      VMGen.thermalErosion(elevL, landHalf, EW, EH, {scopeHalf});
+      envDirty = true; pushFullBuf(b); ask(); toast('Thermal erosion applied');
+    };
+    const gClim = $('#gClim'); if (gClim) gClim.onclick = () => {
+      const b = snapBuf(), { scopeHalf } = getScopes();
+      VMGen.simulateClimate(elevL, moistL, landHalf, EW, EH, {windAngleDeg:S.env.wind, raininess:S.env.rain, rainShadow:S.env.shadow, scopeHalf});
+      envDirty = true; pushFullBuf(b); ask(); toast('Wind & rainfall simulated');
+    };
+    const gBio = $('#gBio'); if (gBio) gBio.onclick = () => {
+      const b = snapBuf(), { scopeFull } = getScopes();
+      VMGen.autoPaintBiomes(terr, blendL, elevL, moistL, varL, land, sdfArr, S.terrains, W, H, EW, EH, {seed:genOpts.seed, preserveUrban:genOpts.preserveUrban, scopeFull});
+      envDirty = true; terrDirty = true; raster(); stats(); pushFullBuf(b); toast('Biomes auto-painted');
+    };
+    const gRiv = $('#gRiv'); if (gRiv) gRiv.onclick = () => {
+      const b = snap(), { scopeHalf } = getScopes();
+      const rvs = VMGen.generateRivers(elevL, land, sdfArr, W, H, EW, EH, {seed:genOpts.seed, minFlow:genOpts.minFlow, meander:genOpts.meander, widthScale:genOpts.wScale, scopeHalf});
+      S.lines = scopeHalf ? S.lines.concat(rvs) : rvs; pushJson(b); ask(); toast(`Generated ${rvs.length} rivers`);
+    };
+    const gCityGo = $('#gCityGo'); if (gCityGo) gCityGo.onclick = () => {
+      const tgt = S.cities.find(c => c.id === genOpts.cityTarget);
+      if (tgt) runGrowCity(tgt.x, tgt.y, tgt.name, genOpts.cityStyle, genOpts.citySize, genOpts.cityDetail, genOpts.paintCityTerr, tgt);
+      else { cityMode = 'grow'; cityStyle = genOpts.cityStyle; citySize = genOpts.citySize; setTool('city'); toast('Click anywhere on land to place & grow a city'); }
+    };
+    const gCityClr = $('#gCityClr'); if (gCityClr) gCityClr.onclick = () => {
+      const tgt = S.cities.find(c => c.id === genOpts.cityTarget);
+      if (!tgt) return toast('Choose a target city first');
+      const b = snap(); clearCityStreets(tgt.id); markRoads(); pushJson(b); toast(`Cleared ${tgt.name}’s streets`);
+    };
+    const gNetH = $('#gNetH'); if (gNetH) gNetH.onclick = () => {
+      if (S.cities.length < 2) return toast('Place at least 2 cities first');
+      const b = snap(), net = VMStreets.generateIntercityNetwork({cities:S.cities, mode:'highway', land, elevL, EW, EH, W, H, HX, HY, seed:genOpts.seed});
+      S.roads.push(...net); markRoads(); pushJson(b); toast(`Added ${net.length} highways`);
+    };
+    const gNetR = $('#gNetR'); if (gNetR) gNetR.onclick = () => {
+      if (S.cities.length < 2) return toast('Place at least 2 cities first');
+      const b = snap(), net = VMStreets.generateIntercityNetwork({cities:S.cities, mode:'rail', land, elevL, EW, EH, W, H, HX, HY, seed:genOpts.seed});
+      S.roads.push(...net); markRoads(); pushJson(b); toast(`Added ${net.length} rail lines`);
+    };
+    const gSug = $('#gSug'); if (gSug) gSug.onclick = () => {
+      const b = snap(), sug = VMGen.suggestCities(elevL, moistL, land, sdfArr, S.lines, S.cities, W, H, EW, EH, {count:5, defaultStyle:genOpts.cityStyle});
+      if (!sug.length) return toast('No suitable new settlement sites found');
+      for (const c of sug) S.cities.push({id:'c' + S.seq++, ...c});
+      pushJson(b); panel(); ask(); toast(`Placed ${sug.length} suggested settlements`);
+    };
+
+    p.querySelectorAll('[data-sel]').forEach(li => li.onclick = () => {
+      const [t, id] = li.dataset.sel.split(':'); sel = {t, id}; selVi = -1; const o = findSel();
+      if (o) { const x = o[1].x ?? o[1].pts[0][0], y = o[1].y ?? o[1].pts[0][1]; if (k < 2) zoomAt(2 / k, px + x * k, py + y * k); px = cw / 2 - x * k; py = ch / 2 - y * k; }
+      setTool('select'); panel();
+    });
+    p.querySelectorAll('[data-place]').forEach(b => b.onclick = () => { setTool('city'); pending = [b.dataset.place, b.dataset.kind]; opts(); toast(`Click the map to place ${b.dataset.place}`); });
+    const it = tab === 'feat' && findSel();
+    if (it) {
+      const [t, o] = it; let before = snap();
+      const sn = $('#sn'); if (sn) { sn.oninput = () => { if (t === 'label') o.text = sn.value; else o.name = sn.value; roadLabelsCache = null; ask(); }; sn.onchange = () => { pushJson(before); before = snap(); panel(); }; }
+      const rsh = $('#rsh'); if (rsh) { rsh.oninput = () => { o.shield = rsh.value; roadLabelsCache = null; ask(); }; rsh.onchange = () => { pushJson(before); before = snap(); panel(); }; }
+      const sk = $('#sk'); if (sk) sk.onchange = () => { if (t === 'city') o.kind = sk.value; else if (t === 'label') o.style = sk.value; else if (t === 'road') { o.kind = sk.value; markRoads(); } else o.kind = sk.value; pushJson(before); before = snap(); ask(); panel(); };
+      const dSt = $('#dSt'); if (dSt) dSt.onchange = () => { o.style = dSt.value; reliefCalc(); markRoads(); pushJson(before); before = snap(); };
+      const scsSel = $('#scsSel'); if (scsSel) scsSel.onchange = () => { o.style = scsSel.value; reliefCalc(); markRoads(); pushJson(before); before = snap(); };
+      const growHere = $('#growHere'); if (growHere) growHere.onclick = () => runGrowCity(o.x, o.y, o.name, o.style || genOpts.cityStyle, genOpts.citySize, genOpts.cityDetail, genOpts.paintCityTerr, o);
+      const clrHere = $('#clrHere'); if (clrHere) clrHere.onclick = () => { const b = snap(); clearCityStreets(o.id); markRoads(); pushJson(b); panel(); toast(`Cleared ${o.name}’s streets`); };
+      const addAir = $('#addAir'); if (addAir) addAir.onclick = () => { const b = snap(), ap = VMStreets.generateAirport({cx:o.x, cy:o.y, radius:o.radius||10, cityId:o.id, cityName:o.name, land, sdfBil, elevL, EW, EH, W, H, seed:genOpts.seed, findSite:true}); S.parks.push(...ap.parks); S.roads.push(...ap.roads); markRoads(); pushJson(b); panel(); toast(`Added airport near ${o.name}`); };
+      const splitBtn = $('#splitBtn'); if (splitBtn) splitBtn.onclick = () => {
+        const sp = VMStreets.splitPolylineAt(o.pts, selVi); if (!sp) return;
+        const b = snap(); o.pts = sp[0];
+        const copy = {...JSON.parse(JSON.stringify(o)), id:(t==='road'?'r':'l')+S.seq++, pts:sp[1]};
+        (t === 'road' ? S.roads : S.lines).push(copy);
+        selVi = -1; if (t === 'road') markRoads(); pushJson(b); panel(); ask(); toast('Split into 2 segments');
+      };
+      const so = $('#so'); if (so) { so.oninput = () => { o.notes = so.value; }; so.onchange = () => { pushJson(before); before = snap(); }; }
+      const sz = $('#sz'); if (sz) { sz.oninput = () => { if (t === 'label') o.size = +sz.value; else { o.width = +sz.value; const sv = $('#szv'); if (sv) sv.textContent = fmt(o.width * KMM * 1000) + ' m'; } ask(); }; sz.onchange = () => { pushJson(before); before = snap(); }; }
+      $('#sdel').onclick = () => { delSel(); }; $('#sdone').onclick = () => { sel = null; selVi = -1; panel(); ask(); };
+    }
+
+    p.querySelectorAll('[data-v]').forEach(c => c.onchange = () => { V[c.dataset.v] = c.checked; raster(); });
+    p.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => {
+      const m = b.dataset.mode; V.mode = m;
+      if (m === 'pol') V.provFill = true; else if (m === 'sat') V.provFill = false;
+      raster(); panel();
+    });
+    const al = $('#alpha'); if (al) al.oninput = () => { V.alpha = +al.value; ask(); };
+    const sAz = $('#sAz'); if (sAz) sAz.oninput = e => { S.env.sunAz = +e.target.value; ask(); };
+    const sAlt = $('#sAlt'); if (sAlt) sAlt.oninput = e => { S.env.sunAlt = +e.target.value; ask(); };
+    const sRel = $('#sRel'); if (sRel) sRel.oninput = e => { S.env.relief = +e.target.value; ask(); };
+    const sCst = $('#sCst'); if (sCst) sCst.oninput = e => { S.env.coastRough = +e.target.value; ask(); };
+    const sCnt = $('#sCnt'); if (sCnt) sCnt.onchange = e => { S.env.contours = e.target.checked; ask(); };
+
+    const tt = $('#ttl'); if (tt) { let b = snap(); tt.oninput = () => { S.title = tt.value; }; tt.onchange = () => { pushJson(b); b = snap(); }; }
+    const ej = $('#expJ'); if (ej) ej.onclick = exportJson; const ep = $('#expP'); if (ep) ep.onclick = exportPng;
+    const eSvg = $('#expSvg'); if (eSvg) eSvg.onclick = () => saveLink('vennsa-coastline.svg', new Blob([coast.toSVG(W, H)], {type:'image/svg+xml'}));
+    const eGeo = $('#expGeo'); if (eGeo) eGeo.onclick = () => saveLink('vennsa-coastline.geojson', new Blob([coast.toGeoJSON((x,y)=>{const h=inH(x,y),kk=h?KMH:KMM,c=h?HC:MC,lat=c.lat-(y-c.y)*kk/111.32,lon=c.lon+(x-c.x)*kk/(111.32*Math.cos(lat*Math.PI/180));return[lon>180?lon-360:lon,lat]})], {type:'application/geo+json'}));
+    const im = $('#imp'); if (im) im.onclick = () => $('#file').click();
+    const pa = $('#paste'); if (pa) pa.onclick = () => { $('#io').innerHTML = `<textarea class="io" id="pt" placeholder="Paste the contents of a Vennsa map file here"></textarea><div class="row2"><button class="btn pri" id="pgo">Load pasted map</button></div>`; $('#pgo').onclick = () => importText($('#pt').value); };
+    const cp = $('#clrP'); if (cp) cp.onclick = () => twoStep(cp, () => { const b = snapBuf(); prov.fill(0); S.provinces = []; activeProv = 0; pushFullBuf(b); after(); });
+    const ct = $('#clrT'); if (ct) ct.onclick = () => twoStep(ct, () => { const b = snapBuf(); terr.fill(0); blendL.fill(0); terrDirty = true; pushFullBuf(b); after(); });
+    const cr = $('#clrR'); if (cr) cr.onclick = () => twoStep(cr, () => { const b = snap(); S.roads = []; S.parks = []; S.districts = []; markRoads(); pushJson(b); after(); });
+    const ce = $('#clrE'); if (ce) ce.onclick = () => twoStep(ce, () => { const b = snapBuf(); elevL.fill(128); moistL.fill(128); varL.fill(128); envDirty = true; pushFullBuf(b); after(); });
+    const rcst = $('#rstCst'); if (rcst) rcst.onclick = () => twoStep(rcst, () => { const b = snapBuf(); land.set(CANON_LAND); coastEdited = false; rebuildCoast(); pushFullBuf(b); toast('Coastline reset'); });
+  }
+  function twoStep(btn, fn) { if (btn.dataset.sure) { fn(); return; } btn.dataset.sure = 1; const t = btn.textContent; btn.textContent = 'Click again to confirm'; setTimeout(() => { if (btn.isConnected) { delete btn.dataset.sure; btn.textContent = t; } }, 3000); }
+  function freeId(list) { for (let i = 1; i < 256; i++) if (!list.some(o => o.id === i)) return i; return 0; }
+  function removeCat(id) {
+    const L = tab === 'terr' ? 'terr' : 'prov'; if (L === 'terr') terrDirty = true;
+    const A = L === 'terr' ? terr : prov, b = snap(), idx = [], old = [];
+    for (let i = 0; i < N; i++) if (A[i] === id) { idx.push(i); old.push(id); A[i] = 0; }
+    const list = L === 'terr' ? 'terrains' : 'provinces'; S[list] = S[list].filter(o => o.id !== id);
+    const acts = []; if (idx.length) acts.push({k:'px', L, idx:Int32Array.from(idx), old:Uint8Array.from(old), val:0}); acts.push({k:'json', b, a:snap()});
+    if (L === 'terr' && activeTerr === id) activeTerr = S.terrains[0] ? S.terrains[0].id : 0; if (L === 'prov' && activeProv === id) activeProv = S.provinces[0] ? S.provinces[0].id : 0;
+    pushAct({k:'multi', list:acts}); colors(); raster(); panel(); opts();
+  }
+
+  /* ---------- features ---------- */
+  function findSel() {
+    if (!sel) return null;
+    const L = sel.t === 'city' ? S.cities : sel.t === 'label' ? S.labels : sel.t === 'road' ? S.roads : sel.t === 'park' ? S.parks : sel.t === 'district' ? (S.districts || []) : S.lines;
+    const o = L.find(x => x.id === sel.id); return o ? [sel.t, o] : null;
+  }
+  function delSel() {
+    const it = findSel(); if (!it) return;
+    const b = snap(), key = it[0] === 'city' ? 'cities' : it[0] === 'label' ? 'labels' : it[0] === 'road' ? 'roads' : it[0] === 'park' ? 'parks' : it[0] === 'district' ? 'districts' : 'lines';
+    S[key] = S[key].filter(o => o.id !== sel.id); sel = null; selVi = -1;
+    if (key === 'roads' || key === 'parks' || key === 'districts') { if (key === 'districts') reliefCalc(); markRoads(); }
+    pushJson(b); panel(); ask();
+  }
+  function lineKm(L) { let d = 0; for (let i = 1; i < L.pts.length; i++) { const [a,b] = L.pts[i - 1], [c,e] = L.pts[i]; d += Math.hypot(c - a, e - b) * (inH(a, b) ? KMH : KMM); } return d; }
+  function geo(x, y) { const h = inH(x, y), kk = h ? KMH : KMM, c = h ? HC : MC, lat = c.lat - (y - c.y) * kk / 111.32; let lon = c.lon + (x - c.x) * kk / (111.32 * Math.cos(lat * Math.PI / 180)); const ew = lon > 180 ? 'W' : 'E'; if (lon > 180) lon = 360 - lon; return `${Math.abs(lat).toFixed(2)}°${lat >= 0 ? 'N' : 'S'}, ${lon.toFixed(2)}°${ew}`; }
+  function simplify(p, eps) {
+    if (p.length < 3) return p; let dm = 0, ix = 0; const [a,b] = p[0], [c,d] = p[p.length - 1], L = Math.hypot(c - a, d - b) || 1;
+    for (let i = 1; i < p.length - 1; i++) { const dd = Math.abs((d - b) * p[i][0] - (c - a) * p[i][1] + c * b - d * a) / L; if (dd > dm) { dm = dd; ix = i; } }
+    if (dm > eps) { const l = simplify(p.slice(0, ix + 1), eps), r = simplify(p.slice(ix), eps); return l.slice(0, -1).concat(r); }
+    return [p[0], p[p.length - 1]];
+  }
+  function hit(sx, sy) {
+    if (V.cities) for (let i = S.cities.length - 1; i >= 0; i--) { const C = S.cities[i], x = px + C.x * k, y = py + C.y * k; if (Math.hypot(sx - x, sy - y) < 12) return {t:'city', id:C.id}; }
+    if (V.labels) for (let i = S.labels.length - 1; i >= 0; i--) { const L = S.labels[i], s = fs({k}); ctx.font = labelFont(L, s); const w = ctx.measureText(L.text).width * (L.style === 'region' ? 1.4 : 1) / 2 + 6, hh = L.size * s * .7, x = px + L.x * k, y = py + L.y * k; if (Math.abs(sx - x) < w && Math.abs(sy - y) < hh) return {t:'label', id:L.id}; }
+    if (V.roads) for (let i = S.roads.length - 1; i >= 0; i--) { const pts = S.roads[i].pts; for (let j = 1; j < pts.length; j++) { const ax = px + pts[j - 1][0] * k, ay = py + pts[j - 1][1] * k, bx = px + pts[j][0] * k, by = py + pts[j][1] * k, dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1; let t = ((sx - ax) * dx + (sy - ay) * dy) / l2; t = Math.max(0, Math.min(1, t)); if (Math.hypot(sx - ax - t * dx, sy - ay - t * dy) < 8) return {t:'road', id:S.roads[i].id}; } }
+    if (V.lines) for (let i = S.lines.length - 1; i >= 0; i--) { const pts = smooth(S.lines[i]); for (let j = 1; j < pts.length; j++) { const ax = px + pts[j - 1][0] * k, ay = py + pts[j - 1][1] * k, bx = px + pts[j][0] * k, by = py + pts[j][1] * k, dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1; let t = ((sx - ax) * dx + (sy - ay) * dy) / l2; t = Math.max(0, Math.min(1, t)); if (Math.hypot(sx - ax - t * dx, sy - ay - t * dy) < 8) return {t:'line', id:S.lines[i].id}; } }
+    const [mxp, myp] = toMap(sx, sy);
+    const ptIn = (x, y, pts) => { let ins = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) if ((pts[i][1] > y) !== (pts[j][1] > y) && x < (pts[j][0] - pts[i][0]) * (y - pts[i][1]) / (pts[j][1] - pts[i][1] + 1e-12) + pts[i][0]) ins = !ins; return ins; };
+    for (let i = (S.districts || []).length - 1; i >= 0; i--) if (ptIn(mxp, myp, S.districts[i].pts)) return {t:'district', id:S.districts[i].id};
+    for (let i = S.parks.length - 1; i >= 0; i--) if (ptIn(mxp, myp, S.parks[i].pts)) return {t:'park', id:S.parks[i].id};
+    return null;
+  }
+
+  /* ---------- pointer input ---------- */
+  const pts = new Map(); let mode = null, drag = null, pinch = null, last2 = null, space = false;
+  const rel = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  function finishRoad() {
+    if (!roadDraw || roadDraw.pts.length < 2) { roadDraw = null; askO(); return; }
+    const b = snap(), id = 'r' + S.seq++, rc = VMStreets.ROAD_CLASSES[roadKind];
+    const cnt = S.roads.filter(r => r.kind === roadKind).length + 1;
+    const shield = rc.shieldPrefix ? `${rc.shieldPrefix}${cnt}` : '';
+    const sp = roadMode === 'free' ? simplify(roadDraw.pts, Math.max(.08, .8 / k)).map(([x,y]) => [+x.toFixed(2), +y.toFixed(2)]) : roadDraw.pts.map(([x,y]) => [+x.toFixed(2), +y.toFixed(2)]);
+    S.roads.push({id, kind:roadKind, name:`${rc.label.split(' ')[0]} ${cnt}`, shield, pts:sp});
+    roadDraw = null; sel = {t:'road', id}; selVi = -1; markRoads(); pushJson(b); panel();
+  }
+  function finishPoly() {
+    if (!polyDraw || polyDraw.pts.length < 3) { polyDraw = null; askO(); return; }
+    const b = snap(), ptsClean = polyDraw.pts.map(([x,y]) => [+x.toFixed(2), +y.toFixed(2)]);
+    if (polyMode === 'district') {
+      const id = 'd' + S.seq++; S.districts.push({id, name:`District ${S.districts.length+1}`, style:distStyle, pts:ptsClean});
+      sel = {t:'district', id}; reliefCalc();
+    } else {
+      const id = 'pk' + S.seq++; S.parks.push({id, kind:'park', name:`Park ${S.parks.length+1}`, pts:ptsClean});
+      sel = {t:'park', id};
+    }
+    polyDraw = null; selVi = -1; markRoads(); pushJson(b); panel();
+  }
+
+  cv.addEventListener('pointerdown', e => {
+    cv.setPointerCapture(e.pointerId); const p = rel(e); pts.set(e.pointerId, p);
+    if (pts.size === 2) { if (stroke) end(); if (varStroke) endVar(); lasso = null; drawing = null; ridgeDraw = null; gradDrag = null; drag = null; const [a,b] = [...pts.values()]; pinch = {d:Math.hypot(a[0] - b[0], a[1] - b[1]), m:[(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]}; mode = 'pinch'; return; }
+    if (pts.size > 2) return;
+    const [mxp, myp] = toMap(...p), xi = Math.floor(mxp), yi = Math.floor(myp), inside = xi >= 0 && yi >= 0 && xi < W && yi < H;
+    if (e.button === 1 || (e.button === 2 && tool !== 'select') || space || tool === 'pan') { mode = 'pan'; last2 = p; stage.style.cursor = 'grabbing'; return; }
+    if (tool === 'blend') {
+      if (blendMode === 'smudge') { beginVar('terr'); mode = 'smudge'; last2 = [mxp, myp]; return; }
+      begin(blendMode === 'soften' ? blendStr : 0, 'blend'); disc(mxp, myp, brush); mode = 'paint'; last2 = [mxp, myp]; return;
+    }
+    if (tool === 'coast') { begin(coastMode === 'add' ? 1 : 0, 'land'); disc(mxp, myp, brush); mode = 'paint'; last2 = [mxp, myp]; return; }
+    if (tool === 'brush' || tool === 'erase') { if (tool === 'brush' && !activeVal()) { toast('Choose or add a ' + (layer === 'terr' ? 'terrain type' : 'province') + ' first'); return; } begin(tool === 'erase' ? 0 : activeVal()); disc(mxp, myp, brush); mode = 'paint'; last2 = [mxp, myp]; return; }
+    if (tool === 'scatter') { if (!activeVal()) { toast('Choose a terrain type first'); return; } beginVar(layer); scatterDisc(mxp, myp, brush); mode = 'scatter'; last2 = [mxp, myp]; return; }
+    if (tool === 'gradient') { gradDrag = {x0:mxp, y0:myp, x1:mxp, y1:myp}; mode = 'gradient'; return; }
+    if (tool === 'sculpt') {
+      if (sculptMode === 'ridgeLine' || sculptMode === 'valleyLine') { ridgeDraw = {pts:[[mxp, myp]]}; mode = 'ridgeLine'; return; }
+      if (inside && sculptMode === 'flatten') flatTarget = elevL[Math.min(EH - 1, yi >> 1) * EW + Math.min(EW - 1, xi >> 1)];
+      beginVar('elev'); sculptDisc(mxp, myp, brush); mode = 'sculpt'; last2 = [mxp, myp]; return;
+    }
+    if (tool === 'climate') { beginVar(climateMode.startsWith('var') ? 'var' : 'moist'); climateDisc(mxp, myp, brush); mode = 'climate'; last2 = [mxp, myp]; return; }
+    if (tool === 'lasso') { if (!activeVal()) { toast('Choose or add a ' + (layer === 'terr' ? 'terrain type' : 'province') + ' first'); return; } lasso = [[mxp, myp]]; mode = 'lasso'; return; }
+    if (tool === 'fill') { if (!activeVal()) return toast('Choose or add a ' + (layer === 'terr' ? 'terrain type' : 'province') + ' first'); if (inside) flood(xi, yi); return; }
+    if (tool === 'pick') { if (!inside || !land[yi * W + xi]) return; const v = arr()[yi * W + xi]; if (!v) return toast('Nothing painted here yet'); if (layer === 'terr') activeTerr = v; else activeProv = v; panel(); opts(); toast('Picked ' + ((layer === 'terr' ? T(v) : P(v)) || {}).name); return; }
+    if (tool === 'line') {
+      if (riverMode === 'auto') {
+        if (!inside || !land[yi * W + xi]) return toast('Click on land to trace a river');
+        const rPts = VMGen.traceRiverFrom(mxp, myp, elevL, land, sdfArr, S.lines, W, H, EW, EH);
+        if (rPts.length > 2) { const b = snap(), id = 'l' + S.seq++, cnt = S.lines.length + 1; S.lines.push({id, kind:'river', name:`River ${cnt}`, width:0.75, pts:rPts}); sel = {t:'line', id}; pushJson(b); panel(); ask(); }
+        return;
+      }
+      drawing = {pts:[[mxp, myp]], sx:p}; mode = 'line'; return;
+    }
+    if (tool === 'road') {
+      const sn = roadSnap ? VMStreets.snapToRoads(mxp, myp, S.roads, 10 / k) : {x:mxp, y:myp};
+      if (roadMode === 'free') { roadDraw = {pts:[[sn.x, sn.y]]}; mode = 'roadFree'; return; }
+      if (!roadDraw) roadDraw = {pts:[[sn.x, sn.y]]}; else roadDraw.pts.push([sn.x, sn.y]);
+      askO(); return;
+    }
+    if (tool === 'poly') {
+      if (polyMode === 'airport') {
+        if (!inside || !land[yi * W + xi]) return toast('Click on land to place an airport');
+        const b = snap(), ap = VMStreets.generateAirport({cx:mxp, cy:myp, cityName:'Vennsa', land, sdfBil, elevL, EW, EH, W, H, seed:genOpts.seed, findSite:false});
+        S.parks.push(...ap.parks); markRoads(); pushJson(b); panel(); toast('Airport placed'); return;
+      }
+      if (!polyDraw) polyDraw = {pts:[[mxp, myp]]}; else polyDraw.pts.push([mxp, myp]);
+      askO(); return;
+    }
+    if (tool === 'city') {
+      if (!inside) return;
+      const b = snap(), id = 'c' + S.seq++, nm = pending ? pending[0] : 'New place', kd = pending ? pending[1] : cityKind;
+      const nc = {id, name:nm, kind:kd, x:+mxp.toFixed(1), y:+myp.toFixed(1), style:cityStyle, notes:''};
+      S.cities.push(nc); pending = null; sel = {t:'city', id};
+      if (cityMode === 'grow') { runGrowCity(nc.x, nc.y, nc.name, cityStyle, citySize, 'full', true, nc); panel(); return; }
+      pushJson(b); panel(); opts(); ask(); if (nm === 'New place') focusName(); return;
+    }
+    if (tool === 'label') { if (!inside) return; const b = snap(), id = 't' + S.seq++; S.labels.push({id, text:'New label', style:labelStyle, size:labelStyle === 'region' ? 16 : 14, x:+mxp.toFixed(1), y:+myp.toFixed(1)}); sel = {t:'label', id}; pushJson(b); panel(); ask(); focusName(); return; }
+    if (tool === 'select') {
+      const curIt = findSel();
+      if (curIt && ['road','line','park','district'].includes(curIt[0])) {
+        const [st, obj] = curIt, ptsA = obj.pts, closed = (st === 'park' || st === 'district'), minPts = closed ? 3 : 2;
+        for (let i = 0; i < ptsA.length; i++) {
+          if (Math.hypot(p[0] - (px + ptsA[i][0] * k), p[1] - (py + ptsA[i][1] * k)) < 9) {
+            if ((e.altKey || e.button === 2) && ptsA.length > minPts) {
+              const b = snap(); ptsA.splice(i, 1); selVi = -1;
+              if (st === 'road' || st === 'park' || st === 'district') { if (st === 'district') reliefCalc(); markRoads(); }
+              pushJson(b); panel(); ask(); return;
+            }
+            selVi = i; drag = {st, obj, vi:i, b:snap(), moved:false}; mode = 'dragPt'; panel(); askO(); return;
+          }
+        }
+        const segN = closed ? ptsA.length : ptsA.length - 1;
+        for (let i = 0; i < segN; i++) {
+          const a = ptsA[i], b = ptsA[(i + 1) % ptsA.length], mx = px + (a[0] + b[0]) * 0.5 * k, my = py + (a[1] + b[1]) * 0.5 * k;
+          if (Math.hypot(p[0] - mx, p[1] - my) < 8) {
+            const bSnap = snap(), np = [+((a[0] + b[0]) * 0.5).toFixed(2), +((a[1] + b[1]) * 0.5).toFixed(2)];
+            ptsA.splice(i + 1, 0, np); selVi = i + 1;
+            drag = {st, obj, vi:i + 1, b:bSnap, moved:true}; mode = 'dragPt'; askO(); return;
+          }
+        }
+      }
+      if (e.button === 2) { mode = 'pan'; last2 = p; stage.style.cursor = 'grabbing'; return; }
+      const h = hit(...p); sel = h; selVi = -1; panel(); ask();
+      if (h && (h.t === 'city' || h.t === 'label')) { const o = findSel()[1]; drag = {o, b:snap(), dx:mxp - o.x, dy:myp - o.y, moved:false}; mode = 'drag'; }
+      else if (!h) { mode = 'pan'; last2 = p; }
+    }
+  });
+
+  cv.addEventListener('dblclick', () => {
+    if (tool === 'road' && roadMode === 'poly' && roadDraw) finishRoad();
+    if (tool === 'poly' && polyDraw) finishPoly();
+  });
+
+  cv.addEventListener('pointermove', e => {
+    const p = rel(e); mouse = p; if (pts.has(e.pointerId)) pts.set(e.pointerId, p);
+    const [mxp, myp] = toMap(...p); readout(mxp, myp);
+    if (mode === 'pinch' && pts.size === 2) { const [a,b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; px += m[0] - pinch.m[0]; py += m[1] - pinch.m[1]; zoomAt(d / pinch.d, m[0], m[1]); pinch = {d, m}; return; }
+    if (mode === 'pan') { moved = true; interact(); px += p[0] - last2[0]; py += p[1] - last2[1]; last2 = p; ask(); return; }
+    if (mode === 'paint') { const [lx,ly] = last2, dist = Math.hypot(mxp - lx, myp - ly), step = Math.max(.5, brush * .35), n = Math.ceil(dist / step); for (let i = 1; i <= n; i++) disc(lx + (mxp - lx) * i / n, ly + (myp - ly) * i / n, brush); last2 = [mxp, myp]; return; }
+    if (mode === 'smudge') { smudgeDisc(mxp, myp, brush, mxp - last2[0], myp - last2[1]); last2 = [mxp, myp]; return; }
+    if (mode === 'scatter') { const [lx,ly] = last2, dist = Math.hypot(mxp - lx, myp - ly), step = Math.max(1, brush * .45), n = Math.ceil(dist / step); for (let i = 1; i <= n; i++) scatterDisc(lx + (mxp - lx) * i / n, ly + (myp - ly) * i / n, brush); last2 = [mxp, myp]; return; }
+    if (mode === 'sculpt') { const [lx,ly] = last2, dist = Math.hypot(mxp - lx, myp - ly), step = Math.max(1, brush * .4), n = Math.ceil(dist / step); for (let i = 1; i <= n; i++) sculptDisc(lx + (mxp - lx) * i / n, ly + (myp - ly) * i / n, brush); last2 = [mxp, myp]; return; }
+    if (mode === 'climate') { const [lx,ly] = last2, dist = Math.hypot(mxp - lx, myp - ly), step = Math.max(1, brush * .4), n = Math.ceil(dist / step); for (let i = 1; i <= n; i++) climateDisc(lx + (mxp - lx) * i / n, ly + (myp - ly) * i / n, brush); last2 = [mxp, myp]; return; }
+    if (mode === 'ridgeLine' && ridgeDraw) { const l = ridgeDraw.pts[ridgeDraw.pts.length - 1]; if (Math.hypot(mxp - l[0], myp - l[1]) * k > 4) ridgeDraw.pts.push([mxp, myp]); askO(); return; }
+    if (mode === 'gradient' && gradDrag) { gradDrag.x1 = mxp; gradDrag.y1 = myp; askO(); return; }
+    if (mode === 'lasso') { const l = lasso[lasso.length - 1]; if (Math.hypot(mxp - l[0], myp - l[1]) * k > 3) lasso.push([mxp, myp]); askO(); return; }
+    if (mode === 'line') { const l = drawing.pts[drawing.pts.length - 1]; if (Math.hypot(mxp - l[0], myp - l[1]) * k > 3) drawing.pts.push([mxp, myp]); askO(); return; }
+    if (mode === 'roadFree' && roadDraw) { const l = roadDraw.pts[roadDraw.pts.length - 1]; if (Math.hypot(mxp - l[0], myp - l[1]) * k > 4) roadDraw.pts.push([mxp, myp]); askO(); return; }
+    if (mode === 'drag') { drag.o.x = +(mxp - drag.dx).toFixed(1); drag.o.y = +(myp - drag.dy).toFixed(1); drag.moved = true; askO(); return; }
+    if (mode === 'dragPt') {
+      drag.obj.pts[drag.vi] = [+mxp.toFixed(2), +myp.toFixed(2)]; drag.moved = true;
+      if (drag.st === 'road' || drag.st === 'park' || drag.st === 'district') { if (drag.st === 'district') reliefCalc(); markRoads(); } else ask();
+      return;
+    }
+    if (tool === 'road') {
+      const sn = roadSnap ? VMStreets.snapToRoads(mxp, myp, S.roads, 10 / k) : {snapped:false};
+      snapPt = sn.snapped ? [sn.x, sn.y] : null; askO(); return;
+    }
+    if (['brush','erase','blend','scatter','sculpt','climate','coast','poly'].includes(tool)) askO();
+  });
+
+  function up(e) {
+    pts.delete(e.pointerId);
+    if (mode === 'pinch') { if (pts.size < 2) mode = null; return; }
+    if (mode === 'paint') end();
+    if (mode === 'smudge' || mode === 'scatter' || mode === 'climate') endVar();
+    if (mode === 'sculpt') {
+      endVar();
+      if (liveClimate) { VMGen.simulateClimate(elevL, moistL, landHalf, EW, EH, {windAngleDeg:S.env.wind, raininess:S.env.rain, rainShadow:S.env.shadow}); envDirty = true; ask(); }
+    }
+    if (mode === 'ridgeLine') {
+      const rd = ridgeDraw; ridgeDraw = null;
+      if (rd && rd.pts.length > 1) {
+        const b = snapBuf();
+        if (sculptMode === 'valleyLine') VMGen.sculptValleyLine(elevL, landHalf, EW, EH, rd.pts, {radius:brush, depth:sculptStr * 3.2});
+        else VMGen.sculptRidgeLine(elevL, landHalf, EW, EH, rd.pts, {radius:brush, height:sculptStr * 3.8, jaggedness:genOpts.jag, seed:genOpts.seed});
+        if (liveClimate) VMGen.simulateClimate(elevL, moistL, landHalf, EW, EH, {windAngleDeg:S.env.wind, raininess:S.env.rain, rainShadow:S.env.shadow});
+        envDirty = true; pushFullBuf(b); ask();
+      }
+      askO();
+    }
+    if (mode === 'gradient') { const g = gradDrag; gradDrag = null; if (g) applyGradient(g.x0, g.y0, g.x1, g.y1); ask(); }
+    if (mode === 'lasso') { const l = lasso; lasso = null; if (l && l.length > 2) fillPoly(l); ask(); }
+    if (mode === 'line') { const d = drawing; drawing = null; if (d && d.pts.length > 1) { const sp = simplify(d.pts, Math.max(.35, 1.2 / k)).map(([x,y]) => [+x.toFixed(1), +y.toFixed(1)]); if (sp.length > 1) { const b = snap(), id = 'l' + S.seq++, cnt = S.lines.filter(l => l.kind === lineKind).length + 1; S.lines.push({id, kind:lineKind, name:`${LK[lineKind][0]} ${cnt}`, width:LK[lineKind][1], pts:sp}); sel = {t:'line', id}; pushJson(b); panel(); } } ask(); }
+    if (mode === 'roadFree') finishRoad();
+    if (mode === 'drag' || mode === 'dragPt') { if (drag.moved) { pushJson(drag.b); panel(); } drag = null; }
+    if (mode === 'pan') stage.style.cursor = tool === 'pan' || space ? 'grab' : tool === 'select' ? 'default' : 'crosshair';
+    mode = null;
+  }
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.addEventListener('pointerleave', () => { mouse = null; snapPt = null; ask(); });
+  cv.addEventListener('contextmenu', e => e.preventDefault());
+  cv.addEventListener('wheel', e => {
+    e.preventDefault(); const p = rel(e), f = e.deltaMode === 1 ? 16 : 1;
+    if (e.shiftKey) { px -= (e.deltaX || e.deltaY) * f; ask(); return; }
+    if (e.deltaX) { px -= e.deltaX * f; ask(); }
+    if (e.deltaY) zoomAt(Math.exp(-e.deltaY * f * (e.ctrlKey ? .01 : .0016)), p[0], p[1]);
+  }, {passive:false});
+
+  function readout(x, y) {
+    const xi = Math.floor(x), yi = Math.floor(y), r = $('#read');
+    if (xi < 0 || yi < 0 || xi >= W || yi >= H) { r.textContent = ''; return; }
+    const i = yi * W + xi;
+    if (!land[i]) { r.textContent = `Sea · ${geo(x, y)}`; return; }
+    const p = P(prov[i]), t = T(terr[i]);
+    const ei = Math.min(EH - 1, yi >> 1) * EW + Math.min(EW - 1, xi >> 1);
+    const elM = Math.round(((elevL[ei] - 128) / 127) * 3200);
+    r.textContent = `${p ? p.name : 'No province'} · ${t ? t.name : 'Unpainted'} · ${elM} m · ${geo(x, y)}`;
+  }
+  $('#zin').onclick = () => zoomAt(1.4, cw / 2, ch / 2); $('#zout').onclick = () => zoomAt(1 / 1.4, cw / 2, ch / 2); $('#zfit').onclick = () => { fit(); moved = false; };
+  $('#undo').onclick = doUndo; $('#redo').onclick = doRedo;
+  window.addEventListener('keydown', e => {
+    const typing = e.target.matches('input,textarea,select');
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); e.shiftKey ? doRedo() : doUndo(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y' && !typing) { e.preventDefault(); doRedo(); return; }
+    if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === ' ') { e.preventDefault(); if (!space) { space = true; stage.style.cursor = 'grab'; } return; }
+    if (e.key === 'Enter' && tool === 'road' && roadDraw) { e.preventDefault(); finishRoad(); return; }
+    if (e.key === 'Enter' && tool === 'poly' && polyDraw) { e.preventDefault(); finishPoly(); return; }
+    const m = {v:'select',h:'pan',l:'lasso',b:'brush',s:'scatter',d:'gradient',e:'erase',g:'blend',f:'fill',i:'pick',u:'sculpt',m:'climate',w:'coast',r:'line',k:'road',p:'poly',c:'city',t:'label'}[e.key.toLowerCase()];
+    if (m) { setTool(m); return; }
+    if (e.key === '[') { brush = Math.max(1, brush - 2); opts(); ask(); } if (e.key === ']') { brush = Math.min(70, brush + 2); opts(); ask(); }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { e.preventDefault(); delSel(); }
+    if (e.key === 'Escape') { lasso = null; drawing = null; roadDraw = null; polyDraw = null; ridgeDraw = null; gradDrag = null; pending = null; sel = null; selVi = -1; panel(); opts(); ask(); }
+  });
+  window.addEventListener('keyup', e => { if (e.key === ' ') { space = false; setTool(tool); } });
+  function focusName() { setTimeout(() => { const sn = $('#sn'); if (sn) { sn.focus(); sn.select(); } }, 60); }
+  let toastT = 0; function toast(s) { const t = $('#toast'); t.textContent = s; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2200); }
+
+  /* ---------- import / export ---------- */
+  function importText(txt) { let o; try { o = JSON.parse(txt); } catch (e) { return toast('That isn’t a valid map file'); } const b = snapBuf(); try { load(o); } catch (e) { return toast(e.message || 'Couldn’t read that map'); } pushFullBuf(b); }
+  $('#file').onchange = e => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => importText(r.result); r.readAsText(f); e.target.value = ''; };
+  function fallback(html) { tab !== 'view' && setTab('view'); const io = $('#io'); if (io) io.innerHTML = html; }
+  function saveLink(name, blob) { const a = document.createElement('a'), u = URL.createObjectURL(blob); a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000); toast('Downloaded ' + name); }
+  async function exportJson() {
+    const s = JSON.stringify(serial());
+    if (!window.claude) { saveLink('vennsa-map.json', new Blob([s], {type:'application/json'})); return; }
+    if (downloads) { try { await downloads.save({filename:'vennsa-map.json', data:s}); toast('Map file saved'); return; } catch (e) { if (e && e.code === 'declined') return; } }
+    fallback(`<p class="note">Copy this text and keep it somewhere safe; paste it back with “Paste map data”.</p><textarea class="io" readonly id="jo"></textarea><div class="row2"><button class="btn" id="cpy">Copy</button></div>`);
+    $('#jo').value = s; $('#cpy').onclick = async () => { try { await navigator.clipboard.writeText(s); toast('Copied'); } catch (e) { $('#jo').select(); toast('Press Ctrl+C to copy'); } };
+  }
+  function renderExport() {
+    const mx = PT ? Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), gl.getParameter(gl.MAX_VIEWPORT_DIMS)[0]) : 0, s = Math.max(1, Math.min(3, Math.floor(mx / W))), c = exportGL(s), x = c.getContext('2d');
+    const t = {x:0, y:0, k:s}; drawInset(x, t); drawVectors(x, t, false);
+    const f = s / 2, EW2 = W * 2, EH2 = H * 2; x.save(); x.scale(f, f);
+    x.textAlign = 'left'; x.textBaseline = 'top'; x.fillStyle = '#fff'; x.font = `700 ${42}px "Barlow Condensed",Barlow,sans-serif`;
+    if ('letterSpacing' in x) x.letterSpacing = '4px'; x.fillText((S.title || '').toUpperCase(), 28, 26); if ('letterSpacing' in x) x.letterSpacing = '0px';
+    x.font = '500 20px Barlow,sans-serif'; x.fillStyle = '#b9c6d2'; x.fillText(V.provFill && S.provinces.length ? `${S.provinces.length} provinces` : `${V.mode.toUpperCase()} view`, 30, 76);
+    let sy = EH2 - 44;
+    if (V.terrain && V.mode === 'sat') {
+      const used = S.terrains.filter(o => (stat.t[o.id] || 0) > 1);
+      if (used.length) {
+        const x0 = EW2 - 400, y0 = EH2 - 36 - used.length * 30; sy = y0 - 90;
+        x.fillStyle = 'rgba(6,10,16,.66)'; x.fillRect(x0 - 16, y0 - 46, 384, used.length * 30 + 62);
+        x.fillStyle = '#fff'; x.font = '700 20px Barlow Condensed,Barlow,sans-serif'; x.fillText('TERRAIN', x0, y0 - 36);
+        used.forEach((o, i) => { x.fillStyle = o.color; x.fillRect(x0, y0 + i * 30, 26, 20); x.strokeStyle = 'rgba(255,255,255,.5)'; x.lineWidth = 1; x.strokeRect(x0 + .5, y0 + i * 30 + .5, 25, 19); x.fillStyle = '#fff'; x.font = '500 18px Barlow,sans-serif'; x.fillText(o.name, x0 + 38, y0 + i * 30); });
+      }
+    }
+    scaleBar(x, {x:0, y:0, k:2}, EW2 - 400, sy, 1.6); x.restore(); return c;
+  }
+  function exportPng() {
+    const c = renderExport(); c.toBlob(async b => {
+      if (!b) return toast('Couldn’t create the image');
+      if (!window.claude) { saveLink('vennsa-map.png', b); return; }
+      if (downloads) { try { await downloads.save({filename:'vennsa-map.png', data:b}); toast('Image saved'); return; } catch (e) { if (e && e.code === 'declined') return; } }
+      const u = URL.createObjectURL(b); fallback(`<p class="note">Right-click (or long-press) the image to save it.</p><img src="${u}" alt="Exported map of Vennsa" style="width:100%;border-radius:8px;border:1px solid var(--line)">`);
+    }, 'image/png');
+  }
+
+  /* ---------- start ---------- */
+  colors(); reliefCalc(); terrDirty = false; raster(); stats(); panel(); setTool('lasso'); btns();
+  try { const l = JSON.parse(localStorage.getItem(KEY) || 'null'); if (l) { const m = JSON.parse(l.meta); load({...m, prov:l.pr, terr:l.te, blend:l.bl, land:l.ln || '', envPng:l.envPng || ''}, true); } } catch (e) {}
+  postState(); connect();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(ask);
+})();

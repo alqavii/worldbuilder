@@ -100,6 +100,8 @@ select.f{width:100%;background:#0b141c;border:1px solid var(--line);border-radiu
 /* forces planner */
 #s-fo h3{margin:14px 0 6px;font:600 12px/1.2 Barlow,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 #s-fo h3 span{color:var(--ink)}
+.note.warn{color:#ffb347}
+#foLink{font-size:12px;color:var(--muted)}#foLinkNote:empty{display:none}
 input.f{width:100%;background:#0b141c;border:1px solid var(--line);border-radius:8px;padding:7px 9px;margin-top:6px}
 #foScen{margin-top:0}
 .btn:disabled{opacity:.45;cursor:default}
@@ -214,6 +216,7 @@ details{margin-top:12px}summary{cursor:pointer;font:600 12px/1.2 Barlow,sans-ser
       <label class="ck"><input type="checkbox" id="o-labels"> Map labels</label>
       <label class="ck"><input type="checkbox" id="o-provnames"> Province names</label>
       <label class="ck"><input type="checkbox" id="o-borders"> Province borders</label>
+      <label class="ck"><input type="checkbox" id="o-roads"> Streets &amp; roads</label>
       <label class="ck"><input type="checkbox" id="o-provfill"> Province colours</label>
       <p class="note" id="areaNote"></p>
     </section>
@@ -255,7 +258,8 @@ details{margin-top:12px}summary{cursor:pointer;font:600 12px/1.2 Barlow,sans-ser
         <h3>Scenario</h3>
         <select class="f" id="foScen" aria-label="Scenario"></select>
         <input class="f" id="foName" aria-label="Scenario name" maxlength="60">
-        <div class="row" style="margin-top:6px"><button class="btn" id="foNew">New</button><button class="btn" id="foCopy">Copy</button><button class="btn" id="foDel">Delete</button></div>
+        <div class="row" style="margin-top:6px"><button class="btn" id="foNew">New</button><button class="btn" id="foCopy">Copy</button><button class="btn" id="foDel">Delete</button><button class="btn" id="foShare" title="Copy a link that adds a copy of this scenario for whoever opens it">Share link</button></div>
+        <input class="f" id="foLink" readonly hidden aria-label="Share link"><p class="note warn" id="foLinkNote"></p>
         <select class="f" id="foPreset" aria-label="Load a preset"></select>
         <h3>Add a unit</h3>
         <div class="ctys" id="foCty" role="group" aria-label="Country"></div>
@@ -269,7 +273,11 @@ details{margin-top:12px}summary{cursor:pointer;font:600 12px/1.2 Barlow,sans-ser
         <label class="ck" style="margin-top:6px"><input type="checkbox" id="foBases"> Show known bases</label>
         <h3>Deployed <span id="foCount"></span></h3>
         <ul class="lst" id="foDep"></ul>
-        <details><summary>Sides</summary><div id="foSides"></div><p class="note">Units on different sides (other than Neutral) are treated as hostile for the “can hit” checks.</p></details>
+        <details><summary>Sides</summary><div id="foSides"></div><p class="note">Sides are set per scenario. Units on different sides (other than Neutral) are treated as hostile for the “can hit” checks.</p></details>
+        <details id="foBak"><summary>Files and backups</summary>
+          <div class="row" style="margin-top:6px"><button class="btn" id="foExport">Export all to a file</button><button class="btn" id="foImport">Import a file…</button><input type="file" id="foFile" accept=".json,application/json" hidden></div>
+          <p class="note">Scenarios live only in this browser, so clearing its site data deletes them: export a file now and then to keep a backup, or to share several at once. Importing adds the file’s scenarios as new ones; nothing already here is replaced.</p>
+        </details>
         <p class="note">Aircraft rings are drawn from their base: combat radius (out and back), strike reach (radius plus their longest stand-off weapon) and, with a friendly tanker in range, reach after refuelling at the tanker’s orbit. Ships, subs and batteries show each weapon’s range. Real-world figures are open-source, unclassified approximations; “est.” marks estimates.</p>
       </div>
     </section>
@@ -315,7 +323,7 @@ const zoomFor=(r,kmpx)=>Math.log2(40075*Math.cos(rad(G[r].lat))/(512*kmpx*dprNow
 
 /* ---------- settings (kept in this browser) ---------- */
 const SKEY='vennsa-world-map-v1';
-const O=Object.assign({base:'satellite',grid:false,cities:true,labels:true,provnames:true,borders:true,provfill:false,fl:false,rg:false,mr:false,
+const O=Object.assign({base:'satellite',grid:false,cities:true,labels:true,provnames:true,borders:true,roads:true,provfill:false,fl:false,rg:false,mr:false,
   hubs:HUBS.map(h=>h.id),unit:'km',centre:null,from:'all',arms:ARMS.filter(a=>a.on).map(a=>a.id)},(()=>{try{return JSON.parse(localStorage.getItem(SKEY))||{}}catch(e){return{}}})());
 const saveO=()=>{try{localStorage.setItem(SKEY,JSON.stringify(O))}catch(e){}};
 
@@ -410,7 +418,7 @@ function onState(m){const first=!G;G=m.geo;HULL=m.hulls;ST=m.state;engOk=m.ok;li
   markers();refreshVectors();status();renderBase();
   if(first&&!O.centre&&map.getZoom()<2.5)map.easeTo({center:[kalon()[0],31],zoom:2.6,duration:1200})}
 
-const opts=()=>({borders:O.borders,provFill:O.provfill});
+const opts=()=>({borders:O.borders,provFill:O.provfill,style:O.base,roads:O.roads});
 function quad(a,b,lat0,lat1){const [sa,sb]=shown(a,b);return [[sa,lat1],[sb,lat1],[sb,lat0],[sa,lat0]]}
 async function drawSpan(r,a,b,lat0,lat1,kmpx,maxPx){const g=G[r],myT=mercY(lat1),myB=mercY(lat0),spanKm=(b-a)*KMDEG*Math.cos(rad(g.lat));
   let w=Math.max(8,Math.round(spanKm/kmpx)),h=Math.max(8,Math.round(w*(myT-myB)/rad(b-a)));const f=Math.min(1,maxPx/Math.max(w,h));w=Math.round(w*f);h=Math.round(h*f);
@@ -528,14 +536,14 @@ $('#mrFrom').onchange=e=>{O.from=e.target.value;saveO();drawArms()};
 
 /* ---------- panel wiring ---------- */
 function seg(){$$('#base button').forEach(b=>b.classList.toggle('on',b.dataset.b===O.base));$$('#rgUnit button').forEach(b=>b.classList.toggle('on',b.dataset.u===O.unit))}
-function sync(){for(const k of ['grid','cities','labels','provnames','borders','provfill'])$('#o-'+k).checked=!!O[k];
+function sync(){for(const k of ['grid','cities','labels','provnames','borders','roads','provfill'])$('#o-'+k).checked=!!O[k];
   for(const k of ['fl','rg','mr']){$('#t-'+k).checked=!!O[k];$('#s-'+k).classList.toggle('on',!!O[k])}$('#mrFrom').value=O.from;seg()}
 function refreshVectors(){drawHubs();drawRings();drawArms();if(window.forcesRefresh)forcesRefresh()}
 for(const k of ['cities','labels','provnames'])$('#o-'+k).onchange=e=>{O[k]=e.target.checked;saveO();applyVis()};
 $('#o-grid').onchange=e=>{O.grid=e.target.checked;saveO();drawGrid()};
-for(const k of ['borders','provfill'])$('#o-'+k).onchange=e=>{O[k]=e.target.checked;saveO();renderBase()};
+for(const k of ['borders','roads','provfill'])$('#o-'+k).onchange=e=>{O[k]=e.target.checked;saveO();renderBase()};
 for(const k of ['fl','rg','mr'])$('#t-'+k).onchange=e=>{O[k]=e.target.checked;saveO();sync();refreshVectors();if(O[k]&&k!=='rg'&&map.getZoom()>3)map.flyTo({center:[wrapLon(kalon()[0]),k==='fl'?38:30],zoom:k==='fl'?1.9:2.5,duration:1400})};
-$('#base').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.dataset.b===O.base)return;O.base=b.dataset.b;saveO();seg();ready=false;map.setStyle(STYLES[O.base])});
+$('#base').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.dataset.b===O.base)return;O.base=b.dataset.b;saveO();seg();ready=false;map.setStyle(STYLES[O.base]);renderBase()});
 function fitTo(pts){if(!pts.length)return;let r=pts[0][0],a=Infinity,b=-Infinity,c=Infinity,d=-Infinity;for(const p of pts){const l=r=near(p[0],r);a=Math.min(a,l);b=Math.max(b,l);c=Math.min(c,p[1]);d=Math.max(d,p[1])}
   const wide=innerWidth>820;map.fitBounds([[a,c],[b,d]],{padding:{top:60,bottom:60,left:60,right:wide?420:60},maxZoom:7,duration:1400})}
 const GO={vennsa:()=>G?fitTo([[regionBox('main').lon0,regionBox('main').lat0],[regionBox('main').lon1,regionBox('main').lat1]]):map.flyTo({center:[179.9,33.3],zoom:5}),
@@ -547,6 +555,6 @@ $('#ptog').onclick=()=>{const p=$('#panel'),c=p.classList.toggle('closed');$('#p
 sync();refreshVectors();drawGrid();status();
 </script>
 <script src="arsenal.js?v=1"></script>
-<script src="forces.js?v=1"></script>
+<script src="forces.js?v=6"></script>
 </body>
 </html>

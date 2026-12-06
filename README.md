@@ -33,9 +33,9 @@ The project needs the `KV_REST_API_URL` / `KV_REST_API_TOKEN` (Upstash for Redis
 
 Pushes to `main` deploy to production (pushes to `data` do not). `.vercelignore` keeps `vennsa/` out of CLI deploys, and `/scrapbook/` and `/vennsa/` redirect to `/`. The map editor stays at `/vennsa-map/`.
 
-To start the shared store over from `seed.json`, delete every `{sb}:*` key in the Redis database. The next visit re-seeds it.
+To start the shared store over from `seed.json`, delete every `{sb}:*` key in the Redis database (this also deletes the map, which lives under `{sb}:doc:maps/*`). The next visit re-seeds it.
 
-The map editor's data lives in the same store as `maps/vennsa` (the map's settings, cities, labels and rivers) plus `maps/vennsa-{prov,terr,blend}-<n>` (the painted layers in 200 KB chunks). The first time someone opens the editor and the store has no map yet, the copy saved in their browser is uploaded. After that, the store's copy wins unless a browser holds newer unsaved edits.
+The map editor's data lives in the same store as `maps/vennsa` (the map's settings, cities, labels and rivers) plus `maps/vennsa-{prov,terr,blend,vec,land}-<n>` (the painted layers, vector features and edited coastline in 200 KB chunks) and `maps/vennsa-env-0` / `maps/vennsa-env2-0` (the elevation and climate layers as PNGs). The first time someone opens the editor and the store has no map yet, the copy saved in their browser is uploaded. After that, the store's copy wins unless a browser holds newer unsaved edits.
 
 ### Version history
 
@@ -43,7 +43,7 @@ Before each new round of editing (at most one snapshot every 10 minutes, last 60
 
 ### GitHub backups & restoring from a backup
 
-An hourly scheduled job (`api/backup.js`) commits a snapshot of all pages, the page tree, and copies of uploaded images to the `data` branch whenever something has changed.
+An hourly scheduled job (`api/backup.js`) commits a snapshot of all pages, the page tree, the map (`data/maps/`), and copies of uploaded images to the `data` branch whenever something has changed.
 
 To enable backups, create a fine-grained GitHub token with **Contents: read and write** on `alqavii/worldbuilder`, add it to Vercel, and optionally run the first backup right away:
 

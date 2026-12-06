@@ -1,6 +1,7 @@
 /* Worldbuilder service worker: makes the site installable as an app and lets it open offline.
-   - Pages (Scrapbook, map editor, world map): network first, so every deploy shows up right away;
-     the last copy is used when offline or when the network takes more than 4 seconds.
+   - Pages (Scrapbook, map editor, world map) and the site's own scripts and styles: network first,
+     so every deploy shows up right away; the last copy is used when offline or when the network
+     takes more than 4 seconds.
    - /api/*: never touched. The pages keep their own copy on the device and sync when back online.
    - Images (/_blob/*, /images/*), fonts and script libraries: served from the cache, refreshed in the background.
    - World map tiles: cached as you look at them (the newest 1500 are kept). */
@@ -8,6 +9,7 @@ const V = 'wb-1';
 const SHELL = ['/', '/vennsa-map/', '/world-map/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/maskable-512.png'];
 const LIBS = /(^|\.)(fonts\.googleapis\.com|fonts\.gstatic\.com|cdn\.jsdelivr\.net|unpkg\.com)$/;
 const TILES = /(^|\.)(tiles\.openfreemap\.org|server\.arcgisonline\.com)$/;
+const CODE = /\.(js|mjs|css|html|json|webmanifest)$/;
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(V + '-pages').then(c => Promise.all(SHELL.map(u => c.add(new Request(u, { cache: 'reload' })).catch(() => {})))).then(() => self.skipWaiting()));
@@ -59,7 +61,7 @@ self.addEventListener('fetch', e => {
   if (u.origin === location.origin) {
     if (u.pathname.startsWith('/api/')) return;
     if (u.pathname.startsWith('/_blob/')) { e.respondWith(cacheFirst(req, V + '-img')); return; }
-    if (req.mode === 'navigate' || req.destination === 'document') { e.respondWith(networkFirst(req)); return; }
+    if (req.mode === 'navigate' || req.destination === 'document' || CODE.test(u.pathname)) { e.respondWith(networkFirst(req)); return; }
     e.respondWith(staleWhileRevalidate(req, V + '-static', 0, wait));
     return;
   }

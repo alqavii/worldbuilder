@@ -201,12 +201,12 @@ vec3 city(vec2 p,float pc,float D,vec3 tint,int uzone){
   vec3 ground=uzone==7?lawn:uzone==8?lawn:uzone==5?vec3(.48,.48,.46):uzone==4?vec3(.54,.53,.50):vec3(.42,.41,.39);
   vec3 roadCol=asph*(.94+.08*vn(P*.45));
   roadCol=mix(roadCol,side,swkC);
-  vec3 blkGround=ground*(.92+.12*h21(bi+cellId*7));
+  vec3 blkGround=ground*(.92+.12*h21(ivec2(bi)+cellId*7));
 
   /* Skip buildings on arterial boundary buffer so none are ever clipped */
   if(inArtBuf<.95){
     vec2 inner=bl-sw*.5,L=bp-sw;
-    ivec2 bid=bi+cellId*31;
+    ivec2 bid=ivec2(bi)+cellId*31;
     float bhHash=h21(bid+ivec2(19,73));
 
     if(uzone==7){
@@ -285,7 +285,7 @@ vec3 city(vec2 p,float pc,float D,vec3 tint,int uzone){
       /* Storage tank option */
       if(whHash>.78){
         float dTank=length(vec2(inner.x,ly)-wCtr)-min(wHs.x,wHs.y)*.65;
-        rc=cv(dTank,pxm);wRoof=vec3(.82,.83,.84)*(.94+.08*dot(normalize(vec2(inner.x,ly)-wCtr+1e-4),Ld));
+        rc=cv(dTank,pxm);wRoof=vec3(.82,.83,.84)*(.94+.08*dot(normalize(vec2(inner.x,ly)-wCtr+vec2(1e-4)),Ld));
       }
       blkGround=mix(apron,wRoof,rc);
     }else if(uzone==4){
@@ -326,7 +326,7 @@ vec3 city(vec2 p,float pc,float D,vec3 tint,int uzone){
       }else{
         float nx=uzone==3?3.:uzone==6?2.:3.,ny=uzone==3?3.:2.;
         vec2 ls=vec2(L.x/nx,L.y/ny),li=floor(clamp(inner,vec2(0.),L-.01)/ls),lp=inner-li*ls;
-        ivec2 lid=bid*ivec2(4,4)+ivec2(int(li));
+        ivec2 lid=bid*ivec2(4,4)+ivec2(li);
         float lh=h21(lid+ivec2(13,71)),lh2=h21(lid+ivec2(5,9));
         float mar=uzone==6?1.6:2.6;
         vec2 bHs=max(vec2(4.),ls*.5-mar);

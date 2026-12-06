@@ -397,6 +397,7 @@
     if (s === 'residential' || s === 'suburbs') return 7;
     if (s === 'civic') return 8;
     if (s === 'airport') return 9;
+    if (s === 'commercial') return 10;
     return 1;
   };
   function reliefCalc(R) {
@@ -860,12 +861,12 @@
       const isSel = live && sel && sel.t === 'infra' && sel.id === F.id;
       if (!isSel && placed.some(q => Math.hypot(q[0] - sx, q[1] - sy) < 22)) continue;
       placed.push([sx, sy]);
-      const col = meta.cat === 'air' ? '#2563eb' : meta.cat === 'rail' ? '#d1495b' : meta.cat === 'sea' ? '#0d9488' : '#64748b';
+      const col = meta.cat === 'air' ? '#2563eb' : meta.cat === 'rail' ? '#d1495b' : meta.cat === 'sea' ? '#0d9488' : meta.cat === 'civic' ? '#d97706' : meta.cat === 'ind' ? '#475569' : '#64748b';
       if (isSel) { c.fillStyle = 'rgba(255,214,102,.45)'; c.beginPath(); c.arc(sx, sy, 13, 0, 7); c.fill(); }
       c.fillStyle = col; c.strokeStyle = '#fff'; c.lineWidth = 1.6;
       c.beginPath(); c.roundRect(sx - 8, sy - 8, 16, 16, 4); c.fill(); c.stroke();
       c.fillStyle = '#fff'; c.font = '700 9.5px Barlow,sans-serif'; c.textAlign = 'center';
-      const glyph = meta.icon === 'plane' || meta.icon === 'jet' ? '✈' : meta.icon === 'train' || meta.icon === 'metro' || meta.icon === 'yard' ? '🚆' : meta.icon === 'anchor' || meta.icon === 'ferry' || meta.icon === 'naval' ? '⚓' : meta.icon === 'sail' ? '⛵' : '◆';
+      const glyph = meta.icon === 'plane' || meta.icon === 'jet' ? '✈' : meta.icon === 'train' || meta.icon === 'metro' || meta.icon === 'yard' ? '🚆' : meta.icon === 'anchor' || meta.icon === 'ferry' || meta.icon === 'naval' ? '⚓' : meta.icon === 'sail' ? '⛵' : meta.icon === 'mall' ? 'M' : meta.icon === 'stadium' ? 'S' : meta.icon === 'factory' ? 'W' : '◆';
       c.fillText(glyph, sx, sy + 0.5);
       if (t.k >= meta.minK * 1.6 && F.name) {
         c.font = '600 10.5px Barlow,sans-serif'; c.textAlign = 'left';
@@ -1859,7 +1860,7 @@
       for (const D of districts) {
         if (D.zone === 'airport') continue;
         const tid = (D.zone === 'cbd' || D.zone === 'historic') ? idDown : (D.zone === 'residential' || D.zone === 'civic') ? idSub : idUrb;
-        fillZone(D.pts, tid, D.zone === 'residential' || D.zone === 'civic');
+        fillZone(D.pts, tid, D.zone === 'residential' || D.zone === 'civic' || D.zone === 'commercial');
       }
     } else {
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
@@ -1898,6 +1899,7 @@
     if (res.infra) { S.infra = S.infra || []; S.infra.push(...res.infra); }
     if (targetCity) {
       targetCity.style = style; targetCity.radius = res.radius;
+      targetCity.subCenters = res.subCenters || [];
       targetCity.cfg = {
         cityPreset: genOpts.cityPreset, cityStyle: style, citySize: size, cityDetail: detail,
         irregularity: genOpts.irregularity, imperfection: genOpts.imperfection, density: genOpts.density,
@@ -1906,7 +1908,7 @@
     }
     if (paintTerr) paintCityFootprint(res.districts, cx, cy, res.radius, genOpts.seed);
     relCity({x:cx, y:cy}, Math.max(oldR, res.radius) * 1.6 + 3); markRoads(); pushFullBuf(before);
-    toast(`Generated ${res.districts ? res.districts.length : 0} districts & ${res.roads.length} streets`);
+    toast(`Generated ${res.districts ? res.districts.length : 0} districts, ${res.roads.length} connected streets & ${res.infra ? res.infra.length : 0} landmarks`);
   }
 
   function bindPanel() {
@@ -2291,6 +2293,15 @@
           res = VMStreets.generateDam({cx:mxp, cy:myp, angle:ang ?? 0, rivers:S.lines, seed:genOpts.seed + S.seq});
         } else if (infraType === 'lighthouse') {
           res = VMStreets.generateLighthouse({cx:mxp, cy:myp, sdfBil, seed:genOpts.seed + S.seq});
+        } else if (infraType === 'mall') {
+          if (!land[yi * W + xi]) return toast('Click on land to place a mall');
+          res = VMStreets.generateMall({cx:mxp, cy:myp, cityName:'Vennsa', angle:ang ?? 0, seed:genOpts.seed + S.seq});
+        } else if (infraType === 'stadium') {
+          if (!land[yi * W + xi]) return toast('Click on land to place a stadium');
+          res = VMStreets.generateStadium({cx:mxp, cy:myp, cityName:'Vennsa', angle:ang ?? 0, seed:genOpts.seed + S.seq});
+        } else if (infraType === 'ind_park') {
+          if (!land[yi * W + xi]) return toast('Click on land to place a logistics park');
+          res = VMStreets.generateIndustrialPark({cx:mxp, cy:myp, cityName:'Vennsa', angle:ang ?? 0, seed:genOpts.seed + S.seq});
         }
         S.parks.push(...(res.parks || [])); S.roads.push(...(res.roads || []));
         S.districts = (S.districts || []).concat(res.districts || []);

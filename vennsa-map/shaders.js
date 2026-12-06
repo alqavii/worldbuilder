@@ -176,6 +176,7 @@ vec3 city(vec2 p,float pc,float D,vec3 tint,int uzone){
   else if(uzone==5)avgCol=vec3(.52,.52,.51);
   else if(uzone==7)avgCol=mix(lawn,vec3(.44,.42,.38),.42+D*.2);
   else if(uzone==8)avgCol=mix(lawn,vec3(.56,.54,.49),.36);
+  else if(uzone==10)avgCol=vec3(.42,.42,.43);
   else avgCol=mix(vec3(.44,.43,.40),vec3(.36,.37,.39),D);
   avgCol*=.90+.16*vn(P*.008)+.06*vn(P*.03);
 
@@ -190,8 +191,8 @@ vec3 city(vec2 p,float pc,float D,vec3 tint,int uzone){
   float inArtBuf=cv(edgeDist-(artW+2.5),pxm);
 
   /* Block dimensions per zone */
-  vec2 bp=uzone==6?vec2(92.,112.):uzone==2?vec2(72.,86.):uzone==3?vec2(118.,126.):(uzone==4||uzone==5)?vec2(150.,110.):uzone==7?vec2(172.,76.):uzone==8?vec2(140.,120.):vec2(96.,124.);
-  float sw=uzone==6?18.:uzone==2?9.5:uzone==3?14.:(uzone==4||uzone==5)?16.:uzone==7?11.:uzone==8?12.:13.;
+  vec2 bp=uzone==6?vec2(92.,112.):uzone==2?vec2(72.,86.):uzone==3?vec2(118.,126.):(uzone==4||uzone==5)?vec2(150.,110.):uzone==7?vec2(172.,76.):uzone==8?vec2(140.,120.):uzone==10?vec2(125.,95.):vec2(96.,124.);
+  float sw=uzone==6?18.:uzone==2?9.5:uzone==3?14.:(uzone==4||uzone==5)?16.:uzone==7?11.:uzone==8?12.:uzone==10?15.:13.;
 
   vec2 bi=floor(q/bp),bl=q-bi*bp;
   float stD=min(min(bl.x,bp.x-bl.x),min(bl.y,bp.y-bl.y));
@@ -307,6 +308,22 @@ vec3 city(vec2 p,float pc,float D,vec3 tint,int uzone){
         vec2 wHs=L*.36;float rc=cv(boxD(inner,L*.5,wHs),pxm);
         blkGround=mix(conc,vec3(.60,.61,.63),rc);
       }
+    }else if(uzone==10){
+      /* Commercial / Retail & Malls: dark parking fields + bright retail pads */
+      float dPad=boxD(inner,L*.5,L*.5-3.);
+      vec3 lot=vec3(.27,.28,.30)*(.94+.08*vn(P*.3));
+      float stall=step(.72,fract(inner.x/5.5))*step(.15,fract(inner.y/12.))*step(fract(inner.y/12.),.85)*(1.-smoothstep(1.,3.5,pxm));
+      lot=mix(lot,vec3(.72,.72,.70),stall*.35);
+      vec2 rCtr=vec2(L.x*.5,L.y*(bhHash<.5?.34:.66)),rHs=vec2(L.x*.38,L.y*.22);
+      float dR=stD<sw*.5?1e3:boxD(inner,rCtr,rHs);
+      float rc=cv(dR,pxm);
+      float sh=cv(boxD(inner-Ld*4.5,rCtr,rHs),pxm)*(1.-rc);
+      lot*=1.-.38*sh;
+      vec3 rCol=mix(vec3(.74,.73,.71),vec3(.62,.64,.66),fract(bhHash*17.));
+      float sky=step(.84,fract((inner.x-rCtr.x)/12.))*(1.-smoothstep(1.,3.5,pxm));
+      rCol=mix(rCol,vec3(.52,.64,.74),sky*.4);
+      blkGround=mix(lot,rCol,rc*(1.-step(dPad,0.)*0.));
+      vec2 tc=crowns(P,.10*(1.-rc),pxm);blkGround=mix(blkGround,tree*tc.y,tc.x*.9);
     }else if(uzone==8){
       /* Civic / University Campus: formal lawns, paths, institutional halls */
       vec3 quad=lawn*(.93+.10*vn(P*.25));
@@ -533,7 +550,8 @@ vec3 landCol(vec2 p,float pc,float s){
   vec2 g=vec2(hx-h0.x,hy-h0.x)/e;
   float sl=length(g);
   float D=texture(uRelB,uv).b;
-  int uzone=int(texelFetch(uRelB,clamp(ivec2(p),ivec2(0),uMapI-1),0).a*255.+.5);
+  vec2 uj=(vec2(fbm(p*1.1,pc*1.1,4),fbm(p*1.1+vec2(17.3,-9.1),pc*1.1,4))-.5)*.65;
+  int uzone=int(texelFetch(uRelB,clamp(ivec2(p+uj),ivec2(0),uMapI-1),0).a*255.+.5);
   if(uzone<=0)uzone=1;
 
   if(uFlags.x>.5||uViewMode>2.5){
@@ -1044,8 +1062,106 @@ void main(){
     vec3 col=uViewMode>.5?vec3(.90,.88,.82):vec3(.68,.65,.58);
     float a=vCol.a*lod;o=vec4(col*a,a);return;
   }
-  /* building shadow (1) or building footprint/roof (2) */
-  float lod=1.-smoothstep(.10,.28,pc);
+  if(k==12){
+    /* Pitched / gabled roof house & rowhouse */
+    float lod=1.-smoothstep(.10,.24,pc);
+    if(lod<.02)discard;
+    if(uViewMode>.5){vec3 col=vec3(.87,.85,.82);float a=vCol.a*lod;o=vec4(col*a,a);return;}
+    float slope=vUV.y<.5?1.10:.84;
+    float ridge=1.-smoothstep(.0,.06,abs(vUV.y-.5));
+    float rim=1.-smoothstep(0.,.07,min(min(vUV.x,1.-vUV.x),min(vUV.y,1.-vUV.y)));
+    vec3 col=vCol.rgb*slope*(1.-.12*rim)*(1.-.10*ridge);
+    float a=vCol.a*lod;o=vec4(col*a,a);return;
+  }
+  if(k==13){
+    /* Skyscraper / high-rise glass tower crown */
+    float lod=1.-smoothstep(.35,.75,pc);
+    if(lod<.02)discard;
+    if(uViewMode>.5){vec3 col=vec3(.78,.80,.84);float a=vCol.a*lod;o=vec4(col*a,a);return;}
+    vec3 col=vCol.rgb;
+    float rim=1.-smoothstep(0.,.08,min(min(vUV.x,1.-vUV.x),min(vUV.y,1.-vUV.y)));
+    float core=step(.30,vUV.x)*step(vUV.x,.70)*step(.30,vUV.y)*step(vUV.y,.70);
+    float bev=smoothstep(.88,1.,1.-vUV.x)+smoothstep(.88,1.,1.-vUV.y);
+    col=mix(col,col*.76,core*.65);
+    col*=1.-.18*rim;
+    col+=vec3(.07)*clamp(bev,0.,1.)*(1.-smoothstep(.15,.4,pc));
+    float a=vCol.a*lod;o=vec4(col*a,a);return;
+  }
+  if(k==14){
+    /* Warehouse / distribution center */
+    float lod=1.-smoothstep(.30,.65,pc);
+    if(lod<.02)discard;
+    if(uViewMode>.5){vec3 col=vec3(.84,.83,.81);float a=vCol.a*lod;o=vec4(col*a,a);return;}
+    vec3 col=vCol.rgb;
+    float sky=step(.82,fract(vUV.x*8.))*step(.15,vUV.y)*step(vUV.y,.85)*(1.-smoothstep(.12,.35,pc));
+    float rib=step(.88,fract(vUV.y*14.))*(1.-smoothstep(.08,.25,pc));
+    col=mix(col,vec3(.56,.66,.74),sky*.55);
+    col*=1.-.08*rib;
+    float a=vCol.a*lod;o=vec4(col*a,a);return;
+  }
+  if(k==15){
+    /* Shopping mall / retail center with glass atrium spine */
+    float lod=1.-smoothstep(.32,.70,pc);
+    if(lod<.02)discard;
+    if(uViewMode>.5){vec3 col=vec3(.92,.86,.80);float a=vCol.a*lod;o=vec4(col*a,a);return;}
+    vec3 col=vCol.rgb;
+    float atr=1.-smoothstep(.10,.15,abs(vUV.y-.5));
+    float seam=step(.92,fract(vUV.x*5.))*(1.-smoothstep(.15,.4,pc));
+    col=mix(col,vec3(.44,.62,.74),atr*.72);
+    col*=1.-.10*seam;
+    float a=vCol.a*lod;o=vec4(col*a,a);return;
+  }
+  if(k==16){
+    /* Surface parking lot with white stall grids */
+    float lod=1.-smoothstep(.25,.55,pc);
+    if(lod<.02)discard;
+    if(uViewMode>.5){vec3 col=vec3(.88,.88,.86);float a=vCol.a*lod;o=vec4(col*a,a);return;}
+    vec3 col=vec3(.25,.26,.28);
+    if(pc<.14){
+      float sx=step(.88,fract(vUV.x*16.));
+      float sy=step(.18,fract(vUV.y*6.))*step(fract(vUV.y*6.),.82);
+      col=mix(col,vec3(.78,.78,.76),sx*sy*.55*(1.-smoothstep(.06,.14,pc)));
+    }
+    float a=vCol.a*lod;o=vec4(col*a,a);return;
+  }
+  if(k==17){
+    /* Stadium / sports arena */
+    float lod=1.-smoothstep(.55,1.2,pc);
+    if(lod<.02)discard;
+    vec2 d=(vUV-.5)*2.;
+    float er=length(d);
+    if(er>1.)discard;
+    if(uViewMode>.5){vec3 col=er>.52?vec3(.78,.80,.82):vec3(.70,.86,.66);float a=vCol.a*lod;o=vec4(col*a,a);return;}
+    vec3 col;
+    if(er>.62){
+      float ang=atan(d.y,d.x);
+      float rib=step(.84,fract(ang*4.5));
+      col=mix(vec3(.78,.79,.81),vec3(.62,.64,.67),rib*.45);
+    }else if(er>.48){
+      col=vec3(.42,.44,.48);
+    }else{
+      float st=step(.5,fract(vUV.x*14.));
+      col=mix(vec3(.20,.48,.20),vec3(.24,.54,.23),st);
+      float mid=1.-smoothstep(.01,.025,abs(vUV.x-.5));
+      col=mix(col,vec3(.92,.92,.90),mid*.75);
+    }
+    float a=vCol.a*lod;o=vec4(col*a,a);return;
+  }
+  if(k==18){
+    /* Cylindrical storage silo / tank */
+    float lod=1.-smoothstep(.20,.45,pc);
+    if(lod<.02)discard;
+    vec2 d=(vUV-.5)*2.;
+    float cr=length(d);
+    if(cr>1.)discard;
+    if(uViewMode>.5){vec3 col=vec3(.82,.83,.84);float a=vCol.a*lod;o=vec4(col*a,a);return;}
+    float lit=.92+.14*dot(normalize(d+vec2(1e-4)),vec2(-.7,-.7));
+    float rim=1.-smoothstep(.82,1.,cr);
+    vec3 col=vCol.rgb*lit*(.88+.12*rim);
+    float a=vCol.a*lod;o=vec4(col*a,a);return;
+  }
+  /* building shadow (1) or mid-rise apartment/office building (2) */
+  float lod=1.-smoothstep(.16,.42,pc);
   if(lod<.02)discard;
   if(k==1){
     if(uViewMode>.5&&uViewMode<1.5||uViewMode>2.5)discard;
@@ -1056,6 +1172,8 @@ void main(){
   vec3 col=uViewMode>.5?vec3(.85,.83,.79):vCol.rgb;
   if(uViewMode<=.5){
     float rim=1.-smoothstep(0.,.09,min(min(vUV.x,1.-vUV.x),min(vUV.y,1.-vUV.y)));
+    float hvac=step(.35,vUV.x)*step(vUV.x,.58)*step(.35,vUV.y)*step(vUV.y,.58)*(1.-smoothstep(.06,.12,pc));
+    col=mix(col,col*.82,hvac*.55);
     col*=1.-.14*rim;
   }
   float a=vCol.a*lod;

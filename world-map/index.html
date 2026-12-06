@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Vennsa on the world map</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0c1229">
+<link rel="icon" href="/icons/favicon-64.png" type="image/png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<script>/* installable app: offline worker; inside the installed app, links between the pages stay in the app window */
+if('serviceWorker'in navigator&&(location.protocol==='https:'||location.hostname==='localhost')&&self===top)addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
+if(matchMedia('(display-mode: standalone)').matches)document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[target="_blank"]');if(a&&a.origin===location.origin)a.removeAttribute('target')},true);</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;1,500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css">
@@ -95,6 +102,7 @@ select.f{width:100%;background:#0b141c;border:1px solid var(--line);border-radiu
   #panel.closed #body,#panel.closed #live{display:none}
   #ptog{display:inline-block}
 }
+.apponly{display:none!important}@media (display-mode:standalone){.apponly{display:inline!important}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -105,6 +113,7 @@ select.f{width:100%;background:#0b141c;border:1px solid var(--line);border-radiu
   <header>
     <h1>Vennsa <span>world map</span></h1>
     <button class="btn" id="ptog" aria-expanded="true" aria-controls="body">Hide</button>
+    <a class="apponly" href="/" title="Back to the Scrapbook">Scrapbook</a>
     <a href="/vennsa-map/" target="_blank" rel="noopener" title="Open the map editor in a new tab; this map follows your edits">Map editor ↗</a>
   </header>
   <div id="live" role="status"><i></i><span>Starting the map renderer…</span></div>

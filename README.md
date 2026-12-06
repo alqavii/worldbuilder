@@ -12,9 +12,18 @@ vennsa + zaraya
 | `scripts/restore-backup.mjs` | Loads a `data` branch backup back into the shared store (and re-uploads any missing images). |
 | `vennsa-map/` | The Vennsa map editor: provinces, terrain and topography, rivers, cities and labels on Vennsa's coastline, with Harper Island as an inset. It renders on the GPU (WebGL2), so it stays sharp at any zoom. Open it at `/vennsa-map/`. Like the Scrapbook, it saves to the shared store (`maps/vennsa*` documents), so everyone edits the same map and sees each other's saves within a few seconds; it also keeps a copy in the browser. **Download map file** still works as a manual backup. |
 | `world-map/` | Vennsa on a real 3D globe (MapLibre), at the lore's coordinates: the mainland at 33.27°N 179°55′E and Harper Island at 23.48°N 143°53′E. Open it at `/world-map/`. It draws the terrain with the map editor's own renderer (it loads `/vennsa-map/?render=1` hidden and asks it for pictures), so it updates live as the map is edited. Toggles: flight paths from Kalon City to 15 hubs plus Port Veridia, with great-circle routes and times; distance rings (km or flight hours) around Kalon City or any point you pick; and military reach rings for Vennsan missiles from *Refits, Upgrades and Indigenous Systems*. |
+| `manifest.webmanifest`, `sw.js`, `icons/` | Makes the whole site an installable app (Android, desktop Chrome or Edge, iPhone via Add to Home Screen): the app manifest with shortcuts to the map editor and world map, the offline service worker, and the icons (Vennsa's coastline). |
 | `vennsa/` | The Vennsa notes as Markdown, converted from OneNote (source material; not deployed). |
 
 Zaraya's OneNote section had no content yet, so there's no `zaraya/` folder.
+
+## Installing it as an app (Android)
+
+Open https://worldbuilder-zeta.vercel.app in Chrome on the phone, then tap **⋮ → Install app** (on some phones it says **Add to Home screen → Install**). Worldbuilder then appears in the app drawer and on the home screen. It opens full screen on the Scrapbook, with no browser bar, and shows up as its own app in recent apps. Long-press the icon for shortcuts straight to the **Map editor** and the **World map**. Inside the app, links between the three pages stay in the app window, and the map editor and world map get a **Scrapbook** button to go back.
+
+Offline: the Scrapbook, map editor and world map open from the phone's cache. Edits are saved on the device and sync when the connection is back. Images you have viewed before stay available, and so do world map tiles you have looked at.
+
+How it updates: `sw.js` loads pages network-first (falling back to the cache when offline or after 4 seconds), so a deploy shows up on the next launch. It never touches `/api/*`. To force everyone to drop the old cached files, change `V` at the top of `sw.js`.
 
 ## Deploying (Vercel)
 

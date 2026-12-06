@@ -8,7 +8,7 @@ vennsa + zaraya
 |---|---|
 | `index.html` | The Scrapbook web app (the whole site): tabs you can drag to reorder and nest into sections, rich text or Markdown editing, images, checklists and timelines. |
 | `seed.json`, `images/` | The Vennsa notes in Scrapbook form. The shared store is filled from `seed.json` the first time anyone opens the site. |
-| `api/`, `lib/` | The shared store and backups: `api/db.js` (pages, the page tree, scrapbook list, and per-page version history in Upstash Redis), `api/upload.js` (images into Vercel Blob), `api/blob.js` (serves `/_blob/<id>`), `api/asset.js` (restores image id → URL mappings), and `api/backup.js` (hourly GitHub backup to the `data` branch, plus `GET /api/backup` backup health). |
+| `api/`, `lib/` | The shared store and backups: `api/db.js` (pages, the page tree, scrapbook list, and per-page version history in Upstash Redis), `api/upload.js` (images into Vercel Blob), `api/blob.js` (serves `/_blob/<id>`), `api/asset.js` (restores image id → URL mappings), and `api/backup.js` (hourly GitHub backup to the `data` branch, plus `api/backup-status.js` for backup health). |
 | `scripts/restore-backup.mjs` | Loads a `data` branch backup back into the shared store (and re-uploads any missing images). |
 | `vennsa-map/` | The Vennsa map editor: provinces, terrain and topography, rivers, cities and labels on Vennsa's coastline, with Harper Island as an inset. It renders on the GPU (WebGL2), so it stays sharp at any zoom. Open it at `/vennsa-map/`. It saves in the browser it's opened in; use **Download map file** to move a map between devices. |
 | `vennsa/` | The Vennsa notes as Markdown, converted from OneNote (source material; not deployed). |
@@ -49,7 +49,7 @@ node scripts/restore-backup.mjs ../scrapbook-data https://worldbuilder-zeta.verc
 
 Every document in the backup overwrites the live one (keeping the live version in its page history), every image id → URL mapping is restored, and any images whose Blob URL no longer works are re-uploaded from `data/images/`.
 
-`GET /api/backup` reports whether the last backup succeeded and how far behind the store it is; the app shows a warning when backups look paused.
+`GET /api/backup-status` reports whether the last backup succeeded and how far behind the store it is; the app shows a warning when backups look paused.
 
 ## Reading and editing the Vennsa notes
 

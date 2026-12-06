@@ -2109,7 +2109,7 @@ status();
   if (cur) subscribePage(cur);
   flushAll();
   status();
-  if (/^https?:$/.test(location.protocol)) fetch('/api/backup', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(h => {
+  if (/^https?:$/.test(location.protocol)) fetch('/api/backup-status', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(h => {
     if (h && h.last && h.healthy === false) toast('Backups may be paused: last successful one ' + timeAgo(h.last.at));
   }).catch(() => {});
 })();

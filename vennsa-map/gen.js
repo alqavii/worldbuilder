@@ -12,6 +12,9 @@
     lush_tropical:    { label: 'Lush Pacific Tropical', topo: 'shield', mScale: 1.1, jag: 0.95, wind: 110, rain: 1.55, shadow: 0.95, baseTemp: 24, latGrad: 6, snowSeason: 0.0, minFlow: 140, meander: 0.45, cityStyle: 'organic' },
     arid_mesa:        { label: 'Arid Canyons & Mesas', topo: 'canyon', mScale: 1.15, jag: 0.85, wind: 260, rain: 0.45, shadow: 1.45, baseTemp: 20, latGrad: 10, snowSeason: 0.05, minFlow: 260, meander: 0.5, cityStyle: 'grid' },
     equatorial_isles: { label: 'Equatorial Monsoon Isles (Indian Ocean)', topo: 'highlands', mScale: 0.5, jag: 1.0, wind: 225, rain: 2.0, shadow: 0.55, baseTemp: 26, latGrad: 3, snowSeason: 0.0, minFlow: 150, meander: 0.45, cityStyle: 'coastal' },
+    /* built for Vennsa's real positions. scope: the landmass the preset is for (the editor selects it) */
+    vennsa_main:      { label: 'Vennsa Mainland: Subtropical Central Pacific (33°N)', topo: 'highlands', mScale: 0.75, jag: 0.8, wind: 20, wind2: 250, wind2Share: 0.45, rain: 1.3, shadow: 0.5, recycle: 0.5, baseTemp: 19.5, latGrad: 5, snowSeason: 0.08, minFlow: 160, meander: 0.5, cityStyle: 'grid', scope: 'main' },
+    harper_island:    { label: 'Harper Island: Tropical West Pacific (23.5°N)', topo: 'shield', mScale: 0.9, jag: 0.9, wind: 160, wind2: 250, wind2Share: 0.5, rain: 1.3, shadow: 0.6, recycle: 0.35, baseTemp: 25.5, latGrad: 0.5, snowSeason: 0.0, minFlow: 110, meander: 0.3, cityStyle: 'coastal', scope: 'harper' },
     temperate_high:   { label: 'Temperate Rolling Highlands', topo: 'highlands', mScale: 0.85, jag: 0.8, wind: 265, rain: 1.15, shadow: 0.8, baseTemp: 9, latGrad: 12, snowSeason: 0.35, minFlow: 150, meander: 0.45, cityStyle: 'european' }
   };
 
@@ -80,13 +83,17 @@
     const scopeHalf = opts.scopeHalf || null;
 
     /* Find inland centroid for shield / spine placement */
-    let cx = EW * 0.58, cy = EH * 0.48;
+    let cx = EW * 0.58, cy = EH * 0.48, domeR = 145;
     if (topo === 'shield') {
+      /* centre on the land being generated (only the scoped landmass, if there is a scope), deep inland */
+      const inScope = i => landHalf[i] && (!scopeHalf || scopeHalf[i]);
+      let deep = 0, area = 0;
+      for (let i = 0; i < EW * EH; i++) if (inScope(i)) { area++; if (sdfHalf[i] > deep) deep = sdfHalf[i]; }
+      const thr = Math.min(18, deep * .5);
       let sx = 0, sy = 0, cnt = 0;
-      for (let y = 0; y < EH; y += 2) for (let x = 0; x < EW; x += 2) {
-        if (landHalf[y * EW + x] && sdfHalf[y * EW + x] > 18) { sx += x; sy += y; cnt++; }
-      }
-      if (cnt > 10) { cx = sx / cnt; cy = sy / cnt; }
+      for (let y = 0; y < EH; y++) for (let x = 0; x < EW; x++) { const i = y * EW + x; if (inScope(i) && sdfHalf[i] >= thr) { sx += x; sy += y; cnt++; } }
+      if (cnt > 3) { cx = sx / cnt; cy = sy / cnt; }
+      if (scopeHalf) domeR = Math.max(12, Math.min(145, Math.sqrt(area / Math.PI) * 1.05));
     }
 
     for (let y = 0; y < EH; y++) {
@@ -114,8 +121,8 @@
           h = ((Math.max(rdg, rdg2 * 0.9) * 0.82 + base * 0.18) * 1.55 - valleyDepth) * mScale;
         } else if (topo === 'shield') {
           const dist = Math.hypot(x - cx, y - cy);
-          const dome = Math.max(0, 1 - dist / 145);
-          const caldera = dist < 16 ? (16 - dist) / 16 * 0.35 : 0;
+          const dome = Math.max(0, 1 - dist / domeR), cr = domeR * .11;
+          const caldera = dist < cr ? (cr - dist) / cr * 0.35 : 0;
           h = (dome * dome * 1.15 - caldera + rdg * 0.35 + base * 0.2 - valleyDepth * 0.5) * mScale;
         } else if (topo === 'canyon') {
           const raw = base * 0.65 + rdg * 0.35;
@@ -358,41 +365,53 @@
   }
 
   function simulateClimate(elevL, moistL, landHalf, EW, EH, opts = {}) {
-    const ang = ((opts.windAngleDeg ?? 270) * Math.PI) / 180;
     const raininess = opts.raininess ?? 1.0;
     const shadow = opts.rainShadow ?? 1.0;
     const scopeHalf = opts.scopeHalf || null;
-    const wx = Math.cos(ang), wy = Math.sin(ang);
+    /* moisture recycling: share of rain that forests and soil give back to the air (high in humid climates),
+       so a large wet island's interior isn't parched just because it is far from the windward coast */
+    const recycle = Math.max(0, Math.min(0.9, opts.recycle ?? 0));
     const N = EW * EH;
-
-    const order = new Int32Array(N);
-    for (let i = 0; i < N; i++) order[i] = i;
-    order.sort((a, b) => ((a % EW) * wx + ((a / EW) | 0) * wy) - ((b % EW) * wx + ((b / EW) | 0) * wy));
-
-    const hum = new Float32Array(N).fill(0.85);
     const rain = new Float32Array(N);
 
-    for (let k = 0; k < N; k++) {
-      const i = order[k];
-      const x = i % EW, y = (i / EW) | 0;
-      const ux = Math.max(0, Math.min(EW - 1, Math.round(x - wx)));
-      const uy = Math.max(0, Math.min(EH - 1, Math.round(y - wy)));
-      const ui = uy * EW + ux;
-      let hAir = hum[ui];
+    /* one wet season's rain, with moist air coming from windAngle (degrees, direction the wind blows toward) */
+    const season = (angDeg, weight) => {
+      const ang = (angDeg * Math.PI) / 180, wx = Math.cos(ang), wy = Math.sin(ang);
+      const order = new Int32Array(N);
+      for (let i = 0; i < N; i++) order[i] = i;
+      order.sort((a, b) => ((a % EW) * wx + ((a / EW) | 0) * wy) - ((b % EW) * wx + ((b / EW) | 0) * wy));
+      const hum = new Float32Array(N).fill(0.85);
+      for (let k = 0; k < N; k++) {
+        const i = order[k];
+        const x = i % EW, y = (i / EW) | 0;
+        const ux = Math.max(0, Math.min(EW - 1, Math.round(x - wx)));
+        const uy = Math.max(0, Math.min(EH - 1, Math.round(y - wy)));
+        const ui = uy * EW + ux;
+        const hAir = hum[ui];
+        if (!landHalf[i]) { hum[i] = Math.min(1.0, hAir + 0.14); rain[i] += 0.5 * weight; continue; }
+        const e = Math.max(0, (elevL[i] - 128) / 127);
+        const eUp = Math.max(0, (elevL[ui] - 128) / 127);
+        const oro = Math.max(0, e - eUp) * 3.5 + e * 0.55;
+        const precip = hAir * (0.045 + 0.12 * oro) * raininess;
+        rain[i] += precip * weight;
+        hum[i] = Math.max(0.05, hAir - precip * Math.max(0.02, 0.28 + 0.55 * shadow - recycle * (1 - Math.min(1, oro))));
+      }
+    };
+    /* a second wet season (monsoon-like reversal) with its own wind, sharing the year's rain */
+    if (opts.wind2Deg != null) {
+      const w2 = Math.max(0, Math.min(1, opts.wind2Share ?? 0.5));
+      season(opts.windAngleDeg ?? 270, 1 - w2);
+      season(opts.wind2Deg, w2);
+    } else season(opts.windAngleDeg ?? 270, 1);
 
-      if (!landHalf[i]) { hum[i] = Math.min(1.0, hAir + 0.14); rain[i] = 0.5; continue; }
-
-      const e = Math.max(0, (elevL[i] - 128) / 127);
-      const eUp = Math.max(0, (elevL[ui] - 128) / 127);
-      const oro = Math.max(0, e - eUp) * 3.5 + e * 0.55;
-      const precip = hAir * (0.045 + 0.12 * oro) * raininess;
-      rain[i] = precip;
-      hum[i] = Math.max(0.05, hAir - precip * (0.28 + 0.55 * shadow));
-    }
-
+    /* open sea gets the land's average before blurring, so a coastline isn't soaked just by sitting next to the sea
+       (which used to leave a small island's interior looking dry next to its own coast) */
+    { let sl = 0, cl = 0; for (let i = 0; i < N; i++) if (landHalf[i] && (!scopeHalf || scopeHalf[i])) { sl += rain[i]; cl++; }
+      const seaR = cl ? sl / cl : 0.05; for (let i = 0; i < N; i++) if (!landHalf[i]) rain[i] = seaR; }
     blurHalf(rain, EW, EH, 2);
     let sumR = 0, cntR = 0;
-    for (let i = 0; i < N; i++) if (landHalf[i]) { sumR += rain[i]; cntR++; }
+    /* wetness is relative to the land being generated, so one landmass's build isn't skewed by the other */
+    for (let i = 0; i < N; i++) if (landHalf[i] && (!scopeHalf || scopeHalf[i])) { sumR += rain[i]; cntR++; }
     const meanR = Math.max(0.01, sumR / Math.max(1, cntR));
     for (let i = 0; i < N; i++) {
       if (!landHalf[i]) { moistL[i] = 128; continue; }
@@ -418,13 +437,14 @@
     const latGrad = opts.latGrad ?? 14;
     const lapseRate = opts.lapseRate ?? 20;
     const seed = (opts.seed | 0) || 101;
-    const scopeHalf = opts.scopeHalf || null;
+    const scopeHalf = opts.scopeHalf || null, regionHalf = opts.regionHalf || null;
 
     for (let y = 0; y < EH; y++) {
       const latNorm = ((y / Math.max(1, EH - 1)) - 0.5) * (global.VMGen.hemisphere || 1);
       for (let x = 0; x < EW; x++) {
         const i = y * EW + x;
         if (!landHalf[i]) {
+          if (regionHalf && !regionHalf[i]) continue;
           tempL[i] = tempCToByte(baseTemp + latNorm * latGrad * 0.7);
           continue;
         }
@@ -537,9 +557,12 @@
         } else if (el > 0.50 + n * 0.08) {
           tid = tC < 0 ? idSnow : idAlpine;
         } else if (el > 0.30 + n * 0.07 || sl > 0.65) {
-          tid = tC < -3 ? idAlpine : (mo < -0.32 ? idCanyon : idMtn);
+          /* warm, wet slopes below the treeline are forested (Taiwan, Hawaii, Kyushu), not bare rock */
+          if (tC > 10 && mo > 0.3 && sl < 0.65) tid = tC > 18.5 ? idTrop : idForest;
+          else tid = tC < -3 ? idAlpine : (mo < -0.32 ? idCanyon : idMtn);
         } else if (el > 0.14 + n * 0.05) {
           if (tC < -3) tid = idTundra;
+          else if (tC > 10 && mo > 0.18) tid = tC > 18.5 ? idTrop : (n > 0.08 ? idWoodland : idForest);
           else if (tC < 5 && mo > -0.1) tid = idTaiga;
           else tid = mo < -0.30 && sl < 0.25 ? idPlateau : idHills;
         } else if (tC < -2 + n * 2) {

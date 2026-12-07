@@ -2026,15 +2026,22 @@
 
   /* ---------- scoped masks for generators ---------- */
   function getScopes() {
-    if (genOpts.scope === 'whole') return { scopeHalf: null, scopeFull: null };
+    if (genOpts.scope === 'whole') return { scopeHalf: null, scopeFull: null, regionHalf: null };
     const scopeFull = new Uint8Array(N), scopeHalf = new Uint8Array(EN);
-    if (genOpts.scope === 'unpainted') {
+    let regionHalf = null;
+    if (genOpts.scope === 'main' || genOpts.scope === 'harper') {
+      /* one landmass: its land, plus (regionHalf) the sea around it, so its climate run leaves the other one's sea alone */
+      const har = genOpts.scope === 'harper';
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if (land[i] && inH(x, y) === har) scopeFull[i] = 1; }
+      regionHalf = new Uint8Array(EN);
+      for (let y = 0; y < EH; y++) for (let x = 0; x < EW; x++) if (inH(x * 2, y * 2) === har) regionHalf[y * EW + x] = 1;
+    } else if (genOpts.scope === 'unpainted') {
       for (let i = 0; i < N; i++) if (land[i] && terr[i] === 0) scopeFull[i] = 1;
     } else if (genOpts.scope === 'prov' && activeProv) {
       for (let i = 0; i < N; i++) if (land[i] && prov[i] === activeProv) scopeFull[i] = 1;
-    } else return { scopeHalf: null, scopeFull: null };
+    } else return { scopeHalf: null, scopeFull: null, regionHalf: null };
     for (let y = 0; y < EH; y++) for (let x = 0; x < EW; x++) if (scopeFull[(y * 2) * W + (x * 2)]) scopeHalf[y * EW + x] = 1;
-    return { scopeHalf, scopeFull };
+    return { scopeHalf, scopeFull, regionHalf };
   }
 
   /* ---------- UI: panel ---------- */
@@ -2071,7 +2078,7 @@
       h = `<div class="card"><b>Biome blending &amp; overlays</b><label class="f">Biome edge softness: <span id="softV">${E.softness.toFixed(2)}</span><input type="range" id="soft" min="0" max="3" step="0.05" value="${E.softness}"></label><button class="btn" id="softAll">Soften All Biome Edges</button><label class="f">Data overlay<select id="ovSel">${[['0','None'],['1','Elevation'],['2','Moisture / Rainfall'],['3','Intra-biome Variance'],['4','Temperature Map'],['5','Snowfall / Snowpack']].map(([v,n])=>`<option value="${v}" ${+v===V.overlay?'selected':''}>${n}</option>`).join('')}</select></label></div>`;
       h += `<div class="row2"><button class="btn" id="addT">+ Add custom terrain</button></div><ul class="list" id="cl">${S.terrains.map(o => terrRow(o, o.id === activeTerr, area(stat.t[o.id] || 0), (o.id === activeTerr && !STARTER_IDS.has(o.id)) ? `<div class="more"><label class="f">Looks like<select data-f="tex">${SURF_OPTS.map(([v,n])=>`<option value="${v}" ${v===o.tex?'selected':''}>${n}</option>`).join('')}</select></label><div class="row2" style="margin:2px 0;align-items:center"><label class="f" style="flex:1">Variance tone<input type="color" data-f="color2" value="${esc(o.color2||DEFAULT_C2[o.tex]||o.color)}" style="width:100%;height:32px"></label><label class="f" style="flex:2">Variance amount<input type="range" data-f="variance" min="0" max="1" step="0.05" value="${o.variance??0.45}"></label></div></div>` : '')).join('')}</ul><div class="sum" id="tsum"></div>`;
     } else if (tab === 'gen') {
-      h = `<div class="card"><b>Quick Start: 1-Click Island Base</b><label class="f">Preset<select id="gPreset">${Object.entries(VMGen.BASE_PRESETS).map(([k,v])=>`<option value="${k}" ${k===genOpts.preset?'selected':''}>${v.label}</option>`).join('')}</select></label>${PEAKS ? `<label class="ck"><input type="checkbox" id="gPeaks" ${genOpts.usePeaks?'checked':''}> Keep ${esc(NAME)}’s traced mountain ranges</label>` : ''}<button class="btn pri" id="gAll">Build Full Realistic Base</button><label class="f">Generation scope<select id="gScope">${[['whole','Whole island'],['unpainted','Unpainted land only'],['prov','Active province only']].map(([k,n])=>`<option value="${k}" ${k===genOpts.scope?'selected':''}>${n}</option>`).join('')}</select></label></div>`;
+      h = `<div class="card"><b>Quick Start: 1-Click Island Base</b><label class="f">Preset<select id="gPreset">${Object.entries(VMGen.BASE_PRESETS).filter(([k,v]) => !v.scope || HX > 0).map(([k,v])=>`<option value="${k}" ${k===genOpts.preset?'selected':''}>${v.label}</option>`).join('')}</select></label>${PEAKS ? `<label class="ck"><input type="checkbox" id="gPeaks" ${genOpts.usePeaks?'checked':''}> Keep ${esc(NAME)}’s traced mountain ranges</label>` : ''}<button class="btn pri" id="gAll">Build Full Realistic Base</button><label class="f">Generation scope<select id="gScope">${[['whole', HX > 0 ? 'Both landmasses' : 'Whole island'], ...(HX > 0 ? [['main','Vennsa mainland only'],['harper','Harper Island only']] : []),['unpainted','Unpainted land only'],['prov','Active province only']].map(([k,n])=>`<option value="${k}" ${k===genOpts.scope?'selected':''}>${n}</option>`).join('')}</select></label></div>`;
       h += `<div class="card"><b>1. Topology &amp; Erosion</b><label class="f">Seed<input type="number" id="gSeed" value="${genOpts.seed}"></label><label class="f">Topology style<select id="gTopo">${TOPO_STYLES.map(([k,n])=>`<option value="${k}" ${k===genOpts.topo?'selected':''}>${n}</option>`).join('')}</select></label><label class="f">Mountain height: ${genOpts.mScale.toFixed(2)}<input type="range" id="gMsc" min="0.3" max="2" step="0.05" value="${genOpts.mScale}"></label><label class="f">Jaggedness: ${genOpts.jag.toFixed(2)}<input type="range" id="gJag" min="0.4" max="2" step="0.05" value="${genOpts.jag}"></label><div class="row2"><button class="btn pri" id="gRel">Generate Relief</button><button class="btn" id="gErode">Hydraulic Erosion</button><button class="btn" id="gTherm">Thermal Erosion</button></div></div>`;
       h += `<div class="card"><b>2. Wind, Climate, Temperature &amp; Snowfall</b><label class="f">Wind direction: <span id="gWindV">${E.wind}°</span><input type="range" id="gWind" min="0" max="360" step="5" value="${E.wind}"></label><label class="f">Raininess: <span id="gRainV">${E.rain.toFixed(2)}</span><input type="range" id="gRain" min="0.3" max="2" step="0.05" value="${E.rain}"></label><label class="f">Rain shadow: <span id="gShadV">${E.shadow.toFixed(2)}</span><input type="range" id="gShad" min="0.2" max="2" step="0.05" value="${E.shadow}"></label><label class="f">Base temperature: <span id="gTempV">${(E.baseTemp??11)}°C</span><input type="range" id="gTemp" min="-12" max="28" step="1" value="${E.baseTemp??11}"></label><label class="f">North–South gradient: <span id="gLatV">${(E.latGrad??14)}°C</span><input type="range" id="gLat" min="0" max="30" step="1" value="${E.latGrad??14}"></label><label class="f">Snowfall / Winter: <span id="gSnowV">${Math.round((E.snowSeason??0.35)*100)}%</span><input type="range" id="gSnow" min="0" max="1" step="0.05" value="${E.snowSeason??0.35}"></label><label class="ck"><input type="checkbox" id="gPresU" ${genOpts.preserveUrban?'checked':''}> Preserve existing cities</label><div class="row2"><button class="btn" id="gClim">Simulate Climate &amp; Snow</button><button class="btn pri" id="gBio">Auto-Paint Biomes</button></div></div>`;
       h += `<div class="card"><b>3. Hydrology Rivers</b><label class="f">Min watershed flow: ${genOpts.minFlow}<input type="range" id="gFlow" min="60" max="450" step="10" value="${genOpts.minFlow}"></label><label class="f">Meander: ${genOpts.meander.toFixed(2)}<input type="range" id="gMean" min="0" max="1" step="0.05" value="${genOpts.meander}"></label><div class="row2"><button class="btn pri" id="gRiv">Generate Rivers</button></div></div>`;
@@ -2358,7 +2365,7 @@
     const gPreset = $('#gPreset'); if (gPreset) gPreset.onchange = e => {
       genOpts.preset = e.target.value;
       const P0 = VMGen.BASE_PRESETS[genOpts.preset];
-      if (P0) { Object.assign(genOpts, {topo:P0.topo, mScale:P0.mScale, jag:P0.jag, minFlow:P0.minFlow, meander:P0.meander, cityStyle:P0.cityStyle}); Object.assign(S.env, {wind:P0.wind, rain:P0.rain, shadow:P0.shadow, baseTemp:P0.baseTemp??11, latGrad:P0.latGrad??14, snowSeason:P0.snowSeason??0.35}); panel(); ask(); }
+      if (P0) { Object.assign(genOpts, {topo:P0.topo, mScale:P0.mScale, jag:P0.jag, minFlow:P0.minFlow, meander:P0.meander, cityStyle:P0.cityStyle}); if (P0.scope) genOpts.scope = P0.scope; Object.assign(S.env, {wind:P0.wind, rain:P0.rain, shadow:P0.shadow, baseTemp:P0.baseTemp??11, latGrad:P0.latGrad??14, snowSeason:P0.snowSeason??0.35, recycle:P0.recycle??0, wind2:P0.wind2, wind2Share:P0.wind2Share}); panel(); ask(); }
     };
     const gScope = $('#gScope'); if (gScope) gScope.onchange = e => { genOpts.scope = e.target.value; };
     const gPeaks = $('#gPeaks'); if (gPeaks) gPeaks.onchange = e => { genOpts.usePeaks = e.target.checked; };
@@ -2417,19 +2424,22 @@
 
     const gAll = $('#gAll'); if (gAll) gAll.onclick = () => {
       const before = snapBuf(), P0 = VMGen.BASE_PRESETS[genOpts.preset] || {};
-      const { scopeHalf, scopeFull } = getScopes();
+      const { scopeHalf, scopeFull, regionHalf } = getScopes();
+      const inScope = (x, y) => { if (!scopeFull) return true; const xi = Math.max(0, Math.min(W - 1, Math.round(x))), yi = Math.max(0, Math.min(H - 1, Math.round(y))); return !!scopeFull[yi * W + xi]; };
       VMGen.generateRelief(elevL, landHalf, sdfHalf, EW, EH, {seed:genOpts.seed, topo:P0.topo || genOpts.topo, mountainScale:P0.mScale || genOpts.mScale, jaggedness:P0.jag || genOpts.jag, scopeHalf});
       addPeaks(scopeHalf);
       VMGen.erodeElevation(elevL, landHalf, EW, EH, {seed:genOpts.seed, scopeHalf});
       VMGen.thermalErosion(elevL, landHalf, EW, EH, {scopeHalf});
-      VMGen.simulateClimate(elevL, moistL, landHalf, EW, EH, {windAngleDeg:P0.wind ?? S.env.wind, raininess:P0.rain ?? S.env.rain, rainShadow:P0.shadow ?? S.env.shadow, scopeHalf});
-      VMGen.simulateTemperature(elevL, tempL, landHalf, sdfHalf, EW, EH, {baseTemp:P0.baseTemp ?? S.env.baseTemp, latGrad:P0.latGrad ?? S.env.latGrad, seed:genOpts.seed, scopeHalf});
+      VMGen.simulateClimate(elevL, moistL, landHalf, EW, EH, {windAngleDeg:P0.wind ?? S.env.wind, raininess:P0.rain ?? S.env.rain, rainShadow:P0.shadow ?? S.env.shadow, recycle:P0.recycle ?? S.env.recycle ?? 0, wind2Deg:P0.wind2 ?? S.env.wind2, wind2Share:P0.wind2Share ?? S.env.wind2Share, scopeHalf});
+      VMGen.simulateTemperature(elevL, tempL, landHalf, sdfHalf, EW, EH, {baseTemp:P0.baseTemp ?? S.env.baseTemp, latGrad:P0.latGrad ?? S.env.latGrad, seed:genOpts.seed, scopeHalf, regionHalf});
       VMGen.simulateSnowfall(elevL, moistL, tempL, snowL, landHalf, EW, EH, {snowSeason:P0.snowSeason ?? S.env.snowSeason, seed:genOpts.seed, scopeHalf});
       VMGen.autoPaintBiomes(terr, blendL, elevL, moistL, varL, land, sdfArr, S.terrains, W, H, EW, EH, {seed:genOpts.seed, preserveUrban:genOpts.preserveUrban, tempL, snowL, scopeFull});
-      S.lines = VMGen.generateRivers(elevL, land, sdfArr, W, H, EW, EH, {seed:genOpts.seed, minFlow:P0.minFlow ?? genOpts.minFlow, meander:P0.meander ?? genOpts.meander, scopeHalf});
-      S.cities = S.cities.filter(c => !c.auto);
-      const sug = VMGen.suggestCities(elevL, moistL, land, sdfArr, S.lines, S.cities, W, H, EW, EH, {count:5, defaultStyle:P0.cityStyle || genOpts.cityStyle});
-      for (const c of sug) S.cities.push({id:'c' + S.seq++, ...c});
+      /* rivers and suggested towns are replaced only inside the scope; the rest of the map keeps its own */
+      const rvs = VMGen.generateRivers(elevL, land, sdfArr, W, H, EW, EH, {seed:genOpts.seed, minFlow:P0.minFlow ?? genOpts.minFlow, meander:P0.meander ?? genOpts.meander, scopeHalf});
+      S.lines = scopeFull ? S.lines.filter(l => !(l.pts && l.pts.length && inScope(l.pts[0][0], l.pts[0][1]))).concat(rvs.filter(l => l.pts && l.pts.length && inScope(l.pts[0][0], l.pts[0][1])).map(l => ({...l, id:'l' + S.seq++}))) : rvs;
+      S.cities = S.cities.filter(c => !c.auto || !inScope(c.x, c.y));
+      const sug = VMGen.suggestCities(elevL, moistL, land, sdfArr, S.lines, S.cities, W, H, EW, EH, {count:scopeFull ? 8 : 5, defaultStyle:P0.cityStyle || genOpts.cityStyle});
+      for (const c of sug.filter(c => inScope(c.x, c.y)).slice(0, genOpts.scope === 'harper' ? 2 : 5)) S.cities.push({id:'c' + S.seq++, ...c});
       S.roads = S.roads.filter(r => !String(r.id || '').startsWith('net_h_'));
       S.roads.push(...VMStreets.generateIntercityNetwork({cities:S.cities, mode:'highway', land, elevL, EW, EH, W, H, HX, HY, seed:genOpts.seed}));
       envDirty = true; relAll(); markRoads(); raster(); stats(); pushFullBuf(before);
@@ -2453,8 +2463,8 @@
     };
     const gClim = $('#gClim'); if (gClim) gClim.onclick = () => {
       const b = snapBuf(), { scopeHalf } = getScopes();
-      VMGen.simulateClimate(elevL, moistL, landHalf, EW, EH, {windAngleDeg:S.env.wind, raininess:S.env.rain, rainShadow:S.env.shadow, scopeHalf});
-      VMGen.simulateTemperature(elevL, tempL, landHalf, sdfHalf, EW, EH, {baseTemp:S.env.baseTemp, latGrad:S.env.latGrad, seed:genOpts.seed, scopeHalf});
+      VMGen.simulateClimate(elevL, moistL, landHalf, EW, EH, {windAngleDeg:S.env.wind, raininess:S.env.rain, rainShadow:S.env.shadow, recycle:S.env.recycle ?? 0, wind2Deg:S.env.wind2, wind2Share:S.env.wind2Share, scopeHalf});
+      VMGen.simulateTemperature(elevL, tempL, landHalf, sdfHalf, EW, EH, {baseTemp:S.env.baseTemp, latGrad:S.env.latGrad, seed:genOpts.seed, scopeHalf, regionHalf:getScopes().regionHalf});
       VMGen.simulateSnowfall(elevL, moistL, tempL, snowL, landHalf, EW, EH, {snowSeason:S.env.snowSeason, seed:genOpts.seed, scopeHalf});
       envDirty = true; pushFullBuf(b); ask(); toast('Climate, temperature & snowfall simulated');
     };
@@ -2466,7 +2476,7 @@
     const gRiv = $('#gRiv'); if (gRiv) gRiv.onclick = () => {
       const b = snap(), { scopeHalf } = getScopes();
       const rvs = VMGen.generateRivers(elevL, land, sdfArr, W, H, EW, EH, {seed:genOpts.seed, minFlow:genOpts.minFlow, meander:genOpts.meander, widthScale:genOpts.wScale, scopeHalf});
-      S.lines = scopeHalf ? S.lines.concat(rvs) : rvs; pushJson(b); ask(); toast(`Generated ${rvs.length} rivers`);
+      S.lines = scopeHalf ? S.lines.concat(rvs.map(l => ({...l, id:'l' + S.seq++}))) : rvs; pushJson(b); ask(); toast(`Generated ${rvs.length} rivers`);
     };
     const gCityGo = $('#gCityGo'); if (gCityGo) gCityGo.onclick = () => {
       const tgt = S.cities.find(c => c.id === genOpts.cityTarget);
@@ -2883,7 +2893,7 @@
     if (mode === 'sculpt') {
       endVar();
       if (liveClimate) {
-        VMGen.simulateClimate(elevL, moistL, landHalf, EW, EH, {windAngleDeg:S.env.wind, raininess:S.env.rain, rainShadow:S.env.shadow});
+        VMGen.simulateClimate(elevL, moistL, landHalf, EW, EH, {windAngleDeg:S.env.wind, raininess:S.env.rain, rainShadow:S.env.shadow, recycle:S.env.recycle ?? 0, wind2Deg:S.env.wind2, wind2Share:S.env.wind2Share});
         VMGen.simulateTemperature(elevL, tempL, landHalf, sdfHalf, EW, EH, {baseTemp:S.env.baseTemp, latGrad:S.env.latGrad, seed:genOpts.seed});
         VMGen.simulateSnowfall(elevL, moistL, tempL, snowL, landHalf, EW, EH, {snowSeason:S.env.snowSeason, seed:genOpts.seed});
         envDirty = true; ask();
@@ -2896,7 +2906,7 @@
         if (sculptMode === 'valleyLine') VMGen.sculptValleyLine(elevL, landHalf, EW, EH, rd.pts, {radius:brush, depth:sculptStr * 3.2});
         else VMGen.sculptRidgeLine(elevL, landHalf, EW, EH, rd.pts, {radius:brush, height:sculptStr * 3.8, jaggedness:genOpts.jag, seed:genOpts.seed});
         if (liveClimate) {
-          VMGen.simulateClimate(elevL, moistL, landHalf, EW, EH, {windAngleDeg:S.env.wind, raininess:S.env.rain, rainShadow:S.env.shadow});
+          VMGen.simulateClimate(elevL, moistL, landHalf, EW, EH, {windAngleDeg:S.env.wind, raininess:S.env.rain, rainShadow:S.env.shadow, recycle:S.env.recycle ?? 0, wind2Deg:S.env.wind2, wind2Share:S.env.wind2Share});
           VMGen.simulateTemperature(elevL, tempL, landHalf, sdfHalf, EW, EH, {baseTemp:S.env.baseTemp, latGrad:S.env.latGrad, seed:genOpts.seed});
           VMGen.simulateSnowfall(elevL, moistL, tempL, snowL, landHalf, EW, EH, {snowSeason:S.env.snowSeason, seed:genOpts.seed});
         }

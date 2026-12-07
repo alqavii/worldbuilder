@@ -19,6 +19,10 @@
     [24,'Tundra / permafrost','#686e58','tundra'],[25,'Snowy plains','#dbe5ec','snowplain'],
     [26,'Ice sheet / frozen lake','#b6d8e8','ice'],[27,'Temperate woodland','#3a4f2d','woodland']
   ];
+  const STARTER_IDS = new Set(TERR0.map(r => r[0]));
+  const mkStarterTerrain = ([id, name, color, tex]) => ({
+    id, name, color, color2: DEFAULT_C2[tex] || color, variance: 0.45, tex, locked: true
+  });
   const DEFAULT_C2 = {
     grass:'#6a783e', farm:'#6a6d42', forest:'#1d2d18', tropical:'#0f1a0a', wetland:'#3f4b3c',
     sand:'#d4c29a', hills:'#546238', mountain:'#5f5848', volcanic:'#2a211d', scrub:'#867752',
@@ -39,8 +43,8 @@
   const defaultEnv = () => ({wind:270,rain:1.0,shadow:1.0,baseTemp:11,latGrad:14,snowSeason:0.35,sunAz:315,sunAlt:50,relief:1.0,softness:1.25,coastRough:0.28,contours:false,worldScale:1.0});
 
   const blank = () => ({
-    v:1, tv:4, title:'Republic of Vennsa', provinces:[],
-    terrains: TERR0.map(([id,name,color,tex])=>({id,name,color,color2:DEFAULT_C2[tex]||color,variance:0.45,tex})),
+    v:1, tv:5, title:'Republic of Vennsa', provinces:[],
+    terrains: TERR0.map(mkStarterTerrain),
     lines:[], roads:[], parks:[], districts:[], infra:[],
     cities:[{id:'c1',name:'Kalon City',kind:'capital',x:827,y:257,style:'grid',notes:''}],
     labels:[], env:defaultEnv(), seq:2, updated:0
@@ -66,7 +70,8 @@
     preset:'pacific_volcanic', scope:'whole', topo:'volcanic_arc', seed:101, mScale:1.15, jag:1.05,
     minFlow:180, meander:0.35, wScale:1.0, preserveUrban:true,
     cityTarget:'c1', cityPreset:'us_metro', cityStyle:'grid', citySize:'city', cityDetail:'full',
-    paintCityTerr:true, includePiers:true, includeStation:true, includeMetro:true, includeAirport:false,
+    citySeed:101, autoCitySeed:true,
+    paintCityTerr:false, includePiers:true, includeStation:true, includeMetro:true, includeAirport:false,
     irregularity:0.48, imperfection:0.52, density:0.78, sprawl:0.68, greenery:0.35, historic:0.20, industrial:0.40, sizeScale:1.05
   };
 
@@ -75,20 +80,45 @@
   const fmt = n => Math.round(n).toLocaleString();
   const rgb = h => [1,3,5].map(k => parseInt((h || '#888888').slice(k, k + 2), 16));
   function colors() { palDirty = true; ask(); }
-  function migrate(list, tv) {
-    const def = {}; TERR0.forEach(([id,,c,tex]) => def[id] = [c,tex]);
-    for (const o of list) {
-      if (!o.tex) o.tex = def[o.id] && o.id <= 13 ? def[o.id][1] : 'generic';
-      if (OLDC[o.id] && o.color === OLDC[o.id] && def[o.id]) o.color = def[o.id][0];
+  function migrate(list, tv, terrArr) {
+    const starterById = new Map(TERR0.map(r => [r[0], r]));
+    const custom = [];
+    const remap = new Map();
+    const usedIds = new Set(STARTER_IDS);
+    for (const o of (list || [])) {
+      if (!o) continue;
+      const st = starterById.get(o.id);
+      if (st) {
+        /* If tv < 5, reset starter terrains for all clients; if a custom terrain took a starter id, move it to >= 28 */
+        if ((tv || 0) < 5 && o.tex && o.tex !== st[3] && o.name !== st[1]) {
+          custom.push({ ...o });
+        }
+        continue;
+      }
+      if (!o.tex) o.tex = 'generic';
       if (!o.color2) o.color2 = DEFAULT_C2[o.tex] || o.color;
       if (o.variance == null) o.variance = 0.45;
+      usedIds.add(o.id);
+      custom.push(o);
     }
-    if ((tv || 0) < 4) for (const [id,name,color,tex] of TERR0.filter(r => r[0] > 13)) {
-      if (list.some(o => (o.tex === tex && tex !== 'snow') || o.name === name)) continue;
-      const nid = list.some(o => o.id === id) ? freeId(list) : id;
-      if (nid) list.push({id:nid,name,color,color2:DEFAULT_C2[tex]||color,variance:0.45,tex});
+    for (const c of custom) {
+      if (STARTER_IDS.has(c.id)) {
+        let nid = 28;
+        while (usedIds.has(nid) && nid < 256) nid++;
+        if (nid < 256) {
+          remap.set(c.id, nid);
+          c.id = nid;
+          usedIds.add(nid);
+        }
+      }
     }
-    return list;
+    if (remap.size && terrArr) {
+      for (let i = 0; i < terrArr.length; i++) {
+        const nv = remap.get(terrArr[i]);
+        if (nv !== undefined) terrArr[i] = nv;
+      }
+    }
+    return TERR0.map(mkStarterTerrain).concat(custom);
   }
   const P = id => S.provinces.find(p => p.id === id), T = id => S.terrains.find(t => t.id === id);
   const arr = () => layer === 'terr' ? terr : prov;
@@ -1657,7 +1687,7 @@
     unpackEnvPng(o.envPng || '');
     unpackEnv2Png(o.env2Png || '');
     S = {
-      v:1, tv:4, title:o.title || 'Republic of Vennsa', provinces:o.provinces, terrains:migrate(o.terrains, o.tv),
+      v:1, tv:5, title:o.title || 'Republic of Vennsa', provinces:o.provinces, terrains:migrate(o.terrains, o.tv, terr),
       lines:(o.lines || []).filter(l => l.kind === 'river'), roads:o.roads || [], parks:o.parks || [], districts:o.districts || [], infra:o.infra || [],
       cities:o.cities || [], labels:o.labels || [], env:{...defaultEnv(), ...(o.env || {})},
       seq:o.seq || 100, updated:o.updated || Date.now()
@@ -1860,6 +1890,10 @@
   function catRow(o, on, meta, extra) {
     return `<li class="it${on ? ' on' : ''}" data-id="${o.id}"><input type="color" value="${esc(o.color)}" aria-label="Colour"><input class="nm" value="${esc(o.name)}" aria-label="Name"><span class="meta" data-m="${o.id}">${meta}</span><button class="x" data-del="${o.id}" aria-label="Delete">×</button>${extra || ''}</li>`;
   }
+  function terrRow(o, on, meta, extra) {
+    if (!STARTER_IDS.has(o.id)) return catRow(o, on, meta, extra);
+    return `<li class="it${on ? ' on' : ''}" data-id="${o.id}" style="grid-template-columns:22px minmax(0,1fr) auto"><span class="dot" style="background:${esc(o.color)};border-radius:5px;width:22px;height:22px;display:inline-block"></span><span class="nm" style="display:flex;align-items:center;padding:0 4px;cursor:pointer">${esc(o.name)}</span><span class="meta" data-m="${o.id}">${meta}</span></li>`;
+  }
   function panel() {
     const p = $('#pane'); let h = '';
     const E = S.env || defaultEnv();
@@ -1872,7 +1906,7 @@
       h += `<div class="sum" id="psum"></div>`;
     } else if (tab === 'terr') {
       h = `<div class="card"><b>Biome blending &amp; overlays</b><label class="f">Biome edge softness: <span id="softV">${E.softness.toFixed(2)}</span><input type="range" id="soft" min="0" max="3" step="0.05" value="${E.softness}"></label><button class="btn" id="softAll">Soften All Biome Edges</button><label class="f">Data overlay<select id="ovSel">${[['0','None'],['1','Elevation'],['2','Moisture / Rainfall'],['3','Intra-biome Variance'],['4','Temperature Map'],['5','Snowfall / Snowpack']].map(([v,n])=>`<option value="${v}" ${+v===V.overlay?'selected':''}>${n}</option>`).join('')}</select></label></div>`;
-      h += `<div class="row2"><button class="btn" id="addT">+ Add terrain type</button></div><ul class="list" id="cl">${S.terrains.map(o => catRow(o, o.id === activeTerr, area(stat.t[o.id] || 0), o.id === activeTerr ? `<div class="more"><label class="f">Looks like<select data-f="tex">${SURF_OPTS.map(([v,n])=>`<option value="${v}" ${v===o.tex?'selected':''}>${n}</option>`).join('')}</select></label><div class="row2" style="margin:2px 0;align-items:center"><label class="f" style="flex:1">Variance tone<input type="color" data-f="color2" value="${esc(o.color2||DEFAULT_C2[o.tex]||o.color)}" style="width:100%;height:32px"></label><label class="f" style="flex:2">Variance amount<input type="range" data-f="variance" min="0" max="1" step="0.05" value="${o.variance??0.45}"></label></div></div>` : '')).join('')}</ul><div class="sum" id="tsum"></div>`;
+      h += `<div class="row2"><button class="btn" id="addT">+ Add custom terrain</button></div><ul class="list" id="cl">${S.terrains.map(o => terrRow(o, o.id === activeTerr, area(stat.t[o.id] || 0), (o.id === activeTerr && !STARTER_IDS.has(o.id)) ? `<div class="more"><label class="f">Looks like<select data-f="tex">${SURF_OPTS.map(([v,n])=>`<option value="${v}" ${v===o.tex?'selected':''}>${n}</option>`).join('')}</select></label><div class="row2" style="margin:2px 0;align-items:center"><label class="f" style="flex:1">Variance tone<input type="color" data-f="color2" value="${esc(o.color2||DEFAULT_C2[o.tex]||o.color)}" style="width:100%;height:32px"></label><label class="f" style="flex:2">Variance amount<input type="range" data-f="variance" min="0" max="1" step="0.05" value="${o.variance??0.45}"></label></div></div>` : '')).join('')}</ul><div class="sum" id="tsum"></div>`;
     } else if (tab === 'gen') {
       h = `<div class="card"><b>Quick Start: 1-Click Island Base</b><label class="f">Preset<select id="gPreset">${Object.entries(VMGen.BASE_PRESETS).map(([k,v])=>`<option value="${k}" ${k===genOpts.preset?'selected':''}>${v.label}</option>`).join('')}</select></label><button class="btn pri" id="gAll">Build Full Realistic Base</button><label class="f">Generation scope<select id="gScope">${[['whole','Whole island'],['unpainted','Unpainted land only'],['prov','Active province only']].map(([k,n])=>`<option value="${k}" ${k===genOpts.scope?'selected':''}>${n}</option>`).join('')}</select></label></div>`;
       h += `<div class="card"><b>1. Topology &amp; Erosion</b><label class="f">Seed<input type="number" id="gSeed" value="${genOpts.seed}"></label><label class="f">Topology style<select id="gTopo">${TOPO_STYLES.map(([k,n])=>`<option value="${k}" ${k===genOpts.topo?'selected':''}>${n}</option>`).join('')}</select></label><label class="f">Mountain height: ${genOpts.mScale.toFixed(2)}<input type="range" id="gMsc" min="0.3" max="2" step="0.05" value="${genOpts.mScale}"></label><label class="f">Jaggedness: ${genOpts.jag.toFixed(2)}<input type="range" id="gJag" min="0.4" max="2" step="0.05" value="${genOpts.jag}"></label><div class="row2"><button class="btn pri" id="gRel">Generate Relief</button><button class="btn" id="gErode">Hydraulic Erosion</button><button class="btn" id="gTherm">Thermal Erosion</button></div></div>`;
@@ -1881,6 +1915,8 @@
       h += `<div class="card"><b>4. Cities, Districts &amp; Infrastructure</b>
         <label class="f">Target city<select id="gCtgt">${S.cities.map(c=>`<option value="${c.id}" ${c.id===genOpts.cityTarget?'selected':''}>${esc(c.name)}</option>`).join('')}<option value="click" ${genOpts.cityTarget==='click'?'selected':''}>Click map to place new…</option></select></label>
         <label class="f">City preset<select id="gCpre">${Object.entries(VMStreets.CITY_PRESETS).map(([k,v])=>`<option value="${k}" ${k===genOpts.cityPreset?'selected':''}>${v.label}</option>`).join('')}</select></label>
+        <div class="row2" style="margin:0;align-items:flex-end"><label class="f" style="flex:2">City seed<input type="number" id="gCseed" value="${genOpts.citySeed}"></label><button class="btn" id="gCseedRnd" type="button" style="flex:1;height:32px">🎲 Random</button></div>
+        <label class="ck"><input type="checkbox" id="gAutoSeed" ${genOpts.autoCitySeed?'checked':''}> New random seed on each Generate</label>
         <div class="row2" style="margin:0"><label class="f" style="flex:1">City size<select id="gCsiz">${[['hamlet','Hamlet'],['town','Town'],['small','Small City'],['city','Major City'],['metro','Metropolis'],['megacity','Megacity']].map(([k,n])=>`<option value="${k}" ${k===genOpts.citySize?'selected':''}>${n}</option>`).join('')}</select></label>
         <label class="f" style="flex:1">Street detail<select id="gCdet"><option value="full" ${genOpts.cityDetail==='full'?'selected':''}>Full + Buildings</option><option value="major" ${genOpts.cityDetail==='major'?'selected':''}>Arterials only</option></select></label></div>
         <label class="f">Footprint irregularity: <span id="gIrrV">${Math.round(genOpts.irregularity*100)}%</span><input type="range" id="gIrr" min="0" max="1" step="0.05" value="${genOpts.irregularity}"></label>
@@ -1937,7 +1973,7 @@
       h += `<label class="f" style="margin-top:6px">Province colour strength<input type="range" id="alpha" min="0.15" max="1" step="0.05" value="${V.alpha}"></label>`;
       h += `<h3>Lighting, Relief &amp; Scale</h3><div class="card"><label class="f">Map scale multiplier: <span id="sWscV">${(E.worldScale||1).toFixed(2)}×</span><input type="range" id="sWsc" min="0.5" max="3" step="0.05" value="${E.worldScale||1}"></label><label class="f">Sun direction: ${E.sunAz}°<input type="range" id="sAz" min="0" max="360" step="5" value="${E.sunAz}"></label><label class="f">Sun altitude: ${E.sunAlt}°<input type="range" id="sAlt" min="12" max="85" step="1" value="${E.sunAlt}"></label><label class="f">Relief height: ${E.relief.toFixed(2)}<input type="range" id="sRel" min="0.2" max="2.5" step="0.05" value="${E.relief}"></label><label class="f">Coastline detail: ${E.coastRough.toFixed(2)}<input type="range" id="sCst" min="0" max="0.8" step="0.02" value="${E.coastRough}"></label><label class="ck"><input type="checkbox" id="sCnt" ${E.contours?'checked':''}> Elevation contour lines</label></div>`;
       h += `<h3>Save &amp; share</h3><label class="f">Title on exported image<input id="ttl" value="${esc(S.title)}"></label><div class="row2"><button class="btn pri" id="expP">Download image (.png)</button><button class="btn" id="expJ">Download map file</button></div><div class="row2"><button class="btn" id="expSvg">Coastline .svg</button><button class="btn" id="expGeo">Coastline .geojson</button></div><div class="row2"><button class="btn" id="imp">Open a map file…</button><button class="btn" id="paste">Paste map data</button></div><div id="io"></div>`;
-      h += `<h3>Start over</h3><div class="row2"><button class="btn warn" id="clrP">Clear provinces</button><button class="btn warn" id="clrT">Clear terrain</button><button class="btn warn" id="clrR">Clear roads</button><button class="btn warn" id="clrE">Reset elevation/climate</button><button class="btn warn" id="rstCst">Reset coastline</button></div>`;
+      h += `<h3>Start over</h3><div class="row2"><button class="btn warn" id="clrP">Clear provinces</button><button class="btn warn" id="clrT">Clear terrain</button><button class="btn warn" id="clrUrb">Clear urban splodges</button><button class="btn warn" id="clrR">Clear roads</button><button class="btn warn" id="clrE">Reset elevation/climate</button><button class="btn warn" id="rstCst">Reset coastline</button></div>`;
     }
     p.innerHTML = h; statsUI(); bindPanel();
   }
@@ -1993,9 +2029,49 @@
     }
     relMark(x0, y0, x1, y1); raster(x0, y0, x1, y1);
   }
+  function urbanTerrIds() {
+    const ids = new Set();
+    for (const t of S.terrains) if (t.tex === 'urban' || t.tex === 'downtown' || t.tex === 'suburbs') ids.add(t.id);
+    return ids;
+  }
+  function clearUrbanInBox(x0, y0, x1, y1) {
+    const uIds = urbanTerrIds();
+    if (!uIds.size) return false;
+    x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(W - 1, x1); y1 = Math.min(H - 1, y1);
+    /* Find most common surrounding non-urban land terrain in a 4px border ring, fallback to Grass (1) */
+    const counts = new Map();
+    for (let y = Math.max(0, y0 - 4); y <= Math.min(H - 1, y1 + 4); y++) {
+      for (let x = Math.max(0, x0 - 4); x <= Math.min(W - 1, x1 + 4); x++) {
+        if (x >= x0 && x <= x1 && y >= y0 && y <= y1) continue;
+        const i = y * W + x; if (!land[i]) continue;
+        const tid = terr[i]; if (tid && !uIds.has(tid)) counts.set(tid, (counts.get(tid) || 0) + 1);
+      }
+    }
+    let fillId = 1, bestC = 0;
+    for (const [tid, c] of counts) if (c > bestC) { bestC = c; fillId = tid; }
+    let changed = false;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const i = y * W + x;
+      if (land[i] && uIds.has(terr[i])) { terr[i] = fillId; blendL[i] = 0; changed = true; }
+    }
+    if (changed) { relMark(x0, y0, x1, y1); raster(x0, y0, x1, y1); }
+    return changed;
+  }
   function clearCityStreets(cityId) {
     if (!cityId) return;
-    for (const d of (S.districts || [])) if (d.cityId === cityId) relPoly(d.pts);
+    const cityObj = S.cities.find(c => c.id === cityId);
+    let x0 = W, y0 = H, x1 = -1, y1 = -1;
+    for (const d of (S.districts || [])) {
+      if (d.cityId !== cityId) continue;
+      relPoly(d.pts);
+      for (const p of d.pts || []) { x0 = Math.min(x0, Math.floor(p[0]) - 2); y0 = Math.min(y0, Math.floor(p[1]) - 2); x1 = Math.max(x1, Math.ceil(p[0]) + 2); y1 = Math.max(y1, Math.ceil(p[1]) + 2); }
+    }
+    if (cityObj) {
+      const r = Math.ceil((cityObj.radius || 8) * 1.65);
+      x0 = Math.min(x0, Math.floor(cityObj.x - r)); y0 = Math.min(y0, Math.floor(cityObj.y - r));
+      x1 = Math.max(x1, Math.ceil(cityObj.x + r)); y1 = Math.max(y1, Math.ceil(cityObj.y + r));
+    }
+    if (x1 >= x0 && y1 >= y0) clearUrbanInBox(x0, y0, x1, y1);
     S.roads = S.roads.filter(r => r.cityId !== cityId);
     S.parks = S.parks.filter(p => p.cityId !== cityId);
     S.districts = (S.districts || []).filter(d => d.cityId !== cityId);
@@ -2004,15 +2080,19 @@
   function runGrowCity(cx, cy, name, style, size, detail, paintTerr, targetCity) {
     const before = snapBuf(), oldR = targetCity && targetCity.radius || 8;
     const cid = targetCity ? targetCity.id : ('c' + S.seq);
+    if (genOpts.autoCitySeed) {
+      genOpts.citySeed = Math.floor(1 + Math.random() * 999999);
+      const csEl = $('#gCseed'); if (csEl) csEl.value = genOpts.citySeed;
+    }
     if (targetCity) clearCityStreets(cid);
     const res = VMStreets.generateCity({
-      cx, cy, cityId: cid, preset: genOpts.cityPreset, style, size, detail, seed: genOpts.seed + S.seq, paintTerrain: paintTerr,
+      cx, cy, cityId: cid, preset: genOpts.cityPreset, style, size, detail, seed: genOpts.citySeed, paintTerrain: paintTerr,
       includePiers: genOpts.includePiers, includePort: genOpts.includePiers,
       includeStation: genOpts.includeStation, includeMetro: genOpts.includeMetro, includeAirport: genOpts.includeAirport,
       irregularity: genOpts.irregularity, imperfection: genOpts.imperfection, density: genOpts.density,
       sprawl: genOpts.sprawl, greenery: genOpts.greenery, historic: genOpts.historic, industrial: genOpts.industrial, sizeScale: genOpts.sizeScale,
       windDeg: (S.env && S.env.wind) ?? 270,
-      land, sdfBil:sdfFine, elevL, EW, EH, W, H, rivers: S.lines, cityName: name || 'City'
+      land, sdfBil:sdfFine, elevL, EW, EH, W, H, rivers: S.lines, existingRoads: S.roads, cityName: name || 'City'
     });
     S.roads.push(...res.roads); S.parks.push(...res.parks);
     if (res.districts) { S.districts = S.districts || []; S.districts.push(...res.districts); }
@@ -2037,14 +2117,16 @@
     if (cl) {
       cl.onclick = e => {
         const li = e.target.closest('.it'); if (!li) return; const id = +li.dataset.id; const del = e.target.closest('[data-del]');
-        if (del) { if (!del.classList.contains('sure')) { del.classList.add('sure'); del.textContent = 'Delete?'; setTimeout(() => { if (del.isConnected) { del.classList.remove('sure'); del.textContent = '×'; } }, 3000); return; } removeCat(id); return; }
+        if (del) { if (tab === 'terr' && STARTER_IDS.has(id)) return; if (!del.classList.contains('sure')) { del.classList.add('sure'); del.textContent = 'Delete?'; setTimeout(() => { if (del.isConnected) { del.classList.remove('sure'); del.textContent = '×'; } }, 3000); return; } removeCat(id); return; }
         if (e.target.closest('input,textarea,select,.more')) return;
         if (tab === 'terr') activeTerr = id; else { activeProv = id; openProv = openProv === id ? 0 : id; }
         if (!PAINT.includes(tool)) setTool('lasso'); panel(); opts();
       };
       cl.addEventListener('focusin', e => { if (e.target.matches('input,textarea,select')) { focusBefore = snap(); const li = e.target.closest('.it'); if (li) { const id = +li.dataset.id; if (tab === 'terr') activeTerr = id; else activeProv = id; opts(); } } });
       cl.addEventListener('input', e => {
-        const li = e.target.closest('.it'); if (!li) return; const o = S[cats].find(x => x.id === +li.dataset.id); if (!o) return;
+        const li = e.target.closest('.it'); if (!li) return; const id = +li.dataset.id;
+        if (tab === 'terr' && STARTER_IDS.has(id)) return;
+        const o = S[cats].find(x => x.id === id); if (!o) return;
         if (e.target.type === 'color' && !e.target.dataset.f) { o.color = e.target.value; colors(); }
         else if (e.target.dataset.f === 'color2') { o.color2 = e.target.value; colors(); }
         else if (e.target.dataset.f === 'variance') { o.variance = +e.target.value; colors(); }
@@ -2072,7 +2154,7 @@
     };
     const ovSel = $('#ovSel'); if (ovSel) ovSel.onchange = e => { V.overlay = +e.target.value; ask(); };
     const ap = $('#addP'); if (ap) ap.onclick = () => { const b = snap(), id = freeId(S.provinces); if (!id) return toast('255 provinces is the limit'); S.provinces.push({id,name:`Province ${S.provinces.length+1}`,color:PAL[(S.provinces.length)%PAL.length],capital:'',population:'',notes:''}); activeProv = id; openProv = id; colors(); pushJson(b); panel(); opts(); setTool('lasso'); const inp = document.querySelector(`.it[data-id="${id}"] .nm`); if (inp) { inp.focus(); inp.select(); } };
-    const at = $('#addT'); if (at) at.onclick = () => { const b = snap(), id = freeId(S.terrains); if (!id) return; S.terrains.push({id,name:'New terrain',color:'#b9a27a',color2:'#8a7452',variance:0.45,tex:'generic'}); activeTerr = id; colors(); pushJson(b); panel(); opts(); const inp = document.querySelector(`.it[data-id="${id}"] .nm`); if (inp) { inp.focus(); inp.select(); } };
+    const at = $('#addT'); if (at) at.onclick = () => { const b = snap(), id = freeId(S.terrains, 28); if (!id) return toast('255 terrain types is the limit'); S.terrains.push({id,name:'Custom terrain',color:'#b9a27a',color2:'#8a7452',variance:0.45,tex:'generic'}); activeTerr = id; colors(); pushJson(b); panel(); opts(); const inp = document.querySelector(`.it[data-id="${id}"] .nm`); if (inp) { inp.focus(); inp.select(); } };
 
     /* Generate tab wiring */
     const gPreset = $('#gPreset'); if (gPreset) gPreset.onchange = e => {
@@ -2120,6 +2202,12 @@
     bindRng('#gHis', 'historic', '#gHisV', v => Math.round(v * 100) + '%');
     bindRng('#gInd', 'industrial', '#gIndV', v => Math.round(v * 100) + '%');
     bindRng('#gSsz', 'sizeScale', '#gSszV', v => v.toFixed(2) + '×');
+    const gCseed = $('#gCseed'); if (gCseed) gCseed.onchange = e => { genOpts.citySeed = +e.target.value || 101; };
+    const gCseedRnd = $('#gCseedRnd'); if (gCseedRnd) gCseedRnd.onclick = () => {
+      genOpts.citySeed = Math.floor(1 + Math.random() * 999999);
+      const csEl = $('#gCseed'); if (csEl) csEl.value = genOpts.citySeed;
+    };
+    const gAutoSeed = $('#gAutoSeed'); if (gAutoSeed) gAutoSeed.onchange = e => { genOpts.autoCitySeed = e.target.checked; };
     const gCsiz = $('#gCsiz'); if (gCsiz) gCsiz.onchange = e => { genOpts.citySize = e.target.value; citySize = e.target.value; };
     const gCdet = $('#gCdet'); if (gCdet) gCdet.onchange = e => { genOpts.cityDetail = e.target.value; };
     const gPTerr = $('#gPTerr'); if (gPTerr) gPTerr.onchange = e => { genOpts.paintCityTerr = e.target.checked; };
@@ -2197,13 +2285,13 @@
     };
     const gNetR = $('#gNetR'); if (gNetR) gNetR.onclick = () => {
       if (S.cities.length < 2) return toast('Place at least 2 cities first');
-      const b = snap(), net = VMStreets.generateIntercityNetwork({cities:S.cities, infra:S.infra||[], mode:'rail', land, elevL, EW, EH, W, H, HX, HY, seed:genOpts.seed});
+      const b = snap(), net = VMStreets.generateIntercityNetwork({cities:S.cities, infra:S.infra||[], roads:S.roads, mode:'rail', land, elevL, EW, EH, W, H, HX, HY, seed:genOpts.seed});
       S.roads = S.roads.filter(r => !String(r.id || '').startsWith('net_r_'));
       S.roads.push(...net); markRoads(); pushJson(b); toast(`Connected ${net.length} mainline rail links`);
     };
     const gNetHsr = $('#gNetHsr'); if (gNetHsr) gNetHsr.onclick = () => {
       if (S.cities.length < 2) return toast('Place at least 2 cities first');
-      const b = snap(), net = VMStreets.generateIntercityNetwork({cities:S.cities, infra:S.infra||[], mode:'hsr', land, elevL, EW, EH, W, H, HX, HY, seed:genOpts.seed});
+      const b = snap(), net = VMStreets.generateIntercityNetwork({cities:S.cities, infra:S.infra||[], roads:S.roads, mode:'hsr', land, elevL, EW, EH, W, H, HX, HY, seed:genOpts.seed});
       S.roads = S.roads.filter(r => !String(r.id || '').startsWith('net_hsr_'));
       S.roads.push(...net); markRoads(); pushJson(b); toast(`Connected ${net.length} high-speed rail lines`);
     };
@@ -2279,13 +2367,21 @@
     const pa = $('#paste'); if (pa) pa.onclick = () => { $('#io').innerHTML = `<textarea class="io" id="pt" placeholder="Paste the contents of a Vennsa map file here"></textarea><div class="row2"><button class="btn pri" id="pgo">Load pasted map</button></div>`; $('#pgo').onclick = () => importText($('#pt').value); };
     const cp = $('#clrP'); if (cp) cp.onclick = () => twoStep(cp, () => { const b = snapBuf(); prov.fill(0); S.provinces = []; activeProv = 0; pushFullBuf(b); after(); });
     const ct = $('#clrT'); if (ct) ct.onclick = () => twoStep(ct, () => { const b = snapBuf(); terr.fill(0); blendL.fill(0); relAll(); raster(); pushFullBuf(b); after(); });
+    const cu = $('#clrUrb'); if (cu) cu.onclick = () => {
+      const b = snapBuf(), uIds = urbanTerrIds();
+      let n = 0;
+      for (let i = 0; i < N; i++) if (land[i] && uIds.has(terr[i])) { terr[i] = 1; blendL[i] = 0; n++; }
+      if (n) { relAll(); raster(); pushFullBuf(b); after(); toast(`Cleared ${n.toLocaleString()} urban/suburb terrain cells`); }
+      else toast('No urban/suburb terrain splodges found');
+    };
     const cr = $('#clrR'); if (cr) cr.onclick = () => twoStep(cr, () => { const b = snap(); S.roads = []; S.parks = []; S.districts = []; S.infra = []; relAll(); markRoads(); pushJson(b); after(); });
     const ce = $('#clrE'); if (ce) ce.onclick = () => twoStep(ce, () => { const b = snapBuf(); elevL.fill(128); moistL.fill(128); varL.fill(128); tempL.fill(145); snowL.fill(0); envDirty = true; pushFullBuf(b); after(); });
     const rcst = $('#rstCst'); if (rcst) rcst.onclick = () => twoStep(rcst, () => { const b = snapBuf(); land.set(CANON_LAND); coastEdited = false; rebuildCoast(); pushFullBuf(b); toast('Coastline reset'); });
   }
   function twoStep(btn, fn) { if (btn.dataset.sure) { fn(); return; } btn.dataset.sure = 1; const t = btn.textContent; btn.textContent = 'Click again to confirm'; setTimeout(() => { if (btn.isConnected) { delete btn.dataset.sure; btn.textContent = t; } }, 3000); }
-  function freeId(list) { for (let i = 1; i < 256; i++) if (!list.some(o => o.id === i)) return i; return 0; }
+  function freeId(list, minId = 1) { for (let i = minId; i < 256; i++) if (!list.some(o => o.id === i)) return i; return 0; }
   function removeCat(id) {
+    if (tab === 'terr' && STARTER_IDS.has(id)) return;
     const L = tab === 'terr' ? 'terr' : 'prov'; if (L === 'terr') relAll();
     const A = L === 'terr' ? terr : prov, b = snap(), idx = [], old = [];
     for (let i = 0; i < N; i++) if (A[i] === id) { idx.push(i); old.push(id); A[i] = 0; }

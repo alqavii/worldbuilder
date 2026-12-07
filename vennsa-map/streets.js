@@ -1131,12 +1131,12 @@
     const nTracks = tier === 'railyard' ? 8 : tier === 'main' ? 6 : 3;
     const trLen = tier === 'railyard' ? 0.65 : tier === 'main' ? 0.42 : 0.24;
     const trSp = 0.016;
+    const throat0 = [+(cx - ux * (trLen + 0.22)).toFixed(4), +(cy - uy * (trLen + 0.22)).toFixed(4)];
+    const throat1 = [+(cx + ux * (trLen + 0.22)).toFixed(4), +(cy + uy * (trLen + 0.22)).toFixed(4)];
     for (let t = 0; t < nTracks; t++) {
       const off = (t - (nTracks - 1) * 0.5) * trSp;
       const p0 = [+(cx - ux * trLen + nx * off).toFixed(4), +(cy - uy * trLen + ny * off).toFixed(4)];
       const p1 = [+(cx + ux * trLen + nx * off).toFixed(4), +(cy + uy * trLen + ny * off).toFixed(4)];
-      const throat0 = [+(cx - ux * (trLen + 0.22)).toFixed(4), +(cy - uy * (trLen + 0.22)).toFixed(4)];
-      const throat1 = [+(cx + ux * (trLen + 0.22)).toFixed(4), +(cy + uy * (trLen + 0.22)).toFixed(4)];
       roads.push({ id: `st_tr_${uid}_${t}`, cityId, kind: 'rail', name: `${cityName} Station Track`, pts: [throat0, p0, p1, throat1] });
     }
 
@@ -1154,7 +1154,7 @@
       infra.push({ id: `inf_st_${uid}`, cityId, kind, name: tier === 'main' ? `${cityName} Central Station` : `${cityName} Metro`, x: +cx.toFixed(3), y: +cy.toFixed(3) });
     }
 
-    return { parks, roads, infra, sx: cx, sy: cy };
+    return { parks, roads, infra, sx: cx, sy: cy, throats: [throat0, throat1], dir: [ux, uy] };
   }
 
   function generatePort(opts) {
@@ -1760,7 +1760,7 @@
       industrial = preset.industrial ?? 0.40,
       sizeScale = preset.sizeScale ?? 1.0,
       windDeg = 270,
-      land, sdfBil, elevL, EW, EH, W, H, rivers = [], cityName = 'City'
+      land, sdfBil, elevL, EW, EH, W, H, rivers = [], existingRoads = [], cityName = 'City'
     } = opts;
     void density;
 
@@ -1792,22 +1792,33 @@
       return false;
     };
 
-    /* ---------- Organic lobate footprint (star-shaped about the centre) ---------- */
-    const nArms = 3 + Math.floor(rng() * 3);
-    const armAngles = [];
-    for (let i = 0; i < nArms; i++) armAngles.push((i / nArms) * Math.PI * 2 + (rng() - 0.5) * 0.7);
-    const armPh1 = rng() * 6.28, armPh2 = rng() * 6.28;
+    /* ---------- Diverse, truly random city footprint (corridor, polycentric, organic, star, or crescent) ---------- */
+    const shapeRoll = rng();
+    const nArms = 2 + Math.floor(rng() * 6);
+    const armAngles = [], armWeights = [], armWidths = [];
+    for (let i = 0; i < nArms; i++) {
+      armAngles.push((i / nArms) * Math.PI * 2 + (rng() - 0.5) * (0.9 + irregularity * 0.6));
+      armWeights.push(0.45 + rng() * 0.85);
+      armWidths.push(1.4 + rng() * 2.8);
+    }
+    const majorAxisAng = rng() * Math.PI * 2;
+    const stretch = shapeRoll < 0.28 ? (1.28 + rng() * 0.45) : shapeRoll < 0.58 ? (1.08 + rng() * 0.25) : 1.0;
+    const lobeAng = rng() * Math.PI * 2, lobeOff = shapeRoll > 0.62 ? (0.35 + rng() * 0.35) : 0;
+    const ph1 = rng() * 6.28, ph2 = rng() * 6.28, ph3 = rng() * 6.28, ph4 = rng() * 6.28;
     const greenWedge = rng() * Math.PI * 2;
     const footprintRadius = th => {
       let arm = 0;
-      for (const aa of armAngles) {
-        const d = Math.abs(Math.atan2(Math.sin(th - aa), Math.cos(th - aa)));
-        arm = Math.max(arm, Math.exp(-d * d * 2.4));
+      for (let i = 0; i < nArms; i++) {
+        const d = Math.abs(Math.atan2(Math.sin(th - armAngles[i]), Math.cos(th - armAngles[i])));
+        arm = Math.max(arm, armWeights[i] * Math.exp(-d * d * armWidths[i]));
       }
-      const harm = Math.sin(th * 2 + armPh1) * 0.22 + Math.cos(th * 3 + armPh2) * 0.16;
-      const wedge = greenery > 0.45 ? Math.exp(-Math.pow(Math.atan2(Math.sin(th - greenWedge), Math.cos(th - greenWedge)), 2) * 6.0) * (greenery - 0.35) * 0.55 : 0;
-      const base = 0.72 + sprawl * 0.22;
-      return radius * Math.max(0.38, base + irregularity * (arm * 0.55 + harm) - wedge);
+      const cA = Math.cos(th - majorAxisAng), sA = Math.sin(th - majorAxisAng);
+      const ellip = stretch / Math.hypot(cA, sA * stretch);
+      const polyLobe = lobeOff > 0 ? lobeOff * Math.max(0, Math.cos(th - lobeAng)) ** 2 : 0;
+      const harm = Math.sin(th * 2 + ph1) * 0.16 + Math.cos(th * 3 + ph2) * 0.14 + Math.sin(th * 5 + ph3) * 0.09 + Math.cos(th * 7 + ph4) * 0.06;
+      const wedge = greenery > 0.45 ? Math.exp(-Math.pow(Math.atan2(Math.sin(th - greenWedge), Math.cos(th - greenWedge)), 2) * 5.5) * (greenery - 0.35) * 0.55 : 0;
+      const base = 0.68 + sprawl * 0.24;
+      return radius * Math.max(0.36, ellip * (base + polyLobe + irregularity * (arm * 0.48 + harm) - wedge));
     };
     /* ---------- Port first: its site is fixed by the coast, and the built-up area reaches out to it ---------- */
     let port = null;
@@ -2277,13 +2288,95 @@
       }
     }
 
+    /* ---------- Connect city streets to existing roads & outgoing highways ---------- */
+    const extRoads = (existingRoads || []).filter(r => r && r.cityId !== cityId && r.kind !== 'rail' && r.kind !== 'hsr' && r.kind !== 'metro' && r.kind !== 'ferry' && r.pts && r.pts.length >= 2);
+    if (extRoads.length) {
+      const maxSearch = radius * 2.2;
+      /* 1. For existing roads passing through/near the city, tie them into our radial/ring graph */
+      for (const R of extRoads) {
+        for (let k = 1; k < R.pts.length; k++) {
+          const [ax, ay] = R.pts[k - 1], [bx, by] = R.pts[k];
+          if (Math.hypot((ax + bx) * 0.5 - cx, (ay + by) * 0.5 - cy) > maxSearch) continue;
+          const samples = 3;
+          for (let s = 0; s <= samples; s++) {
+            const t = s / samples, px = ax + (bx - ax) * t, py = ay + (by - ay) * t;
+            if (!isLand(px, py)) continue;
+            const dC = Math.hypot(px - cx, py - cy);
+            if (dC < radius * 1.45) {
+              /* Link existing road point into the city graph if a city street is within 0.45 cells */
+              const snap = graph.findOrAddNode(px, py, 0.04);
+              rootNodes.push(snap.ni);
+              if (!snap.snapped) {
+                graph.addSegment(px, py, cx, cy, R.kind === 'highway' ? 'arterial' : 'collector', `${cityName} Connector`, '', { stopAtFirstHit: true });
+              }
+            }
+          }
+        }
+      }
+      /* 2. Extend each radial arterial tip to meet any nearby outgoing road/highway */
+      for (const b of backbone) {
+        if (b.ring) continue;
+        const tip = b.pts[b.pts.length - 1];
+        const snapExt = snapToRoads(tip[0], tip[1], extRoads, radius * 0.75);
+        if (snapExt && snapExt.dist > 0.02 && isLand(snapExt.x, snapExt.y)) {
+          const midX = (tip[0] + snapExt.x) * 0.5, midY = (tip[1] + snapExt.y) * 0.5;
+          if (isLand(midX, midY)) {
+            graph.addSegment(tip[0], tip[1], snapExt.x, snapExt.y, 'arterial', b.name || `${cityName} Link Rd`, '');
+          }
+        }
+      }
+    }
+
     graph.pruneDisconnected(rootNodes);
     const roads = graph.toRoads(seed, cityId);
 
-    /* rail: port sidings to the main station, metro lines across the centre */
+    /* ---------- Rail: connect station throats to existing rail lines or extend mainline out of city ---------- */
+    const extRails = (existingRoads || []).filter(r => r && r.cityId !== cityId && (r.kind === 'rail' || r.kind === 'hsr') && r.pts && r.pts.length >= 2);
+    if (station && station.res && station.res.throats) {
+      const [th0, th1] = station.res.throats;
+      const [dux, duy] = station.res.dir || [1, 0];
+      const traceRail = (startPt, dirX, dirY, tag) => {
+        const snapR = extRails.length ? snapToRoads(startPt[0] + dirX * 0.8, startPt[1] + dirY * 0.8, extRails, radius * 2.4) : null;
+        if (snapR && isLand(snapR.x, snapR.y)) {
+          const mx = (startPt[0] + snapR.x) * 0.5 + dirX * 0.25, my = (startPt[1] + snapR.y) * 0.5 + dirY * 0.25;
+          const pts = [[+startPt[0].toFixed(4), +startPt[1].toFixed(4)]];
+          if (isLand(mx, my)) pts.push([+mx.toFixed(4), +my.toFixed(4)]);
+          pts.push([+snapR.x.toFixed(4), +snapR.y.toFixed(4)]);
+          extraRoads.push({ id: `gen_rl_${seed}_${rid++}`, cityId, kind: 'rail', name: `${cityName} ${tag} Rail`, pts });
+          return;
+        }
+        const pts = [[+startPt[0].toFixed(4), +startPt[1].toFixed(4)]];
+        let rx = startPt[0], ry = startPt[1], vx = dirX, vy = dirY;
+        const stepLen = 0.35, targetDist = radius * 1.45;
+        const steps = Math.max(4, Math.ceil(targetDist / stepLen));
+        for (let s = 1; s <= steps; s++) {
+          const nx = rx + vx * stepLen, ny = ry + vy * stepLen;
+          if (!isLand(nx, ny)) {
+            /* gently steer along coast instead of running into water */
+            let steered = false;
+            for (const da of [0.35, -0.35, 0.7, -0.7, 1.05, -1.05]) {
+              const ca = Math.cos(da), sa = Math.sin(da);
+              const tx = vx * ca - vy * sa, ty = vx * sa + vy * ca;
+              if (isLand(rx + tx * stepLen, ry + ty * stepLen)) { vx = tx; vy = ty; steered = true; break; }
+            }
+            if (!steered) break;
+          }
+          rx += vx * stepLen; ry += vy * stepLen;
+          pts.push([+rx.toFixed(4), +ry.toFixed(4)]);
+          const curSnap = extRails.length ? snapToRoads(rx, ry, extRails, 0.55) : null;
+          if (curSnap) { pts.push([+curSnap.x.toFixed(4), +curSnap.y.toFixed(4)]); break; }
+        }
+        if (pts.length >= 2) extraRoads.push({ id: `gen_rl_${seed}_${rid++}`, cityId, kind: 'rail', name: `${cityName} ${tag} Mainline`, pts });
+      };
+      traceRail(th0, -dux, -duy, 'West');
+      traceRail(th1, dux, duy, 'East');
+    }
     if (port && port.railPt && station) {
-      const st = station.box;
-      extraRoads.push({ id: `gen_prs_${seed}_${rid++}`, cityId, kind: 'rail', name: `${cityName} Port Rail Spur`, pts: [[+st.cx.toFixed(4), +st.cy.toFixed(4)], [+port.railPt[0].toFixed(4), +port.railPt[1].toFixed(4)]] });
+      const [th0, th1] = (station.res && station.res.throats) || [[station.box.cx, station.box.cy], [station.box.cx, station.box.cy]];
+      const d0 = Math.hypot(th0[0] - port.railPt[0], th0[1] - port.railPt[1]);
+      const d1 = Math.hypot(th1[0] - port.railPt[0], th1[1] - port.railPt[1]);
+      const stPt = d0 <= d1 ? th0 : th1;
+      extraRoads.push({ id: `gen_prs_${seed}_${rid++}`, cityId, kind: 'rail', name: `${cityName} Port Rail Spur`, pts: [[+stPt[0].toFixed(4), +stPt[1].toFixed(4)], [+port.railPt[0].toFixed(4), +port.railPt[1].toFixed(4)]] });
     }
     if (includeMetro && radius >= 4.0) {
       const mLines = size === 'megacity' ? 3 : 2;
@@ -2307,7 +2400,7 @@
   }
 
   function generateIntercityNetwork(opts) {
-    const { cities, infra = [], mode = 'highway', land, elevL, EW, EH, W, H, HX, HY, seed = 42 } = opts;
+    const { cities, infra = [], roads = [], mode = 'highway', land, elevL, EW, EH, W, H, HX, HY, seed = 42 } = opts;
     if (!cities || cities.length < 2) return [];
     const inH = (x, y) => x < HX && y >= HY;
     const CW = Math.ceil(W / 4), CH = Math.ceil(H / 4);
@@ -2362,9 +2455,21 @@
       return sm.map(([x, y]) => [+x.toFixed(4), +y.toFixed(4)]);
     };
 
-    const stationFor = c => {
+    const stationFor = (c, other) => {
       const st = infra.find(f => f.cityId === c.id && (f.kind === 'station_main' || f.kind === 'station_local'));
-      return st ? { x: st.x, y: st.y, name: c.name } : c;
+      if (!st) return c;
+      const stTracks = roads.filter(r => r.cityId === c.id && r.kind === 'rail' && r.pts && r.pts.length >= 2);
+      if (stTracks.length && other) {
+        let bestPt = null, bestD = 1e9;
+        for (const r of stTracks) {
+          for (const p of [r.pts[0], r.pts[r.pts.length - 1]]) {
+            const d = Math.hypot(p[0] - other.x, p[1] - other.y);
+            if (d < bestD) { bestD = d; bestPt = p; }
+          }
+        }
+        if (bestPt) return { x: bestPt[0], y: bestPt[1], name: c.name };
+      }
+      return { x: st.x, y: st.y, name: c.name };
     };
     const portFor = c => {
       const pt = infra.find(f => f.cityId === c.id && (f.kind === 'port_major' || f.kind === 'ferry_term' || f.kind === 'marina'));
@@ -2408,8 +2513,8 @@
         if (Math.hypot(grp[i].x - grp[j].x, grp[i].y - grp[j].y) < 160) edges.push([i, j]);
       }
       for (const [ia, ib] of edges) {
-        const aNode = isRail ? stationFor(grp[ia]) : grp[ia];
-        const bNode = isRail ? stationFor(grp[ib]) : grp[ib];
+        const aNode = isRail ? stationFor(grp[ia], grp[ib]) : grp[ia];
+        const bNode = isRail ? stationFor(grp[ib], grp[ia]) : grp[ib];
         const pts = routeAStar(aNode, bNode);
         if (mode === 'highway' || mode === 'both') out.push({ id: `net_h_${seed}_${num}`, kind: 'highway', name: `${grp[ia].name}–${grp[ib].name} Hwy`, shield: `V-${num}`, pts });
         if (mode === 'rail' || mode === 'both') out.push({ id: `net_r_${seed}_${num}`, kind: 'rail', name: `${grp[ia].name}–${grp[ib].name} Rail`, shield: '', pts });

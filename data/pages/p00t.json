@@ -163,7 +163,18 @@
   {
    "id": "b32",
    "type": "text",
-   "html": "<p><strong>MSM-92 Thresher (2018-Present)</strong></p>\n<ul>\n<li>Indigenous high subsonic anti-ship cruise missile with a low RCS faceted airframe</li>\n<li>VLS launch capabilities</li>\n<li>Maximum range of 145nmi</li>\n</ul>"
+   "html": "<p><strong>MSM-92 Thresher (2018-Present)</strong></p>\n<ul>\n<li>Indigenous high subsonic anti-ship cruise missile with a low RCS faceted airframe</li>\n<li>VLS launch capabilities</li>\n<li>Maximum range of 145nmi</li></ul>"
+  },
+  {
+   "id": "mxciwte2en0go",
+   "type": "image",
+   "caption": "",
+   "asset": "mxciwtezgf384ry8"
+  },
+  {
+   "id": "mxciwtegygok1",
+   "type": "text",
+   "html": "<ul></ul><p><b>HGM-29 Great White (2027-Present)</b></p><ul><li>First Indigenous Hypersonic Missile originally developed for Anti-Ship roles</li><li>Two stage solid rocket booster</li><li>Glide vehicle capable of reaching mach 8.4</li><li>Capable of being launched from 8x8 Mobile TELs</li><li>Active AESA radar seeker installed</li><li>Boasts an initial maximum range of 540 nmi</li><li>(2033-) BLK II missiles have an increased range of 1,100 nmi</li></ul>"
   },
   {
    "id": "b33",
@@ -173,7 +184,7 @@
   {
    "id": "b34",
    "type": "text",
-   "html": "<p><strong>MSM-30 Hammerhead (2031</strong><strong>-Present)</strong></p>\n<ul>\n<li>Heavy supersonic anti-ship missile for super carriers and heavy surface fleets</li>\n<li>Solid rocket motor booster giving the missile speeds of up to mach 3.8</li>\n<li>Active AESA radar seeker installed</li>\n<li>Boasts a maximum range of 240nmi</li>\n</ul><p><br></p><p><b>HGM-29&nbsp;</b></p><ul><li><br></li></ul>\n<hr>\n<p><strong>Subsurface to Surface Munitions:</strong></p>"
+   "html": "<p><strong>MSM-30 Hammerhead (2032</strong><strong>-Present)</strong></p>\n<ul>\n<li>Heavy supersonic anti-ship missile for super carriers and heavy surface fleets</li>\n<li>Solid rocket motor booster giving the missile speeds of up to mach 3.8</li>\n<li>Active AESA radar seeker installed</li>\n<li>Boasts a maximum range of 240nmi</li></ul>\n<hr>\n<p><strong>Subsurface to Surface Munitions:</strong></p>"
   },
   {
    "id": "b35",
@@ -746,6 +757,6 @@
    "html": "<p><strong>HELWS-1 Shield (2030-Present)</strong></p>\n<ul>\n<li>First Vennsan counter UAV laser weapon system</li>\n<li>Indigenous 100kw fiber laser installed</li>\n<li>EO/IR tracking and beam director turret installed</li>\n<li>Mounted on mobile containerized platforms and heavy 8x8 tactical trucks</li>\n</ul>\n<hr>"
   }
  ],
- "v": 1796602051461,
+ "v": 1796603356338,
  "by": "mxb2e1d0qonsi"
 }

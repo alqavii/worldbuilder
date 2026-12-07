@@ -36,6 +36,15 @@ const ICAT={fighter:'fighter',bomber:'bomber',tanker:'transport',mpa:'transport'
 /* ---------- helpers ---------- */
 const rid=()=>Math.random().toString(36).slice(2,9);
 const kmOf=w=>w.nmi?w.nmi*NMI:w.r;
+/* launch conditions: an aircraft's altitude and speed, its target's altitude, and (for anti-ship missiles) whether they
+   fly low the whole way; flyout.js turns these into the range each weapon really has */
+const FT=.3048,DEF={alt:35000,mach:.9,salt:30000};
+const shooter=P=>P.d==='air'&&P.cat!=='tanker';
+function cond(u,P){u=u||{};const air=P.d==='air',h=(u.alt??DEF.alt)*FT;
+  return{air,h,M:u.mach??DEF.mach,ht:air?(u.talt==null?h:u.talt*FT):(u.talt??DEF.salt)*FT,lo:!!u.lo,mast:P.mast||(P.d==='sea'?25:10)}}
+const rng=(u,P,w)=>FLY.range(w,kmOf(w),cond(u,P));
+const effKm=(u,P,w)=>rng(u,P,w).km;
+const ftTxt=f=>`${fmt(f)} ft`;
 const sn=P=>P.n.split(' (')[0];
 const wsn=w=>w.n.replace(/\s*\(.*\)$/,'');
 const plat=t=>{if(String(t).startsWith('w:')){const id=t.slice(2),w=W[id];return w&&{id:t,c:[],d:'land',cat:'launch',n:wsn(w)+' launch point',role:KLAB[w.k],w:[id],sq:1}}return PL.get(t)};
@@ -70,7 +79,9 @@ function clean(d){if(!d||typeof d!=='object'||!Array.isArray(d.scen))return null
     for(const u of Array.isArray(s.units)?s.units:[]){if(!u||typeof u!=='object'||typeof u.t!=='string'||!okXY(u.p))continue;
       const v={...u,id:String(u.id||'')||rid(),c:String(u.c||''),p:[+u.p[0],+u.p[1]],n:Math.max(1,Math.min(999,Math.round(+u.n)||1))};
       if(uids.has(v.id))v.id=rid();uids.add(v.id);if('o' in v){if(okXY(v.o))v.o=[+v.o[0],+v.o[1]];else delete v.o}if('off' in v&&!Array.isArray(v.off))delete v.off;
-      for(const k of ['lab','at'])if(k in v&&typeof v[k]!=='string')delete v[k];us.push(v)}
+      for(const k of ['lab','at'])if(k in v&&typeof v[k]!=='string')delete v[k];
+      for(const [k,lo,hi] of [['alt',0,80000],['mach',.1,4],['talt',0,80000]])if(k in v){const x=+v[k];if(v[k]===null||!Number.isFinite(x))delete v[k];else v[k]=Math.max(lo,Math.min(hi,x))}
+      if('lo' in v)v.lo=!!v.lo;if('wr' in v)v.wr=Array.isArray(v.wr)?v.wr.filter(x=>typeof x==='string').slice(0,40):[];us.push(v)}
     out.scen.push({id,name:String(s.name||'Untitled').slice(0,60),sides:{...all,...cleanSides(s.sides)},units:us})}
   return out}
 
@@ -165,16 +176,16 @@ function defaultOrbit(p,P){const c=map.getCenter(),cc=[c.lng,c.lat],far=distKm(p
 /* ---------- reach ---------- */
 const targetCode=P=>P.d==='sea'?'S':P.d==='sub'?'U':'L';
 /* the furthest this platform can hit a target of the given kind, measured from where it sits (aircraft: from base) */
-function reachOf(P,code){let b=null;const up=(km,via)=>{if(!b||km>b.km)b={km,via}};if(!P)return null;
-  if(P.d==='air'){if(P.cat==='tanker'||!P.r)return null;for(const id of P.w||[]){const w=W[id];if(!w||w.k==='aam'||!w.vs.includes(code))continue;up(P.r+kmOf(w),`${sn(P)} + ${wsn(w)}`)}}
-  else{for(const id of P.w||[]){const w=W[id];if(w&&w.vs.includes(code))up(kmOf(w),wsn(w))}for(const pid of P.wing||[]){const r=reachOf(PL.get(pid),code);if(r)up(r.km,'air wing: '+r.via)}}
+function reachOf(P,code,u){let b=null;const up=(km,via)=>{if(!b||km>b.km)b={km,via}};if(!P)return null;
+  if(P.d==='air'){if(P.cat==='tanker'||!P.r)return null;for(const id of P.w||[]){const w=W[id];if(!w||w.k==='aam'||!w.vs.includes(code))continue;up(P.r+effKm(u,P,w),`${sn(P)} + ${wsn(w)}`)}}
+  else{for(const id of P.w||[]){const w=W[id];if(w&&w.vs.includes(code))up(effKm(u,P,w),wsn(w))}for(const pid of P.wing||[]){const r=reachOf(PL.get(pid),code);if(r)up(r.km,'air wing: '+r.via)}}
   return b}
-function strikeW(P){let b=null;for(const id of P.w||[]){const w=W[id];if(!w||['aam','sam','bmd','torp'].includes(w.k))continue;if(!b||kmOf(w)>kmOf(b))b=w}return b}
+function strikeW(P,u){let b=null,bk=0;for(const id of P.w||[]){const w=W[id];if(!w||['aam','sam','bmd','torp'].includes(w.k))continue;const k=effKm(u,P,w);if(!b||k>bk){b=w;bk=k}}return b&&{w:b,km:bk}}
 function analyse(u){const P=plat(u.t),code=targetCode(P),out={threats:[],targets:[],cover:[]};
   for(const v of units()){if(v.id===u.id)continue;const Q=plat(v.t);if(!Q)continue;const d=distKm(u.p,v.p);
-    if(hostile(u.c,v.c)){const r=reachOf(Q,code);if(r&&d<=r.km)out.threats.push({u:v,Q,d,r});const t=reachOf(P,targetCode(Q));if(t&&d<=t.km)out.targets.push({u:v,Q,d,r:t})}
-    else if(sideOf(u.c)===sideOf(v.c)){let best=null;for(const id of Q.w||[]){const w=W[id];if(w&&(w.k==='sam'||w.k==='bmd')&&kmOf(w)>=d&&(!best||kmOf(w)>kmOf(best)))best=w}if(best)out.cover.push({u:v,Q,d,w:best})}}
-  if(P.w)for(const id of P.w){const w=W[id];if(w&&(w.k==='sam'||w.k==='bmd')){out.cover.unshift({u,Q:P,d:0,w});break}}
+    if(hostile(u.c,v.c)){const r=reachOf(Q,code,v);if(r&&d<=r.km)out.threats.push({u:v,Q,d,r});const t=reachOf(P,targetCode(Q),u);if(t&&d<=t.km)out.targets.push({u:v,Q,d,r:t})}
+    else if(sideOf(u.c)===sideOf(v.c)){let best=null,bk=0;for(const id of Q.w||[]){const w=W[id];if(!w||(w.k!=='sam'&&w.k!=='bmd'))continue;const k=effKm(v,Q,w);if(k>=d&&(!best||k>bk)){best=w;bk=k}}if(best)out.cover.push({u:v,Q,d,w:best,km:bk})}}
+  if(P.w)for(const id of P.w){const w=W[id];if(w&&(w.k==='sam'||w.k==='bmd')){out.cover.unshift({u,Q:P,d:0,w,km:effKm(u,P,w)});break}}
   for(const k of ['threats','targets'])out[k].sort((a,b)=>(a.d/a.r.km)-(b.d/b.r.km));return out}
 function tankersFor(u,P){if(P.d!=='air'||P.cat==='tanker'||!P.r)return[];const out=[];
   for(const t of units()){const T=plat(t.t);if(!T||T.cat!=='tanker'||sideOf(t.c)!==sideOf(u.c))continue;const o=t.o||t.p,dT=distKm(t.p,o),dA=distKm(u.p,o);
@@ -199,13 +210,17 @@ function rings(){const F=[],L=[];if(!O.fo){setData('fring',EMPTY);setData('fline
     if(P.d==='air'&&P.cat!=='tanker'){
       if(R.rad&&on('rad')&&P.r)add(u.p,P.r,side,'solid',`${sn(P)} radius · ${fmt(P.r)} km`);
       if(R.fer&&on('fer')&&P.f)add(u.p,P.f,side,'dash',`${sn(P)} ferry (one way) · ${fmt(P.f)} km`,1);
-      const s=strikeW(P);if(R.str&&on('str')&&s&&P.r)add(u.p,P.r+kmOf(s),'#ffb703','dot',`${sn(P)} + ${wsn(s)} · ${fmt(P.r+kmOf(s))} km`);
+      const s=strikeW(P,u);if(R.str&&on('str')&&s&&P.r)add(u.p,P.r+s.km,'#ffb703','dot',`${sn(P)} + ${wsn(s.w)} · ${fmt(P.r+s.km)} km`);
+      /* missiles picked in the unit card: their real range from where the aircraft is, at its altitude and speed */
+      for(const id of u.wr||[]){const w=W[id];if(!w||!(P.w||[]).includes(id))continue;const r=rng(u,P,w);
+        add(u.p,r.km,KCOL[w.k],'solid',`${wsn(w)} · ${fmt(r.km)} km`,isSel?2.6:1.6);
+        if(r.nez)add(u.p,r.nez,KCOL[w.k],'dash',`${wsn(w)} no-escape zone · ${fmt(r.nez)} km`,isSel?2.2:1.3)}
       if(R.tnk&&on('tnk'))for(const x of tankersFor(u,P)){if(!x.ok)continue;const key=u.t+'|'+x.t.id+'|'+sideOf(u.c);if(tankDone.has(key)&&!isSel)continue;tankDone.add(key);
         add(x.o,P.r,'#ffe066','dash',`${sn(P)} via ${sn(x.T)} · ${fmt(x.reach)} km from base`)}}
-    if(P.d!=='air')for(const id of P.w||[]){const w=W[id];if(!w)continue;const g=GROUP[w.k];if(g==='aam'||!R[g]||!on(id))continue;
-      add(u.p,kmOf(w),KCOL[w.k],w.k==='bmd'?'dash':'solid',`${wsn(w)} · ${fmt(kmOf(w))} km`)}
+    if(P.d!=='air')for(const id of P.w||[]){const w=W[id];if(!w)continue;const g=GROUP[w.k];if(g==='aam'||!R[g]||!on(id))continue;const km=effKm(u,P,w);
+      add(u.p,km,KCOL[w.k],w.k==='bmd'?'dash':'solid',`${wsn(w)} · ${fmt(km)} km`)}
     if(R.wing)for(const pid of P.wing||[]){const Q=PL.get(pid);if(!Q||!on('wing:'+pid))continue;add(u.p,Q.r,side,'solid',`${sn(Q)} (embarked) · ${fmt(Q.r)} km`,isSel?2:1.1);
-      const s=strikeW(Q);if(R.str&&s)add(u.p,Q.r+kmOf(s),'#ffb703','dot',`${sn(Q)} + ${wsn(s)} · ${fmt(Q.r+kmOf(s))} km`,isSel?2:1.1)}
+      const s=strikeW(Q);if(R.str&&s)add(u.p,Q.r+s.km,'#ffb703','dot',`${sn(Q)} + ${wsn(s.w)} · ${fmt(Q.r+s.km)} km`,isSel?2:1.1)}
     if(R.sen&&on('sen')&&P.sen)add(u.p,P.sen,'#7bdff2','dash',`${sn(P)} radar · ${fmt(P.sen)} km`,1.2);
     if(R.day&&on('day')&&P.kt)add(u.p,P.kt*1.852*24,'#ffffff','dash',`1 day at ${P.kt} kt · ${fmt(P.kt*1.852*24)} km`,1)}
   if(sel){const u=byId(sel);if(u){const a=analyse(u);
@@ -232,15 +247,30 @@ function card(){const el=card$(),u=sel&&byId(sel);if(!u||!O.fo){el.hidden=true;r
   const ck=(k,lab,val,col)=>`<li><label><input type="checkbox" data-k="${k}" ${on(k)?'checked':''}><span class="sw-dot" style="background:${col}"></span><span class="nm">${lab}</span></label><span class="v">${val}</span></li>`;
   let rl='';
   if(P.d==='air'&&P.cat!=='tanker'){if(P.r)rl+=ck('rad','Combat radius',fmt(P.r)+' km',sideCol(u.c));if(P.f)rl+=ck('fer','Ferry range',fmt(P.f)+' km',sideCol(u.c));
-    const s=strikeW(P);if(s&&P.r)rl+=ck('str',`Strike reach (+ ${esc(wsn(s))})`,fmt(P.r+kmOf(s))+' km','#ffb703');if(P.ar)rl+=ck('tnk','Reach with tanker support','','#ffe066')}
+    const s=strikeW(P,u);if(s&&P.r)rl+=ck('str',`Strike reach (+ ${esc(wsn(s.w))})`,`<span data-sv>${fmt(P.r+s.km)} km</span>`,'#ffb703');if(P.ar)rl+=ck('tnk','Reach with tanker support','','#ffe066')}
   if(P.cat==='tanker')rl+=ck('tnk','Offload radius',fmt(P.tk.r)+' km','#ffe066');
   if(P.sen)rl+=ck('sen','Radar coverage',fmt(P.sen)+' km','#7bdff2');if(P.kt)rl+=ck('day','One day’s sailing',fmt(P.kt*1.852*24)+' km','#ffffff');
   if(rl)h+=`<h4>Rings</h4><ul class="lst ck">${rl}</ul>`;
-  if(P.w&&P.w.length){let wl='';for(const id of P.w){const w=W[id];if(!w)continue;const t=tmin(w),km=kmOf(w),air=P.d==='air';
-      wl+=`<li>${air?'<span></span>':`<input type="checkbox" data-k="${id}" ${on(id)&&GROUP[w.k]!=='aam'?'checked':''} ${GROUP[w.k]==='aam'?'disabled':''} aria-label="Show ${esc(w.n)} ring">`}<span class="nm"><span class="sw-dot" style="background:${KCOL[w.k]}"></span>${esc(w.n)}${w.nuc?' <span class="nuc" title="Nuclear-capable">N</span>':''}${w.est?' <span class="est">est.</span>':''}<small>${KLAB[w.k]}${t?` · ${fmtMin(t)} to max range`:''}${w.note?` · ${esc(w.note)}`:''}</small></span><span class="v"><b style="color:${KCOL[w.k]}">${fmt(km)} km</b><small>${fmt(km/NMI)} nmi</small></span></li>`}
+  if(P.w&&P.w.length){const air=P.d==='air',ws=P.w.map(id=>W[id]).filter(Boolean);
+    /* launch conditions (aircraft) or engagement conditions (ships and ground units) */
+    const sl=(k,lab,min,max,step,val,txt)=>`<label class="rng"><span>${lab}</span><input type="range" data-c="${k}" min="${min}" max="${max}" step="${step}" value="${val}"><b data-cv="${k}">${txt}</b></label>`;
+    let cc='';
+    if(shooter(P)){const alt=u.alt??DEF.alt,m=u.mach??DEF.mach,same=u.talt==null;
+      cc+=sl('alt','Altitude',0,55000,500,alt,ftTxt(alt))+sl('mach','Speed',.3,2.5,.05,m,machTxt(m));
+      if(ws.some(w=>w.k==='aam')){cc+=`<label class="lc-ck"><input type="checkbox" data-c="tsame" ${same?'checked':''}>Air targets at the same altitude</label>`;
+        if(!same)cc+=sl('talt','Target alt.',0,55000,500,u.talt,ftTxt(u.talt))}}
+    else if(ws.some(w=>w.k==='sam')){const t=u.talt??DEF.salt;cc+=sl('talt','Target alt.',0,60000,250,t,ftTxt(t))}
+    if(ws.some(w=>w.pf==='hi'))cc+=`<label class="lc-ck"><input type="checkbox" data-c="lo" ${u.lo?'checked':''}>Anti-ship missiles fly low the whole way</label>`;
+    if(cc)h+=`<h4>${shooter(P)?'Launch conditions':'Engagement conditions'}</h4><div class="lc">${cc}<p class="note">${shooter(P)
+      ?'Tick a missile to draw its range from where this aircraft is. Solid ring: head-on range against a Mach 0.9 target. Dashed: no-escape zone, where a target that turns and runs can’t outrun it.'
+      :'Against low-flying targets, air-defence rings shrink to the radar horizon.'} Estimates from a physics model anchored to published ranges.</p></div>`;
+    let wl='';for(const id of P.w){const w=W[id];if(!w)continue;const t=tmin(w),r=rng(u,P,w),pub=kmOf(w),moved=r.dyn&&Math.abs(r.km-pub)>=1;
+      const box=air?(shooter(P)?`<input type="checkbox" data-wr="${id}" ${(u.wr||[]).includes(id)?'checked':''} aria-label="Show ${esc(w.n)} range from this aircraft">`:'<span></span>')
+        :`<input type="checkbox" data-k="${id}" ${on(id)&&GROUP[w.k]!=='aam'?'checked':''} ${GROUP[w.k]==='aam'?'disabled':''} aria-label="Show ${esc(w.n)} ring">`;
+      wl+=`<li>${box}<span class="nm"><span class="sw-dot" style="background:${KCOL[w.k]}"></span>${esc(w.n)}${w.nuc?' <span class="nuc" title="Nuclear-capable">N</span>':''}${w.est?' <span class="est">est.</span>':''}<small>${KLAB[w.k]}${t?` · ${fmtMin(t)} to max range`:''} · <span data-ew="${id}">${moved?`published ${fmt(pub)} km`:esc(r.why)}</span>${w.note?` · ${esc(w.note)}`:''}</small></span><span class="v"><b style="color:${KCOL[w.k]}" data-ev="${id}">${fmt(r.km)} km</b><small data-en="${id}">${r.nez!=null?`NEZ ${fmt(r.nez)} km`:`${fmt(r.km/NMI)} nmi`}</small></span></li>`}
     h+=`<h4>Weapons</h4><ul class="lst wl">${wl}</ul>`;if(P.d!=='air'&&!O.foR[GROUP[W[P.w[0]]?.k]])h+=`<p class="note">Some weapon groups are switched off under <i>Rings</i> in the panel.</p>`}
   if(P.wing&&P.wing.length){let wl='';for(const pid of P.wing){const Q=PL.get(pid);if(!Q)continue;const s=strikeW(Q);
-      wl+=`<li><input type="checkbox" data-k="wing:${pid}" ${on('wing:'+pid)?'checked':''} aria-label="Show ${esc(Q.n)} radius"><span class="nm">${esc(Q.n)}<small>${esc(Q.role)}${s?` · strike ${fmt(Q.r+kmOf(s))} km with ${esc(wsn(s))}`:''}</small></span><span class="v"><b>${fmt(Q.r)} km</b><small>radius</small></span></li>`}
+      wl+=`<li><input type="checkbox" data-k="wing:${pid}" ${on('wing:'+pid)?'checked':''} aria-label="Show ${esc(Q.n)} radius"><span class="nm">${esc(Q.n)}<small>${esc(Q.role)}${s?` · strike ${fmt(Q.r+s.km)} km with ${esc(wsn(s.w))}`:''}</small></span><span class="v"><b>${fmt(Q.r)} km</b><small>radius</small></span></li>`}
     h+=`<h4>Air wing</h4><ul class="lst wl">${wl}</ul>`}
   if(P.d==='air'&&P.cat!=='tanker'&&P.r){const T=tankersFor(u,P);h+=`<h4>Tanker support</h4>`;
     h+=T.length?`<ul class="lst links">${T.map(x=>`<li data-go="${x.t.id}"><span class="nm">${esc(unitLabel(x.t,x.T))}<small>${x.ok?`Meets it ${fmt(x.dA)} km out: reaches ${fmt(x.reach)} km from base`:esc(x.why)}</small></span><span class="v"><b style="color:${x.ok?'#ffe066':'var(--muted)'}">${x.ok?'+'+fmt(x.dA)+' km':'—'}</b></span></li>`).join('')}</ul>`
@@ -251,10 +281,20 @@ function card(){const el=card$(),u=sel&&byId(sel);if(!u||!O.fo){el.hidden=true;r
   const lst=(arr,f)=>arr.length?`<ul class="lst links">${arr.slice(0,10).map(f).join('')}${arr.length>10?`<li class="more">+${arr.length-10} more</li>`:''}</ul>`:'<p class="note">None.</p>';
   h+=`<h4>Can be hit by <span class="cnt r">${a.threats.length}</span></h4>`+lst(a.threats,x=>`<li data-go="${x.u.id}"><span class="nm">${esc(unitLabel(x.u,x.Q))}<small>${esc(CTY.get(x.u.c)?.n||x.u.c)} · ${esc(x.r.via)}</small></span><span class="v"><b style="color:#ff8a8a">${fmt(x.d)} km</b><small>of ${fmt(x.r.km)}</small></span></li>`);
   h+=`<h4>Can hit <span class="cnt b">${a.targets.length}</span></h4>`+lst(a.targets,x=>`<li data-go="${x.u.id}"><span class="nm">${esc(unitLabel(x.u,x.Q))}<small>${esc(CTY.get(x.u.c)?.n||x.u.c)} · ${esc(x.r.via)}</small></span><span class="v"><b>${fmt(x.d)} km</b><small>of ${fmt(x.r.km)}</small></span></li>`);
-  h+=`<h4>Air-defence cover <span class="cnt g">${a.cover.length}</span></h4>`+lst(a.cover,x=>`<li data-go="${x.u.id}"><span class="nm">${esc(x.u.id===u.id?'Own':unitLabel(x.u,x.Q))}<small>${esc(wsn(x.w))}</small></span><span class="v"><b style="color:#80ed99">${fmt(kmOf(x.w))} km</b><small>${x.d?fmt(x.d)+' km away':'on board'}</small></span></li>`);
+  h+=`<h4>Air-defence cover <span class="cnt g">${a.cover.length}</span></h4>`+lst(a.cover,x=>`<li data-go="${x.u.id}"><span class="nm">${esc(x.u.id===u.id?'Own':unitLabel(x.u,x.Q))}<small>${esc(wsn(x.w))}</small></span><span class="v"><b style="color:#80ed99">${fmt(x.km)} km</b><small>${x.d?fmt(x.d)+' km away':'on board'}</small></span></li>`);
   h+=`<footer><button class="btn" data-a="fly">Fly to</button><button class="btn" data-a="dup">Duplicate</button><button class="btn" data-a="hide">${u.hide?'Show rings':'Hide rings'}</button><button class="btn danger" data-a="del">Delete</button></footer>`;
   const sc=el.querySelector('.fbody')?.scrollTop||0;el.innerHTML=`<div class="fbody">${h}</div>`;el.querySelector('.fbody').scrollTop=sc;el.hidden=false}
+const machTxt=m=>`Mach ${(+m).toFixed(2)}`;
+/* while a slider moves, only the numbers and rings change (rebuilding the card would drop the slider mid-drag) */
+function vals(){const u=byId(sel),el=card$();if(!u||el.hidden)return;const P=plat(u.t);if(!P)return;
+  for(const b of el.querySelectorAll('[data-ev]')){const w=W[b.dataset.ev];if(!w)continue;const r=rng(u,P,w),pub=kmOf(w);b.textContent=`${fmt(r.km)} km`;
+    const n=el.querySelector(`[data-en="${b.dataset.ev}"]`);if(n)n.textContent=r.nez!=null?`NEZ ${fmt(r.nez)} km`:`${fmt(r.km/NMI)} nmi`;
+    const y=el.querySelector(`[data-ew="${b.dataset.ev}"]`);if(y)y.textContent=r.dyn&&Math.abs(r.km-pub)>=1?`published ${fmt(pub)} km`:r.why}
+  const sv=el.querySelector('[data-sv]'),s=sv&&strikeW(P,u);if(s)sv.textContent=`${fmt(P.r+s.km)} km`}
+let liveF=0;const live=()=>{if(liveF)return;liveF=requestAnimationFrame(()=>{liveF=0;rings();vals()})};
 const cardEl=card$();
+cardEl.addEventListener('input',e=>{const t=e.target,k=t.dataset.c;if(!k||t.type!=='range')return;const u=byId(sel);if(!u)return;
+  u[k]=+t.value;const lab=cardEl.querySelector(`[data-cv="${k}"]`);if(lab)lab.textContent=k==='mach'?machTxt(u[k]):ftTxt(u[k]);live()});
 cardEl.addEventListener('click',e=>{const u=byId(sel);if(!u)return;const b=e.target.closest('[data-a]'),g=e.target.closest('[data-go]');
   if(b){const a=b.dataset.a;if(a==='close')select(null);if(a==='fly')flyTo(u);
     if(a==='dup'){const v=JSON.parse(JSON.stringify(u));v.id=rid();v.p=dest(u.p,90,40);if(v.o)v.o=dest(v.o,90,40);v.at=null;units().push(v);commit();sel=v.id;render()}
@@ -263,6 +303,12 @@ cardEl.addEventListener('click',e=>{const u=byId(sel);if(!u)return;const b=e.tar
   if(g&&!e.target.closest('input')){const v=byId(g.dataset.go);if(v){select(v.id);flyTo(v,true)}}});
 cardEl.addEventListener('change',e=>{const u=byId(sel);if(!u)return;const t=e.target;
   if(t.dataset.k){const s=new Set(u.off||[]);t.checked?s.delete(t.dataset.k):s.add(t.dataset.k);u.off=[...s];commit();rings();return}
+  if(t.dataset.wr){const s=new Set(u.wr||[]);t.checked?s.add(t.dataset.wr):s.delete(t.dataset.wr);u.wr=[...s];commit();rings();return}
+  if(t.dataset.c){const k=t.dataset.c;
+    if(k==='tsame'){if(t.checked)delete u.talt;else u.talt=u.alt??DEF.alt}
+    else if(k==='lo'){if(t.checked)u.lo=true;else delete u.lo}
+    else u[k]=+t.value;
+    commit();rings();card();return}
   if(t.dataset.f==='lab'){u.lab=t.value.trim().slice(0,80)||undefined;commit();render()}
   if(t.dataset.f==='n'){u.n=Math.max(1,Math.min(999,Math.round(+t.value)||1));commit();render()}});
 function flyTo(u,keep){const z=Math.max(map.getZoom(),keep?map.getZoom():4.5);map.flyTo({center:ll(u.p),zoom:Math.min(z,8),duration:1100})}

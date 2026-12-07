@@ -170,6 +170,8 @@ details{margin-top:12px}summary{cursor:pointer;font:600 12px/1.2 Barlow,sans-ser
 .fcard .lst.links li{grid-template-columns:minmax(0,1fr) auto}
 .fcard .lst.wl .nm{white-space:normal}.fcard .lst.wl .nm small{white-space:normal}
 .fcard footer{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
+.fcard .lc .rng{margin-top:6px}.fcard .lc .rng span{flex:none;width:76px}.fcard .lc .rng b{min-width:86px;font-variant-numeric:tabular-nums}
+.fcard .lc-ck{display:flex;align-items:center;gap:7px;margin-top:8px;font-size:13px;cursor:pointer}.fcard .lc-ck input{width:16px;height:16px;accent-color:var(--gold);margin:0}
 .btn.danger{color:#ff8a8a;border-color:#ff8a8a55}
 #ftoast{position:absolute;left:50%;bottom:28px;transform:translateX(-50%);display:flex;align-items:center;gap:12px;max-width:min(560px,90vw);background:#0f1820;border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:14px;box-shadow:0 6px 20px #0009;z-index:6}
 #ftoast[hidden]{display:none}
@@ -701,7 +703,8 @@ $$('[data-go]').forEach(b=>b.onclick=()=>GO[b.dataset.go]());
 $('#ptog').onclick=()=>{const p=$('#panel'),c=p.classList.toggle('closed');$('#ptog').textContent=c?'Show':'Hide';$('#ptog').setAttribute('aria-expanded',String(!c))};
 sync();refreshVectors();drawGrid();drawDateLine();status();
 </script>
-<script src="arsenal.js?v=1"></script>
-<script src="forces.js?v=6"></script>
+<script src="arsenal.js?v=2"></script>
+<script src="flyout.js?v=1"></script>
+<script src="forces.js?v=7"></script>
 </body>
 </html>

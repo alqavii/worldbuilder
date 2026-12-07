@@ -6,7 +6,10 @@
    aircraft or ship it is based on.
 
    weapons:   id -> {n name, k kind, r range km (or nmi for lore weapons), m Mach / kn knots, vs targets (L land, S sea,
-              A air, B ballistic missiles, U submarines), nuc nuclear-capable, est estimated, note}
+              A air, B ballistic missiles, U submarines), nuc nuclear-capable, est estimated, note,
+              mot motor (ram ramjet / ducted rocket, dp dual-pulse, srm solid rocket), pf:'hi' published range assumes a
+              high cruise (shorter sea-skimming the whole way; lo = documented sea-skimming range), ap published range
+              is for an air launch (flyout.js uses these to adjust range for launch altitude, speed and profile)}
    platforms: {id, c countries, d domain (air|sea|sub|land), cat, n name, role, r combat radius km, f ferry range km,
               kmh cruise km/h, kt transit speed (ships), rng endurance km, ar air-refuelling receiver (boom|probe),
               tk tanker {t boom|probe|both, r offload radius km, off tonnes offloaded there}, sen radar km,
@@ -31,12 +34,12 @@ const countries=[
 const weapons={
   /* ---- United States ---- */
   tlam:{n:'Tomahawk Block V',k:'lacm',r:1600,m:.75,vs:'LS',note:'Block Va Maritime Strike variant can hit moving ships'},
-  lrasm:{n:'AGM-158C LRASM',k:'asm',r:560,m:.8,vs:'S',est:1,note:'Officially "over 370 km"'},
-  jassmer:{n:'AGM-158B JASSM-ER',k:'lacm',r:925,m:.8,vs:'L'},
+  lrasm:{n:'AGM-158C LRASM',k:'asm',r:560,m:.8,vs:'S',est:1,note:'Officially "over 370 km"',pf:'hi',ap:1},
+  jassmer:{n:'AGM-158B JASSM-ER',k:'lacm',r:925,m:.8,vs:'L',ap:1},
   harpoon:{n:'Harpoon Block II',k:'asm',r:124,m:.85,vs:'SL'},
-  slamer:{n:'AGM-84H SLAM-ER',k:'lacm',r:270,m:.85,vs:'LS'},
+  slamer:{n:'AGM-84H SLAM-ER',k:'lacm',r:270,m:.85,vs:'LS',ap:1},
   nsm:{n:'Naval Strike Missile',k:'asm',r:185,m:.9,vs:'SL'},
-  jsm:{n:'Joint Strike Missile',k:'asm',r:500,m:.9,vs:'SL',est:1},
+  jsm:{n:'Joint Strike Missile',k:'asm',r:500,m:.9,vs:'SL',est:1,note:'About 275 km flying low the whole way',pf:'hi',lo:275,ap:1},
   sm6:{n:'SM-6 Block IA',k:'sam',r:370,m:3.5,vs:'ABS',est:1,note:'Publicly "over 240 km"; also anti-ship and terminal missile defence'},
   sm2:{n:'SM-2 Block IIIC',k:'sam',r:167,m:3.5,vs:'A'},
   sm3b:{n:'SM-3 Block IB',k:'bmd',r:700,m:10,vs:'B'},
@@ -46,7 +49,7 @@ const weapons={
   aim174:{n:'AIM-174B (air-launched SM-6)',k:'aam',r:400,m:3.5,vs:'A',est:1},
   aargm:{n:'AGM-88G AARGM-ER',k:'arm',r:300,m:3,vs:'L',est:1,note:'Anti-radiation: hunts air-defence radars'},
   sdb:{n:'GBU-39 Small Diameter Bomb',k:'glide',r:110,m:.8,vs:'L'},
-  agm86:{n:'AGM-86B ALCM',k:'lacm',r:2400,m:.73,vs:'L',nuc:1},
+  agm86:{n:'AGM-86B ALCM',k:'lacm',r:2400,m:.73,vs:'L',nuc:1,ap:1},
   mk48:{n:'Mk 48 ADCAP torpedo',k:'torp',r:50,kn:55,vs:'SU'},
   prsm:{n:'PrSM Increment 1',k:'bm',r:500,m:5,vs:'LS',est:1,note:'Officially "499+ km"; Increment 2 adds a ship-hunting seeker'},
   atacms:{n:'ATACMS',k:'bm',r:300,m:3,vs:'L'},
@@ -70,20 +73,20 @@ const weapons={
   df16:{n:'DF-16',k:'bm',r:1000,vs:'L'},
   df100:{n:'DF-100 (CJ-100)',k:'lacm',r:2000,m:4,vs:'LS',est:1,note:'Supersonic cruise missile; 2,000–3,000 km'},
   cj10:{n:'CJ-10',k:'lacm',r:1500,m:.75,vs:'L'},
-  cj20:{n:'CJ-20 (KD-20)',k:'lacm',r:2000,m:.75,vs:'L',nuc:1,est:1},
-  yj18:{n:'YJ-18',k:'asm',r:540,m:3,vs:'SL',est:1,note:'Subsonic cruise, Mach 3 terminal sprint'},
-  yj21:{n:'YJ-21',k:'hgv',r:1500,m:10,vs:'S',est:1,note:'Ship- and air-launched hypersonic anti-ship missile; 1,000–1,500 km'},
-  yj12:{n:'YJ-12 / YJ-12B',k:'asm',r:400,m:3,vs:'S',est:1},
+  cj20:{n:'CJ-20 (KD-20)',k:'lacm',r:2000,m:.75,vs:'L',nuc:1,est:1,ap:1},
+  yj18:{n:'YJ-18',k:'asm',r:540,m:3,vs:'SL',est:1,note:'Subsonic cruise, Mach 3 terminal sprint',pf:'hi'},
+  yj21:{n:'YJ-21',k:'hgv',r:1500,m:10,vs:'S',est:1,note:'Ship- and air-launched hypersonic anti-ship missile; 1,000–1,500 km',mot:'srm'},
+  yj12:{n:'YJ-12 / YJ-12B',k:'asm',r:400,m:3,vs:'S',est:1,pf:'hi',ap:1},
   yj83:{n:'YJ-83',k:'asm',r:180,m:.9,vs:'S'},
-  yj62:{n:'YJ-62',k:'asm',r:400,m:.8,vs:'S'},
+  yj62:{n:'YJ-62',k:'asm',r:400,m:.8,vs:'S',pf:'hi'},
   hq9b:{n:'HQ-9B',k:'sam',r:260,m:4,vs:'AB',est:1},
   hhq9:{n:'HHQ-9B (naval)',k:'sam',r:200,m:4,vs:'A',est:1},
   hq16:{n:'HQ-16 / HHQ-16',k:'sam',r:70,m:3,vs:'A'},
-  pl15:{n:'PL-15',k:'aam',r:250,m:5,vs:'A',est:1},
-  pl17:{n:'PL-17',k:'aam',r:400,m:4,vs:'A',est:1,note:'Very-long-range missile aimed at tankers and AWACS'},
+  pl15:{n:'PL-15',k:'aam',r:250,m:5,vs:'A',est:1,mot:'dp'},
+  pl17:{n:'PL-17',k:'aam',r:400,m:4,vs:'A',est:1,note:'Very-long-range missile aimed at tankers and AWACS',mot:'dp'},
   jl3:{n:'JL-3',k:'icbm',r:10000,vs:'L',nuc:1,est:1},
   yu6:{n:'Yu-6 torpedo',k:'torp',r:45,kn:65,vs:'SU',est:1},
-  fd480:{n:'Fire Dragon 480 (PCH-191)',k:'rkt',r:500,m:4,vs:'L',est:1},
+  fd480:{n:'Fire Dragon 480 (PCH-191)',k:'rkt',r:480,m:4,vs:'L',est:1},
 
   /* ---- Russia ---- */
   sarmat:{n:'RS-28 Sarmat',k:'icbm',r:18000,vs:'L',nuc:1,est:1},
@@ -91,14 +94,14 @@ const weapons={
   bulava:{n:'RSM-56 Bulava',k:'icbm',r:9300,vs:'L',nuc:1},
   iskander:{n:'9M723 Iskander-M',k:'bm',r:500,vs:'L',nuc:1},
   kalibr:{n:'3M-14 Kalibr',k:'lacm',r:2000,m:.8,vs:'L',nuc:1,est:1,note:'1,500–2,500 km'},
-  oniks:{n:'P-800 Oniks',k:'asm',r:600,m:2.5,vs:'SL',note:'300 km export version'},
+  oniks:{n:'P-800 Oniks',k:'asm',r:600,m:2.5,vs:'SL',note:'High-low profile; 120 km flying low the whole way; 300 km export version',pf:'hi',lo:120},
   zircon:{n:'3M22 Tsirkon',k:'hgv',r:1000,m:8,vs:'SL',note:'Scramjet hypersonic cruise missile'},
-  kh101:{n:'Kh-101',k:'lacm',r:2800,m:.75,vs:'L',est:1,note:'Kh-102 is the nuclear version'},
-  kinzhal:{n:'Kh-47M2 Kinzhal',k:'bm',r:480,m:10,vs:'LS',nuc:1,est:1,note:'Missile range; about 2,000 km including the MiG-31K'},
-  kh32:{n:'Kh-32',k:'asm',r:1000,m:4,vs:'S',est:1},
-  kh35:{n:'Kh-35U (Uran)',k:'asm',r:260,m:.8,vs:'S'},
-  kh59:{n:'Kh-59MK2',k:'lacm',r:290,m:.8,vs:'L',est:1},
-  vulkan:{n:'P-1000 Vulkan',k:'asm',r:700,m:2.5,vs:'S'},
+  kh101:{n:'Kh-101',k:'lacm',r:2800,m:.75,vs:'L',est:1,note:'Kh-102 is the nuclear version',ap:1},
+  kinzhal:{n:'Kh-47M2 Kinzhal',k:'bm',r:480,m:10,vs:'LS',nuc:1,est:1,note:'Missile range; about 2,000 km including the MiG-31K',mot:'srm',ap:1},
+  kh32:{n:'Kh-32',k:'asm',r:1000,m:4,vs:'S',est:1,mot:'srm',ap:1},
+  kh35:{n:'Kh-35U (Uran)',k:'asm',r:260,m:.8,vs:'S',ap:1},
+  kh59:{n:'Kh-59MK2',k:'lacm',r:290,m:.8,vs:'L',est:1,ap:1},
+  vulkan:{n:'P-1000 Vulkan',k:'asm',r:700,m:2.5,vs:'S',pf:'hi'},
   s400:{n:'S-400 (40N6)',k:'sam',r:400,m:12,vs:'AB'},
   fortm:{n:'S-300FM Fort-M',k:'sam',r:150,m:6,vs:'A'},
   redut:{n:'9M96 (Redut / Poliment-Redut)',k:'sam',r:120,m:2.5,vs:'A',est:1},
@@ -106,17 +109,17 @@ const weapons={
   r77:{n:'R-77-1',k:'aam',r:110,m:4,vs:'A'},
 
   /* ---- UK and France ---- */
-  storm:{n:'Storm Shadow / SCALP-EG',k:'lacm',r:560,m:.8,vs:'L',note:'250 km export version'},
+  storm:{n:'Storm Shadow / SCALP-EG',k:'lacm',r:560,m:.8,vs:'L',note:'250 km export version',ap:1},
   aster30:{n:'Aster 30',k:'sam',r:120,m:4.5,vs:'AB'},
   aster15:{n:'Aster 15',k:'sam',r:30,m:3,vs:'A'},
   camm:{n:'Sea Ceptor (CAMM)',k:'sam',r:25,m:3,vs:'A'},
-  meteor:{n:'Meteor',k:'aam',r:200,m:4,vs:'A',est:1,note:'Ramjet; no-escape zone about 60 km'},
+  meteor:{n:'Meteor',k:'aam',r:200,m:4,vs:'A',est:1,note:'Ducted-rocket ramjet: keeps its speed, so it has a very large no-escape zone',mot:'ram'},
   spearfish:{n:'Spearfish torpedo',k:'torp',r:54,kn:60,vs:'SU'},
   mdcn:{n:'MdCN (Naval SCALP)',k:'lacm',r:1000,m:.8,vs:'L'},
   exocet:{n:'Exocet MM40 Block 3',k:'asm',r:200,m:.9,vs:'SL'},
-  am39:{n:'Exocet AM39',k:'asm',r:70,m:.9,vs:'S'},
+  am39:{n:'Exocet AM39',k:'asm',r:70,m:.9,vs:'S',ap:1},
   sm39:{n:'Exocet SM39 (sub-launched)',k:'asm',r:50,m:.9,vs:'S'},
-  asmpa:{n:'ASMP-A',k:'lacm',r:500,m:3,vs:'L',nuc:1},
+  asmpa:{n:'ASMP-A',k:'lacm',r:500,m:3,vs:'L',nuc:1,ap:1},
   m51:{n:'M51.3',k:'icbm',r:9000,vs:'L',nuc:1},
   mica:{n:'MICA',k:'aam',r:80,m:4,vs:'A'},
   f21:{n:'F21 Artemis torpedo',k:'torp',r:50,kn:50,vs:'SU'},
@@ -124,9 +127,9 @@ const weapons={
   /* ---- Japan ---- */
   type12:{n:'Type 12 SSM',k:'asm',r:200,m:.9,vs:'S'},
   type12i:{n:'Type 12 SSM (improved, stand-off)',k:'lacm',r:1000,m:.9,vs:'SL',est:1,note:'First deployed 2026; longer versions planned'},
-  type17:{n:'Type 17 SSM',k:'asm',r:400,m:.9,vs:'S',est:1},
+  type17:{n:'Type 17 SSM',k:'asm',r:400,m:.9,vs:'S',est:1,pf:'hi'},
   type90:{n:'Type 90 SSM',k:'asm',r:150,m:.9,vs:'S'},
-  asm3a:{n:'ASM-3A',k:'asm',r:400,m:3,vs:'S',est:1},
+  asm3a:{n:'ASM-3A',k:'asm',r:400,m:3,vs:'S',est:1,pf:'hi',ap:1},
   hvgp:{n:'HVGP Block 1 (glide vehicle)',k:'hgv',r:500,m:5,vs:'L',est:1,note:'Block 2 aims for about 2,000 km'},
   chusam:{n:'Type 03 Chu-SAM Kai',k:'sam',r:50,m:2.5,vs:'A',est:1},
   aam4b:{n:'AAM-4B',k:'aam',r:120,m:4,vs:'A',est:1},
@@ -143,19 +146,19 @@ const weapons={
   hs3:{n:'Haeseong-III (sub-launched)',k:'lacm',r:1000,m:.8,vs:'L',est:1},
   lsam:{n:'L-SAM',k:'bmd',r:150,m:5,vs:'AB',est:1},
   msam:{n:'KM-SAM Block II (Cheongung-II)',k:'sam',r:40,m:4,vs:'AB'},
-  taurus:{n:'Taurus KEPD 350K',k:'lacm',r:500,m:.9,vs:'L'},
+  taurus:{n:'Taurus KEPD 350K',k:'lacm',r:500,m:.9,vs:'L',ap:1},
   ctm290:{n:'CTM-290 (Chunmoo)',k:'rkt',r:290,m:4,vs:'L'},
   tigershark:{n:'Tiger Shark torpedo',k:'torp',r:50,kn:50,vs:'SU',est:1},
 
   /* ---- India, Taiwan, Philippines ---- */
-  brahmos:{n:'BrahMos',k:'asm',r:450,m:2.8,vs:'SL',note:'Extended-range blocks reach about 800 km'},
+  brahmos:{n:'BrahMos',k:'asm',r:450,m:2.8,vs:'SL',note:'Extended-range blocks reach about 800 km',pf:'hi'},
   agni5:{n:'Agni-V',k:'icbm',r:5500,vs:'L',nuc:1,est:1,note:'Officially "over 5,000 km"; MIRV tested 2024'},
   agnip:{n:'Agni-Prime',k:'bm',r:2000,vs:'L',nuc:1},
   k4:{n:'K-4 (SLBM)',k:'bm',r:3500,vs:'L',nuc:1},
   pralay:{n:'Pralay',k:'bm',r:500,vs:'L'},
   barak8:{n:'Barak-8 / MRSAM',k:'sam',r:70,m:2,vs:'A'},
   astra:{n:'Astra Mk1',k:'aam',r:110,m:4,vs:'A'},
-  hf3:{n:'Hsiung Feng III',k:'asm',r:400,m:2.5,vs:'S',est:1},
+  hf3:{n:'Hsiung Feng III',k:'asm',r:400,m:2.5,vs:'S',est:1,pf:'hi'},
   hf2e:{n:'Hsiung Feng IIE',k:'lacm',r:600,m:.85,vs:'L',est:1,note:'Newer blocks reported at 1,000–1,200 km'},
   tk3:{n:'Tien Kung III',k:'bmd',r:200,m:7,vs:'AB',est:1},
 
@@ -169,17 +172,18 @@ const weapons={
   hwasal2:{n:'Hwasal-2',k:'lacm',r:2000,m:.7,vs:'L',nuc:1,est:1},
 
   /* ---- Vennsa (lore ranges, in nautical miles) ---- */
+  greatwhite:{n:'HGM-29 Great White',k:'hgv',nmi:540,m:8.4,vs:'SL',note:'Hypersonic glide vehicle, built for anti-ship strikes; Block I range'},
   tartarus:{n:'TBMN-50 Tartarus',k:'bm',nmi:1900,vs:'LS',nuc:1,note:'Optionally nuclear, MaRV; silo-based (service entry 2036)'},
-  retribution:{n:'UGM-28 Retribution',k:'bm',nmi:1100,vs:'LS',nuc:1,note:'Submarine-launched; optional nuclear warhead from 2033'},
+  retribution:{n:'UGM-28 Retribution',k:'lacm',nmi:1100,m:.8,vs:'LS',nuc:1,note:'Submarine-launched; optional nuclear warhead from 2033'},
   vendaval:{n:'SCM-1 Vendaval',k:'lacm',nmi:750,m:.8,vs:'L',note:'Ground, ship and torpedo-tube launched'},
-  monsoon:{n:'ALCM-28 Monsoon',k:'lacm',nmi:270,m:.8,vs:'L'},
-  hammerhead:{n:'MSM-30 Hammerhead',k:'asm',nmi:240,m:3.8,vs:'S'},
+  monsoon:{n:'ALCM-28 Monsoon',k:'lacm',nmi:270,m:.8,vs:'L',ap:1},
+  hammerhead:{n:'MSM-30 Hammerhead',k:'asm',nmi:240,m:3.8,vs:'S',pf:'hi'},
   thresher:{n:'MSM-92 / UGM-92 Thresher',k:'asm',nmi:145,m:.9,vs:'S'},
-  hellstrike:{n:'AGM-500 Hellstrike',k:'asm',nmi:65,m:1.5,vs:'SL'},
+  hellstrike:{n:'AGM-500 Hellstrike',k:'asm',nmi:65,m:1.5,vs:'SL',mot:'srm',ap:1},
   aspis:{n:'NSAM Aspis',k:'sam',nmi:65,m:4,vs:'A'},
   lanzang:{n:'Lanza-NG',k:'sam',nmi:27,m:2.5,vs:'A'},
-  atlatl:{n:'Atlatl',k:'aam',nmi:200,m:4,vs:'A'},
-  lanza3:{n:'Lanza III Blk II+',k:'aam',nmi:100,m:4,vs:'A'}
+  atlatl:{n:'Atlatl',k:'aam',nmi:200,m:4,vs:'A',mot:'dp'},
+  lanza3:{n:'Lanza III Blk II+',k:'aam',nmi:100,m:4,vs:'A',mot:'ram'}
 };
 
 const P=(id,c,d,cat,n,role,x)=>Object.assign({id,c:Array.isArray(c)?c:[c],d,cat,n,role},x);
@@ -414,6 +418,7 @@ const platforms=[
   P('kn23l','PRK','land','bm','KN-23 brigade','Short-range ballistic missile',{w:['kn23'],sq:1}),
   P('kn25l','PRK','land','mlrs','KN-25 launcher','600 mm guided rocket launcher',{w:['kn25'],sq:1}),
   P('hwasall','PRK','land','cm','Hwasal-2 launcher','Strategic cruise missile',{w:['hwasal2'],sq:1}),
+  P('v_greatwhite','VNS','land','bm','HGM-29 Great White battery','Hypersonic anti-ship glide missiles on 8x8 TELs',{w:['greatwhite'],sq:1}),
   P('v_tartarus','VNS','land','bm','Tartarus silo field','Optionally nuclear ballistic missiles (2036)',{w:['tartarus'],sq:1}),
   P('v_vendaval','VNS','land','cm','Vendaval battery','Ground-launched cruise missile',{w:['vendaval'],sq:1}),
   P('v_lanzang','VNS','land','sam','Lanza-NG battery','Short to medium-range air defence',{w:['lanzang'],sq:1})
@@ -512,6 +517,7 @@ const presets=[
     ['v_f31a','VNS',{v:'base',i:0},18,'F-31A Archon wing'],['v_f21a','VNS',{v:'base',i:1},24,'F-21A wing'],['v_f15va','VNS',{v:'veridia'},18,'F-15VA, Joint Point Command'],
     ['v_ef21','VNS',{v:'base',i:1},6,'EF-21 squadron'],['v_kc30e','VNS',{v:'kalon'},6,'KC-30E Voyager'],['v_kc12e','VNS',{v:'veridia'},4,'KC-12E Ranger'],
     ['v_e100','VNS',{v:'base',i:0},3,'E-100 GlobalEye'],['v_p1a','VNS',{v:'veridia'},8,'P-1A Atlas'],['v_aq80','VNS',{v:'veridia'},4,'AQ-80 Funayūrei'],
+    ['v_greatwhite','VNS',{v:'veridia'},1,'Great White battery, Harper Island'],['v_greatwhite','VNS',{v:'base',i:1},1,'Great White battery'],
     ['v_tartarus','VNS',{v:'base',i:2},1,'Tartarus silo field'],['v_vendaval','VNS',{v:'veridia'},1,'Vendaval battery'],['v_lanzang','VNS',{v:'kalon'},1,'Lanza-NG, capital defence']]}
 ];
 

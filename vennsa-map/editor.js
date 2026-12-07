@@ -438,7 +438,7 @@
   function relAll() { relRect = {x0:0, y0:0, x1:W - 1, y1:H - 1}; ask(); }
   const polyBox = pts => { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const p of pts || []) { if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; } return [x0, y0, x1, y1]; };
   const relPoly = pts => { if (pts && pts.length) { const b = polyBox(pts); relMark(b[0], b[1], b[2], b[3]); } };
-  const relCity = (c, r) => { const rad = Math.ceil(r || c.radius || 12) + 1; relMark(c.x - rad, c.y - rad, c.x + rad, c.y + rad); };
+  const relCity = (c, r) => { const rad = Math.ceil(r || Math.max(c.radius || 12, c.fringe ? VMStreets.cityReach(c) : 0)) + 1; relMark(c.x - rad, c.y - rad, c.x + rad, c.y + rad); };
   /* what the relief depends on besides the painted layers: terrain kinds, city styles/extents, districts */
   /* after the document changed from o to n: recompute the relief only around the cities / districts that differ */
   function relDiff(o, n) {
@@ -2167,11 +2167,12 @@
     }
   }
   let focusBefore = null;
-  function paintCityFootprint(districts, cx, cy, radius, seed) {
+  function paintCityFootprint(districts, cx, cy, radius, seed, fringe) {
     const byTex = {}; for (const t of S.terrains) if (!byTex[t.tex]) byTex[t.tex] = t.id;
     const idDown = byTex.downtown || byTex.urban, idUrb = byTex.urban || byTex.downtown, idSub = byTex.suburbs || byTex.urban;
     if (!idDown) return;
-    const pad = radius * 1.6 + 3;
+    const hasFringe = VMStreets.validFringe(fringe);
+    const pad = Math.max(radius * 1.6, hasFringe ? VMStreets.cityReach({ radius, fringe }) : 0) + 3;
     const x0 = Math.max(0, Math.floor(cx - pad)), x1 = Math.min(W - 1, Math.ceil(cx + pad));
     const y0 = Math.max(0, Math.floor(cy - pad)), y1 = Math.min(H - 1, Math.ceil(cy + pad));
     const fillZone = (pts, tid, feather) => {
@@ -2196,6 +2197,16 @@
         if (D.zone === 'airport') continue;
         const tid = (D.zone === 'cbd' || D.zone === 'historic') ? idDown : (D.zone === 'residential' || D.zone === 'civic') ? idSub : idUrb;
         fillZone(D.pts, tid, false);
+      }
+      /* urban fringe: scattered, feathered patches of suburb past the edge, where the fringe streets survive */
+      if (hasFringe && idSub) {
+        const uIds = urbanTerrIds();
+        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+          const i = y * W + x; if (!land[i] || uIds.has(terr[i])) continue;
+          const px = x + .5, py = y + .5, e = VMStreets.fringeE(fringe, px, py);
+          if (e <= 1 || !VMStreets.fringeKeep(px, py, e, fringe.s, 0.04)) continue;
+          terr[i] = idSub; blendL[i] = Math.max(blendL[i], 165);
+        }
       }
     } else {
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
@@ -2246,7 +2257,8 @@
       for (const p of d.pts || []) { x0 = Math.min(x0, Math.floor(p[0]) - 2); y0 = Math.min(y0, Math.floor(p[1]) - 2); x1 = Math.max(x1, Math.ceil(p[0]) + 2); y1 = Math.max(y1, Math.ceil(p[1]) + 2); }
     }
     if (cityObj) {
-      const r = Math.ceil((cityObj.radius || 8) * 1.65);
+      const r = Math.ceil(Math.max((cityObj.radius || 8) * 1.65, VMStreets.cityReach(cityObj) + 1));
+      delete cityObj.fringe;
       x0 = Math.min(x0, Math.floor(cityObj.x - r)); y0 = Math.min(y0, Math.floor(cityObj.y - r));
       x1 = Math.max(x1, Math.ceil(cityObj.x + r)); y1 = Math.max(y1, Math.ceil(cityObj.y + r));
     }
@@ -2258,6 +2270,7 @@
   }
   function runGrowCity(cx, cy, name, style, size, detail, paintTerr, targetCity) {
     const before = snapBuf(), oldR = targetCity && targetCity.radius || 8;
+    const oldReach = targetCity ? VMStreets.cityReach(targetCity) : 0;
     const cid = targetCity ? targetCity.id : ('c' + S.seq);
     if (genOpts.autoCitySeed) {
       genOpts.citySeed = Math.floor(1 + Math.random() * 999999);
@@ -2281,6 +2294,7 @@
       targetCity.style = style; targetCity.radius = res.radius;
       targetCity.bakedBuildings = false;
       targetCity.subCenters = res.subCenters || [];
+      if (res.fringe) targetCity.fringe = res.fringe; else delete targetCity.fringe;
       targetCity.cfg = {
         cityPreset: genOpts.cityPreset, cityStyle: style, citySize: size, cityDetail: detail, citySeed: genOpts.citySeed,
         paintCityTerr: paintTerr, includePiers: genOpts.includePiers, includeStation: genOpts.includeStation,
@@ -2289,8 +2303,9 @@
         sprawl: genOpts.sprawl, greenery: genOpts.greenery, historic: genOpts.historic, industrial: genOpts.industrial, sizeScale: genOpts.sizeScale
       };
     }
-    if (paintTerr) paintCityFootprint(res.districts, cx, cy, res.radius, genOpts.seed);
-    relCity({x:cx, y:cy}, Math.max(oldR, res.radius) * 1.6 + 3); markRoads(); pushFullBuf(before);
+    if (paintTerr) paintCityFootprint(res.districts, cx, cy, res.radius, genOpts.seed, res.fringe);
+    const newReach = res.fringe ? VMStreets.cityReach({ radius: res.radius, fringe: res.fringe }) : 0;
+    relCity({x:cx, y:cy}, Math.max(Math.max(oldR, res.radius) * 1.6, oldReach, newReach) + 3); markRoads(); pushFullBuf(before);
     toast(`Generated ${res.districts ? res.districts.length : 0} districts, ${res.roads.length} connected streets & ${res.infra ? res.infra.length : 0} landmarks`);
   }
 

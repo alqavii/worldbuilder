@@ -158,6 +158,47 @@
     return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
   }
 
+  /* smooth value noise in [0,1] */
+  function vnoise2(x, y) {
+    const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi;
+    const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+    const a = hash2(xi, yi), b = hash2(xi + 1, yi), c = hash2(xi, yi + 1), d = hash2(xi + 1, yi + 1);
+    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+  }
+
+  /* ---------- Urban fringe: cities thin out instead of stopping at a hard line ----------
+     e = distance from the centre / footprint radius at that angle (1 = the footprint edge). Development starts
+     thinning at FRINGE_IN and is gone by FRINGE_OUT; in between, a clumpy noise field decides which patches are
+     built up, so the edge breaks into straggling streets, ribbon development along the roads out, and isolated
+     clusters. A city stores { x, y, r: footprint radii (72 angles), s: noise seed } as city.fringe. */
+  const FRINGE_IN = 0.84, FRINGE_OUT = 1.42, FRINGE_N = 72;
+  const smooth01 = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const fringeT = e => smooth01(FRINGE_IN, FRINGE_OUT, e);
+  const fringeNoise = (x, y, s) => 0.62 * vnoise2(x * 1.3 + (s % 997) * 0.37, y * 1.3 - (s % 991) * 0.21) + 0.38 * vnoise2(x * 3.7 - 17, y * 3.7 + 29 + (s % 89));
+  /* lenience > 0 keeps a little more (buildings use it so built-up streets keep their houses) */
+  function fringeKeep(x, y, e, s, lenience = 0) {
+    if (e <= FRINGE_IN) return true;
+    if (e >= FRINGE_OUT) return false;
+    return fringeNoise(x, y, s) > 0.12 + fringeT(e) * 0.82 - lenience;
+  }
+  function fringeRadiusAt(fr, th) {
+    let t = th / (Math.PI * 2); t -= Math.floor(t);
+    const n = fr.r.length, f = t * n, i0 = Math.floor(f) % n, w = f - Math.floor(f);
+    return fr.r[i0] * (1 - w) + fr.r[(i0 + 1) % n] * w;
+  }
+  function fringeE(fr, x, y) {
+    const dx = x - fr.x, dy = y - fr.y;
+    return Math.hypot(dx, dy) / Math.max(0.05, fringeRadiusAt(fr, Math.atan2(dy, dx)));
+  }
+  const validFringe = fr => !!(fr && fr.r && fr.r.length >= 8 && isFinite(fr.x) && isFinite(fr.y));
+  /* how far from its centre a city's streets and buildings can reach */
+  function cityReach(city) {
+    const base = (city.radius || 5) * 1.35;
+    if (!validFringe(city.fringe)) return base;
+    let m = 0; for (const r of city.fringe.r) if (r > m) m = r;
+    return Math.max(base, m * FRINGE_OUT + 0.15);
+  }
+
   function pointInPoly(x, y, pts) {
     let inside = false;
     for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
@@ -402,6 +443,8 @@
     const polyBoxes = [];
     /* 0. Generated district ground: one opaque, non-overlapping surface per district (no cross-faded textures) */
     if (districts && districts.length) {
+      const fringeById = new Map();
+      for (const c of cities || []) if (c && c.id != null && validFringe(c.fringe)) fringeById.set(c.id, c.fringe);
       for (const D of districts) {
         if (!D.ground || !D.pts || D.pts.length < 3) continue;
         const zi = ZONE_INDEX[D.zone || D.style];
@@ -418,10 +461,16 @@
         const n = pts.length, F = GROUND_FEATHER;
         let area2 = 0; for (let i = 0; i < n; i++) { const a = pts[i], b = pts[(i + 1) % n]; area2 += a[0] * b[1] - b[0] * a[1]; }
         const sgn = area2 >= 0 ? 1 : -1; /* CCW: outward normal of edge (dx,dy) is (dy,-dx) */
+        /* on the city's outer edge the ring widens, so the built-up ground breaks up into the countryside */
+        const fr = fringeById.get(D.cityId);
         const out = pts.map((p, i) => {
           const a = pts[(i - 1 + n) % n], b = pts[(i + 1) % n];
           let ex = b[0] - a[0], ey = b[1] - a[1]; const l = Math.hypot(ex, ey) || 1; ex /= l; ey /= l;
-          return [p[0] + ey * sgn * F, p[1] - ex * sgn * F];
+          let f = F;
+          if (fr && fringeE(fr, p[0], p[1]) > 0.985) {
+            f = Math.max(F, Math.min(1.3, fringeRadiusAt(fr, Math.atan2(p[1] - fr.y, p[0] - fr.x)) * 0.2));
+          }
+          return [p[0] + ey * sgn * f, p[1] - ex * sgn * f];
         });
         for (let i = 0; i < n; i++) {
           const j = (i + 1) % n, a = pts[i], b = pts[j], A = out[i], B = out[j];
@@ -533,7 +582,7 @@
     }
     const out = [];
     let seq = 1;
-    const rad = (city.radius || 5) * 1.45;
+    const rad = Math.max((city.radius || 5) * 1.45, cityReach(city));
     runProceduralBuildings(roads, polyBoxes, distBoxes, cities, land, W, H, {
       onlyCityId: city.id,
       nearCity: city,
@@ -679,7 +728,16 @@
         for (let s = 0; s < nSteps && count < maxCount; s++) {
           const t = (s + 0.5) / nSteps, px = ax + dx * t, py = ay + dy * t;
           const { city, dist } = nearestCity(px, py);
-          if (skipBaked && city && city.bakedBuildings && dist < (city.radius || 5) * 1.35) continue;
+          if (skipBaked && city && city.bakedBuildings && dist < cityReach(city)) continue;
+          /* urban fringe: past the footprint the lots thin out and turn into scattered houses */
+          let fT = 0, inFringe = false;
+          if (city && validFringe(city.fringe)) {
+            const e = fringeE(city.fringe, px, py);
+            if (e > FRINGE_IN) {
+              if (!fringeKeep(px, py, e, city.fringe.s, 0.05)) continue;
+              fT = fringeT(e); inFringe = e > 1;
+            }
+          }
           const cRad = city && city.radius ? city.radius : 4.6;
           const dCore = dist / Math.max(1, cRad);
           let subPeak = 0;
@@ -691,7 +749,7 @@
             }
           }
           const urbanPeak = Math.max(Math.exp(-dCore * dCore * 5.2), subPeak);
-          const fallbackZone = city ? (city.style || 'midrise') : 'midrise';
+          const fallbackZone = inFringe ? 'residential' : city ? (city.style || 'midrise') : 'midrise';
           const frontArt = (R.kind === 'arterial' || R.kind === 'collector');
           const nearRail = nearRailCheck(px, py);
 
@@ -702,6 +760,7 @@
             const h4 = hash2(Math.round(px * 2100 - side * 31), Math.round(py * 2100 + s * 13));
             const zone = zoneAt(px + nx * side * 0.03 + (h4 - 0.5) * 0.42, py + ny * side * 0.03 + (h3 - 0.5) * 0.42, fallbackZone);
             if (zone === 'airport') continue;
+            if (fT > 0 && hash2(Math.round(px * 733 + side * 41), Math.round(py * 733 - side * 23)) < fT * 0.6) continue;
 
             if (zone === 'residential' && h1 < (frontArt ? 0.14 : 0.07)) continue;
             if (zone !== 'residential' && h1 < 0.02) continue;
@@ -2121,6 +2180,10 @@
       const dx = x - cx, dy = y - cy;
       return Math.hypot(dx, dy) <= fpRadiusAt(Math.atan2(dy, dx)) * 0.999;
     };
+    /* urban fringe (see fringeKeep): where development survives near and past the footprint edge */
+    const fringe = { x: +cx.toFixed(4), y: +cy.toFixed(4), r: fpR.map(r => +r.toFixed(3)), s: (seed * 7919 + Math.round(cx * 131 + cy * 71)) >>> 0 };
+    const fpE = (x, y) => fringeE(fringe, x, y);
+    let fpMax = 0; for (const r of fpR) if (r > fpMax) fpMax = r;
 
     const extraRoads = [], parks = [], districts = [], infra = [];
     let rid = 1;
@@ -2221,7 +2284,7 @@
 
     /* ---------- Exact, non-overlapping partition: power diagram clipped to the footprint ----------
        Shared borders are wiggled identically from both sides, so neighbouring districts meet exactly. */
-    const BOX = radius * 1.75;
+    const BOX = Math.max(radius * 1.75, fpMax * FRINGE_OUT + 0.3); /* cells reach past the footprint: their outer parts hold the fringe */
     const Wt = seeds.map(s => (s.weight - 1) * radius * radius * 0.3);
     const cells = seeds.map((si, i) => {
       let poly = [{ x: cx - BOX, y: cy - BOX, e: -1 }, { x: cx + BOX, y: cy - BOX, e: -1 }, { x: cx + BOX, y: cy + BOX, e: -1 }, { x: cx - BOX, y: cy + BOX, e: -1 }];
@@ -2292,7 +2355,7 @@
       kept.add(i);
       districts.push({
         id: `dist_${seed}_${cityId || 'c'}_${i}`, cityId, name: seeds[i].name, zone: seeds[i].zone, style: seeds[i].zone,
-        ang: seeds[i].ang, ground: true, _lm: 0,
+        ang: seeds[i].ang, ground: true, _lm: 0, _ci: i,
         pts: pts.map(p => [+p[0].toFixed(4), +p[1].toFixed(4)])
       });
     });
@@ -2306,6 +2369,10 @@
     };
     const predStreet = (x, y) => isLand(x, y) && inFootprint(x, y) && !hitsRiver(x, y) && slopeOk(x, y) && !resInside(x, y);
     const predMajor = (x, y) => isLand(x, y) && !resInside(x, y);
+    /* streets that thin out toward the edge and carry on, patchily, past it */
+    const predGrow = (x, y) => { const e = fpE(x, y); return e < FRINGE_OUT && fringeKeep(x, y, e, fringe.s) && isLand(x, y) && !hitsRiver(x, y) && slopeOk(x, y) && !resInside(x, y); };
+    /* only the part past the footprint (inside it, the district polygon clip already applies) */
+    const predFringe = (x, y) => { const e = fpE(x, y); return e > 0.995 && e < FRINGE_OUT && fringeKeep(x, y, e, fringe.s) && isLand(x, y) && !hitsRiver(x, y) && slopeOk(x, y) && !resInside(x, y); };
     /* add a polyline, clipped to a polygon (its district) and to where pred holds; transitions are exact */
     const addClipped = (pts, kind, name, poly, pred, shield = '', segOpts = {}) => {
       const nm = name || mkName(kind, rid++);
@@ -2329,8 +2396,9 @@
     for (let i = 0; i < nRad; i++) radAngles.push(ang0 + (i / nRad) * Math.PI * 2 + (rng() - 0.5) * 0.22);
     for (const sc of subCenters) radAngles.push(Math.atan2(sc[1] - cy, sc[0] - cx));
     radAngles.forEach((th, rIdx) => {
+      /* 12 steps to the footprint edge, then on out through the fringe as a road into the countryside */
       const maxR = fpRadiusAt(th) * 0.98, pts = [[cx, cy]];
-      for (let s = 1; s <= 12; s++) {
+      for (let s = 1; s <= 19; s++) {
         const f = s / 12, curve = Math.sin(f * Math.PI + rIdx) * 0.08 * irregularity;
         pts.push([cx + Math.cos(th + curve) * maxR * f, cy + Math.sin(th + curve) * maxR * f]);
       }
@@ -2567,10 +2635,13 @@
       rootNodes.push(graph.findOrAddNode(q[0][0], q[0][1], 0.05).ni);
     }
     if (port && port.blvd) addClipped(port.blvd, 'arterial', `${cityName} Harbour Blvd`, null, (x, y) => isLand(x, y));
-    for (const s of seamLines) addClipped(s.pts, 'collector', null, null, predStreet);
+    for (const s of seamLines) addClipped(s.pts, 'collector', null, null, predGrow);
     const ringPts = b => [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].map(([a, c]) => [b.cx + b.ux * b.hl * a - b.uy * b.hw * c, b.cy + b.uy * b.hl * a + b.ux * b.hw * c]);
     for (const lm of landmarks) addClipped(ringPts(lm.box), lm.ringKind, lm.ringKind === 'local' ? 'Park Dr' : null, null, (x, y) => isLand(x, y));
 
+    /* District streets. Each line is laid out once, long enough to cross the district's fringe too, then clipped
+       twice: to the district (thinning near the edge) and to the part of its cell past the footprint, where it
+       breaks up into straggling streets. Pieces cut off from the network are pruned later. */
     for (const D of districts) {
       const poly = D.pts;
       let dx0 = 1e9, dy0 = 1e9, dx1 = -1e9, dy1 = -1e9;
@@ -2580,22 +2651,45 @@
       const ca = Math.cos(D.ang || 0), sa = Math.sin(D.ang || 0);
       const drot = (lx, ly) => [dcx + lx * ca - ly * sa, dcy + lx * sa + ly * ca];
 
+      /* the district's power cell beyond the footprint, cut back to the fringe's outer limit */
+      let cellPoly = null, fRad = 0;
+      const raw = D._ci != null ? cells[D._ci] : null;
+      if (raw && raw.length >= 3 && raw.some(p => fpE(p.x, p.y) > 1.0)) {
+        cellPoly = raw.map(p => [p.x, p.y]);
+        for (const p of raw) {
+          const dx = p.x - cx, dy = p.y - cy, d = Math.hypot(dx, dy), lim = fpRadiusAt(Math.atan2(dy, dx)) * FRINGE_OUT;
+          const k = d > lim ? lim / d : 1;
+          fRad = Math.max(fRad, Math.hypot(cx + dx * k - dcx, cy + dy * k - dcy));
+        }
+      }
+      const ext = Math.max(dRad * 1.1, fRad * 1.04);
+      const lay = (pts, kind, name, inner = false) => {
+        const nm = name || mkName(kind, rid++);
+        addClipped(pts, kind, nm, poly, predGrow);
+        if (cellPoly && !inner) addClipped(pts, kind, nm, cellPoly, predFringe);
+      };
+
       if (D.zone === 'historic') {
         const rb = [];
         for (let k = 0; k <= 12; k++) { const th = (k / 12) * Math.PI * 2; rb.push([dcx + Math.cos(th) * 0.16, dcy + Math.sin(th) * 0.16]); }
-        addClipped(rb, 'collector', `${D.name} Sq`, poly, predStreet);
+        lay(rb, 'collector', `${D.name} Sq`, true);
         const nL = detail === 'major' ? 4 : Math.max(6, Math.round(dRad * 7));
+        const rStep = (dRad * 1.1 - 0.16) / 6;
         for (let l = 0; l < nL; l++) {
           const th = (l / nL) * Math.PI * 2 + (rng() - 0.5) * 0.35, bend = (rng() - 0.5) * 0.5;
           const lane = [];
-          for (let s = 0; s <= 6; s++) { const r = 0.16 + (dRad * 1.1 - 0.16) * s / 6; lane.push([dcx + Math.cos(th + bend * s / 6) * r, dcy + Math.sin(th + bend * s / 6) * r]); }
-          addClipped(lane, l % 2 === 0 ? 'collector' : 'local', null, poly, predStreet);
+          for (let s = 0; s <= 60; s++) {
+            const r = 0.16 + rStep * s;
+            lane.push([dcx + Math.cos(th + bend * s / 6) * r, dcy + Math.sin(th + bend * s / 6) * r]);
+            if (s >= 6 && r >= ext) break;
+          }
+          lay(lane, l % 2 === 0 ? 'collector' : 'local', null);
         }
         if (detail === 'full') {
           for (let ring = 1; ring <= 2; ring++) {
             const rr = 0.16 + dRad * 0.32 * ring, lp = [];
             for (let k = 0; k <= 20; k++) { const th = (k / 20) * Math.PI * 2; lp.push([dcx + Math.cos(th) * rr * (1 + 0.1 * Math.sin(th * 3 + seed)), dcy + Math.sin(th) * rr * (1 + 0.1 * Math.cos(th * 2 + seed))]); }
-            addClipped(lp, 'local', null, poly, predStreet);
+            lay(lp, 'local', null, true);
           }
         }
       } else if (D.zone === 'residential') {
@@ -2604,27 +2698,41 @@
           const th = (k / 16) * Math.PI * 2, wob = 1 + 0.15 * Math.sin(th * 2 + seed + dcx);
           loopPts.push([dcx + Math.cos(th) * lr * wob, dcy + Math.sin(th) * lr * wob]);
         }
-        addClipped(loopPts, 'collector', `${D.name} Loop`, poly, predStreet);
+        lay(loopPts, 'collector', `${D.name} Loop`, true);
         const toC = Math.atan2(cy - dcy, cx - dcx);
-        addClipped([[dcx, dcy], [dcx + Math.cos(toC) * dRad * 2, dcy + Math.sin(toC) * dRad * 2]], 'collector', `${D.name} Ave`, poly, predStreet);
+        lay([[dcx, dcy], [dcx + Math.cos(toC) * dRad * 2, dcy + Math.sin(toC) * dRad * 2]], 'collector', `${D.name} Ave`, true);
         if (detail === 'full') {
-          const sp = 0.21, nL = Math.max(2, Math.floor(dRad / sp));
-          for (let i = -nL; i <= nL; i++) {
-            const off = i * sp;
-            addClipped([drot(-dRad * 1.1, off), drot(dRad * 1.1, off)], 'local', null, poly, predStreet);
-            if (i % 2 === 0) addClipped([drot(off, -dRad * 1.1), drot(off, dRad * 1.1)], 'local', null, poly, predStreet);
+          const sp = 0.21, nL = Math.max(2, Math.floor(dRad / sp)), nLx = Math.max(nL, Math.floor(ext / sp));
+          for (let i = -nLx; i <= nLx; i++) {
+            const off = i * sp, far = Math.abs(i) > nL;
+            const L = far ? ext : Math.max(dRad * 1.1, ext);
+            const a1 = [drot(-L, off), drot(L, off)];
+            if (far) { if (cellPoly) addClipped(a1, 'local', mkName('local', rid++), cellPoly, predFringe); }
+            else lay(a1, 'local', null);
+            if (i % 2 === 0) {
+              const a2 = [drot(off, -L), drot(off, L)];
+              if (far) { if (cellPoly) addClipped(a2, 'local', mkName('local', rid++), cellPoly, predFringe); }
+              else lay(a2, 'local', null);
+            }
           }
         }
       } else {
         const sp = D.zone === 'cbd' ? 0.15 : (D.zone === 'industrial' || D.zone === 'port') ? 0.28 : D.zone === 'commercial' ? 0.22 : D.zone === 'asian' ? 0.2 : D.zone === 'civic' ? 0.24 : 0.19;
         const majorEvery = D.zone === 'cbd' ? 3 : 4;
-        const nL = Math.max(2, Math.floor(dRad / sp));
-        for (let i = -nL; i <= nL; i++) {
+        const nL = Math.max(2, Math.floor(dRad / sp)), nLx = Math.max(nL, Math.floor(ext / sp));
+        for (let i = -nLx; i <= nLx; i++) {
           const isArt = Math.abs(i) % majorEvery === 0;
           if (detail === 'major' && !isArt) continue;
-          const off = i * sp;
-          addClipped([drot(-dRad * 1.1, off), drot(dRad * 1.1, off)], isArt ? 'collector' : 'local', null, poly, predStreet);
-          addClipped([drot(off, -dRad * 1.1), drot(off, dRad * 1.1)], isArt ? 'collector' : 'local', null, poly, predStreet);
+          const off = i * sp, far = Math.abs(i) > nL;
+          /* past the footprint the dense grid opens up: only every other minor street carries on */
+          const thin = !isArt && i % 2 !== 0;
+          if (far && thin) continue;
+          const L = far ? ext : Math.max(dRad * 1.1, ext);
+          const kind = isArt ? 'collector' : 'local';
+          for (const ln of [[drot(-L, off), drot(L, off)], [drot(off, -L), drot(off, L)]]) {
+            if (far) { if (cellPoly) addClipped(ln, kind, mkName(kind, rid++), cellPoly, predFringe); }
+            else lay(ln, kind, null, thin);
+          }
         }
       }
     }
@@ -2652,6 +2760,16 @@
         avoid: (x, y) => { const dx = x - cx, dy = y - cy; return Math.hypot(dx, dy) < fpRadiusAt(Math.atan2(dy, dx)) + 0.35; }
       });
       if (ap.parks.length) {
+        /* fringe streets may have strayed onto the airfield: drop them (anything cut off is pruned below) */
+        const apPolys = ap.districts.map(d => d.pts).filter(p => p && p.length >= 3);
+        if (apPolys.length) {
+          const onAp = (x, y) => apPolys.some(p => pointInPoly(x, y, p));
+          for (const E of graph.edges) {
+            if (E.dead) continue;
+            const A = graph.nodes[E.a], B = graph.nodes[E.b];
+            if (onAp(A.x, A.y) || onAp(B.x, B.y) || onAp((A.x + B.x) * 0.5, (A.y + B.y) * 0.5)) E.dead = true;
+          }
+        }
         parks.push(...ap.parks); extraRoads.push(...ap.roads); districts.push(...ap.districts); infra.push(...ap.infra);
         graph.addSegment(ap.entrance[0], ap.entrance[1], cx, cy, 'arterial', `${cityName} Airport Pkwy`, '', { stopAtFirstHit: true });
       }
@@ -2763,7 +2881,7 @@
       }
     }
 
-    for (const D of districts) delete D._lm;
+    for (const D of districts) { delete D._lm; delete D._ci; }
     /* Block-level pocket parks tucked directly along generated streets inside the city */
     if (size !== 'hamlet' && roads.length) {
       const nBlk = Math.min(18, Math.round((big ? 8 : 3) + greenery * 10));
@@ -2790,7 +2908,7 @@
       }
     }
     const urbanStyleId = style === 'european' ? 2 : style === 'asian' ? 3 : style === 'coastal' ? 4 : style === 'industrial' ? 5 : 1;
-    return { roads: roads.concat(extraRoads), parks, districts, infra, radius, footprintPts, subCenters, urbanStyleId, paintTerrain };
+    return { roads: roads.concat(extraRoads), parks, districts, infra, radius, footprintPts, subCenters, urbanStyleId, paintTerrain, fringe };
   }
 
   function generateIntercityNetwork(opts) {
@@ -2944,6 +3062,11 @@
     generateStadium,
     generateIndustrialPark,
     generateCity,
-    generateIntercityNetwork
+    generateIntercityNetwork,
+    fringeE,
+    fringeKeep,
+    cityReach,
+    validFringe,
+    FRINGE_OUT
   };
 })(window);

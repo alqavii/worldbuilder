@@ -1,9 +1,12 @@
-/* Vennsa Map Editor — full topology editing, Mapgen4 presets & sculptors, river-aware cities,
+/* Map editor engine (Vennsa, Zaraya; the page's VM_BOOT says which map) — full topology editing, Mapgen4 presets & sculptors, river-aware cities,
    node editing, synchronous Undo/Redo, and WebGL2 multi-layer renderer */
 (function () {
   'use strict';
 
   const { land, W, H, N, HX, HY, KM2M, KM2H, KMM, KMH, TOTAL, MC, HC, inH } = window.VM_BOOT;
+  /* which map this page edits: its name, where it is stored, and optional extras (fixed geography, traced mountains, no inset) */
+  const BOOT = window.VM_BOOT, MAPID = BOOT.id || 'vennsa', NAME = BOOT.name || 'Vennsa', DOC = 'maps/' + MAPID, HAS_INSET = HX > 0, PEAKS = BOOT.peaks || null;
+  if (BOOT.south && window.VMGen) VMGen.hemisphere = -1; // southern hemisphere: colder towards the bottom of the map
   const CANON_LAND = land.slice();
   let coastEdited = false;
 
@@ -34,19 +37,19 @@
   const OLDC = {1:'#cfd98f',2:'#ead27f',3:'#6aa063',4:'#3f8a5a',5:'#9cc8b0',6:'#f5e6b8',7:'#cdb586',8:'#a8988a',9:'#7d6b66',10:'#dcc39a',11:'#bdb5ad',12:'#e9d6ac',13:'#8ec8e8'};
   const SURF_OPTS = [['grass','Grass'],['farm','Farmland fields'],['forest','Forest canopy'],['tropical','Rainforest canopy'],['taiga','Boreal taiga (conifer)'],['woodland','Temperate woodland'],['tundra','Tundra / permafrost'],['snowplain','Snowy plains'],['ice','Ice sheet / frozen lake'],['wetland','Marsh'],['sand','Sand'],['hills','Rolling hills'],['mountain','Mountains'],['alpine','High mountains with snow'],['plateau','Plateau / mesa'],['canyon','Canyons / badlands'],['valley','Valley floor'],['volcano','Volcano cone'],['dunes','Sand dunes'],['volcanic','Lava rock'],['scrub','Scrub'],['downtown','Downtown / city core'],['suburbs','Suburbs / outer city'],['urban','City (mixed density)'],['reclaimed','Reclaimed fill'],['water','Water'],['snow','Snow / ice'],['generic','Plain texture']];
   const PAL = ['#e07a5f','#3d8eb9','#81b29a','#f2b84b','#9c6ade','#d1495b','#5fa8a0','#e98a3b','#6c8ebf','#b5c95b','#c97c9c','#4f9d69','#8d6e63','#7f7fd5','#c9a227','#56a3d9'];
-  const QUICK = [['Fairmont','city','Southern Vennsa, far inland'],['New Providence','city','Northeast, along the Fosse River'],['Santa Clara','city','Southwest, near the coast'],['Monterey','city','Southeast, inland'],['Yorktown','city','Southern tip, on the Pacific'],['Port Veridia','port','Harper Island, the only large city there'],['Joint Point Command','base','Harper Island, next to Port Veridia']];
+  const QUICK = BOOT.quick || [['Fairmont','city','Southern Vennsa, far inland'],['New Providence','city','Northeast, along the Fosse River'],['Santa Clara','city','Southwest, near the coast'],['Monterey','city','Southeast, inland'],['Yorktown','city','Southern tip, on the Pacific'],['Port Veridia','port','Harper Island, the only large city there'],['Joint Point Command','base','Harper Island, next to Port Veridia']];
   const CK = {capital:['Capital',6,15,700],city:['City',4.5,13,600],town:['Town',3,11.5,500],port:['Port',4.5,13,600],base:['Military base',5,12,600],landmark:['Landmark',4.5,12,500]};
   const CITY_STYLES = [['grid','American Grid'],['european','European Historic'],['radial','Star-Radial (Haussmann)'],['organic','Terrain-Organic'],['asian','East Asian Superblock'],['coastal','Coastal / Port'],['industrial','Industrial / Logistics']];
   const TOPO_STYLES = [['volcanic_arc','Volcanic Arc'],['alpine','Alpine Folded Ridges'],['shield','Shield Massif'],['canyon','Canyons & Mesas'],['highlands','Rolling Highlands']];
   const LK = {river:['River',.9]};
   const LS = {region:'Region',water:'Water',feature:'Feature'};
-  const defaultEnv = () => ({wind:270,rain:1.0,shadow:1.0,baseTemp:11,latGrad:14,snowSeason:0.35,sunAz:315,sunAlt:50,relief:1.0,softness:1.25,coastRough:0.28,contours:false,worldScale:1.0});
+  const defaultEnv = () => ({wind:270,rain:1.0,shadow:1.0,baseTemp:11,latGrad:14,snowSeason:0.35,sunAz:315,sunAlt:50,relief:1.0,softness:1.25,coastRough:0.28,contours:false,worldScale:1.0, ...(BOOT.env || {})});
 
   const blank = () => ({
-    v:1, tv:5, title:'Republic of Vennsa', provinces:[],
+    v:1, tv:5, title:BOOT.title || 'Republic of Vennsa', provinces:[],
     terrains: TERR0.map(mkStarterTerrain),
     lines:[], roads:[], parks:[], districts:[], infra:[],
-    cities:[{id:'c1',name:'Kalon City',kind:'capital',x:827,y:257,style:'grid',notes:''}],
+    cities:BOOT.cities0 ? JSON.parse(JSON.stringify(BOOT.cities0)) : [{id:'c1',name:'Kalon City',kind:'capital',x:827,y:257,style:'grid',notes:''}],
     labels:[], env:defaultEnv(), seq:2, updated:0
   });
   let S = blank();
@@ -69,7 +72,7 @@
   let pending=null, sel=null, selVi=-1, openProv=0;
   let sculptMode='raise', sculptStr=18, liveClimate=false, climateMode='wetter', climateStr=18, autoOverlay=true;
   let genOpts = {
-    preset:'pacific_volcanic', scope:'whole', topo:'volcanic_arc', seed:101, mScale:1.15, jag:1.05,
+    preset:BOOT.preset || 'pacific_volcanic', scope:'whole', usePeaks:true, topo:'volcanic_arc', seed:101, mScale:1.15, jag:1.05,
     minFlow:180, meander:0.35, wScale:1.0, preserveUrban:true,
     cityTarget:'c1', cityPreset:'us_metro', cityStyle:'grid', citySize:'city', cityDetail:'full',
     citySeed:101, autoCitySeed:true,
@@ -1161,6 +1164,7 @@
   }
   const INSET = {x0:2,y0:676,x1:123,y1:1018};
   function drawInset(c, t) {
+    if (!HAS_INSET) return;
     const x = t.x + INSET.x0 * t.k, y = t.y + INSET.y0 * t.k, w = (INSET.x1 - INSET.x0) * t.k, h = (INSET.y1 - INSET.y0) * t.k;
     c.lineJoin = 'miter'; c.lineWidth = Math.max(3, 4.5 * Math.min(t.k, 3)); c.strokeStyle = 'rgba(0,0,0,.55)'; c.strokeRect(x, y, w, h);
     c.lineWidth = Math.max(1.3, 1.8 * Math.min(t.k, 3)); c.strokeStyle = 'rgba(255,255,255,.92)'; c.strokeRect(x, y, w, h);
@@ -1625,7 +1629,7 @@
 
   /* ---------- saving ---------- */
   const RENDER = new URLSearchParams(location.search).has('render');
-  const KEY = 'vennsa-map-editor-v1';
+  const KEY = BOOT.lsKey || MAPID + '-map-editor-v1';
   let db = null, saveT = 0, saving = false, again = false, last = {}, cloudOff = false;
   function setStatus(s) { $('#status').textContent = s; }
   function changed() { S.updated = Date.now(); statsSoon(); clearTimeout(saveT); setStatus('Unsaved changes'); saveT = setTimeout(saveAll, 1500); lastAct = Date.now(); bcastSoon(); }
@@ -1682,7 +1686,7 @@
     img.src = url;
   }
 
-  const bc = typeof BroadcastChannel === 'function' ? new BroadcastChannel('vennsa-map') : null; let bcT = 0, lastB = null;
+  const bc = typeof BroadcastChannel === 'function' ? new BroadcastChannel(MAPID + '-map') : null; let bcT = 0, lastB = null;
   function bcastSoon() {
     if (!bc || RENDER) return; clearTimeout(bcT);
     bcT = setTimeout(() => {
@@ -1700,7 +1704,7 @@
       async set(d) { const r = await fetch(api, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({writes:[{path:p, data:d}]})}); if (!r.ok) throw Object.assign(new Error('db ' + r.status), {code:r.status === 413 ? 'quota_exceeded' : 'http'}); }
     })};
   }
-  const LIVE_WATCH = ['maps/vennsa', 'maps/vennsa-env-0', 'maps/vennsa-env2-0', ...['prov','terr','blend','vec','land'].flatMap(n => Array.from({length:16}, (_,i) => `maps/vennsa-${n}-${i}`))].join(',');
+  const LIVE_WATCH = [DOC, DOC + '-env-0', DOC + '-env2-0', ...['prov','terr','blend','vec','land'].flatMap(n => Array.from({length:16}, (_,i) => `${DOC}-${n}-${i}`))].join(',');
   let liveSeq = -1, liveT = 0, lastAct = Date.now(), polling = false;
   function livePoll(now) {
     clearTimeout(liveT); if (!db || !db.http || document.hidden) return; const idle = Date.now() - lastAct;
@@ -1717,23 +1721,23 @@
     if (typeof j.seq === 'number') liveSeq = Math.max(liveSeq, j.seq);
     let md = null;
     for (const c of j.changes || []) {
-      if (c.path === 'maps/vennsa') { md = c.exists ? c.data : null; continue; }
-      if (c.path === 'maps/vennsa-env-0') { last.envPng = c.exists ? String(c.data.png || '') : ''; continue; }
-      if (c.path === 'maps/vennsa-env2-0') { last.env2Png = c.exists ? String(c.data.png || '') : ''; continue; }
-      const m = /^maps\/vennsa-(prov|terr|blend|vec|land)-(\d+)$/.exec(c.path);
+      if (c.path === DOC) { md = c.exists ? c.data : null; continue; }
+      if (c.path === DOC + '-env-0') { last.envPng = c.exists ? String(c.data.png || '') : ''; continue; }
+      if (c.path === DOC + '-env2-0') { last.env2Png = c.exists ? String(c.data.png || '') : ''; continue; }
+      const m = c.path.startsWith(DOC + '-') && /^-(prov|terr|blend|vec|land)-(\d+)$/.exec(c.path.slice(DOC.length));
       if (m) (last[m[1]] = last[m[1]] || [])[+m[2]] = c.exists ? String(c.data.rle || '') : '';
     }
     if (!md || md.json === last.meta || md.json === snap() || busy()) return;
     const lay = async n => {
       const cnt = +md[n] || 0, ps = (last[n] || []).slice(0, cnt), miss = [];
       for (let i = 0; i < cnt; i++) if (ps[i] === undefined) miss.push(i);
-      if (miss.length) { const docs = await Promise.all(miss.map(i => db.doc(`maps/vennsa-${n}-${i}`).get())); miss.forEach((i, k) => ps[i] = docs[k].exists ? String(docs[k].data().rle || '') : ''); }
+      if (miss.length) { const docs = await Promise.all(miss.map(i => db.doc(`${DOC}-${n}-${i}`).get())); miss.forEach((i, k) => ps[i] = docs[k].exists ? String(docs[k].data().rle || '') : ''); }
       last[n] = ps; return ps.join('');
     };
     const pr = await lay('prov'), te = await lay('terr'), bg = await lay('blend'), vc = md.vec ? await lay('vec') : '', ln = md.land ? await lay('land') : '', z = rle(new Uint8Array(N));
     let ep = last.envPng || '', ep2 = last.env2Png || '';
-    if (md.env && !ep) { const d = await db.doc('maps/vennsa-env-0').get(); ep = d.exists ? String(d.data().png || '') : ''; last.envPng = ep; }
-    if (md.env2 && !ep2) { const d2 = await db.doc('maps/vennsa-env2-0').get(); ep2 = d2.exists ? String(d2.data().png || '') : ''; last.env2Png = ep2; }
+    if (md.env && !ep) { const d = await db.doc(DOC + '-env-0').get(); ep = d.exists ? String(d.data().png || '') : ''; last.envPng = ep; }
+    if (md.env2 && !ep2) { const d2 = await db.doc(DOC + '-env2-0').get(); ep2 = d2.exists ? String(d2.data().png || '') : ''; last.env2Png = ep2; }
     if (busy()) return;
     const vecObj = vc ? JSON.parse(vc) : {};
     applyRemote({...JSON.parse(String(md.json || '{}')), ...vecObj, prov:pr || z, terr:te || z, blend:bg || z, land:ln || '', envPng:ep, env2Png:ep2});
@@ -1753,8 +1757,8 @@
   function unrle(s, A) { let p = 0; for (const t of String(s || '').split(',')) { if (!t) continue; const [v,n] = t.split('.').map(z => parseInt(z, 36)); if (!(n > 0) || p + n > N) throw new Error('bad layer'); A.fill(v & 255, p, p + n); p += n; } if (p !== N) throw new Error('bad layer'); }
   const serial = () => ({...S, prov:rleC('prov', prov), terr:rleC('terr', terr), blend:rleC('blend', blendL), land:coastEdited ? rleC('land', land) : undefined, envPng:packEnvPng(), env2Png:packEnv2Png()});
   const CHUNK = 200000, parts = s => { const o = []; for (let i = 0; i < s.length; i += CHUNK) o.push(s.slice(i, i + CHUNK)); return o; };
-  async function putLayer(name, s) { const ps = parts(s), prev = last[name] || []; for (let i = 0; i < ps.length; i++) if (ps[i] !== prev[i]) await db.doc(`maps/vennsa-${name}-${i}`).set({rle:ps[i]}); last[name] = ps; return ps.length; }
-  async function getLayer(name, n) { const docs = await Promise.all(Array.from({length:n}, (_,i) => db.doc(`maps/vennsa-${name}-${i}`).get())); const ps = docs.map(d => d.exists ? String(d.data().rle || '') : ''); last[name] = ps; return ps.join(''); }
+  async function putLayer(name, s) { const ps = parts(s), prev = last[name] || []; for (let i = 0; i < ps.length; i++) if (ps[i] !== prev[i]) await db.doc(`${DOC}-${name}-${i}`).set({rle:ps[i]}); last[name] = ps; return ps.length; }
+  async function getLayer(name, n) { const docs = await Promise.all(Array.from({length:n}, (_,i) => db.doc(`${DOC}-${name}-${i}`).get())); const ps = docs.map(d => d.exists ? String(d.data().rle || '') : ''); last[name] = ps; return ps.join(''); }
   async function saveAll() {
     saveT = 0; if (RENDER) return;
     const vecStr = JSON.stringify({roads:S.roads, parks:S.parks, districts:S.districts, infra:S.infra});
@@ -1767,10 +1771,10 @@
     try {
       const np = await putLayer('prov', pr), nt = await putLayer('terr', te), nb = await putLayer('blend', bs), nv = await putLayer('vec', vecStr);
       const nl = coastEdited ? await putLayer('land', ln) : 0;
-      if (ep !== last.envPng) { await db.doc('maps/vennsa-env-0').set({png:ep}); last.envPng = ep; }
-      if (ep2 !== last.env2Png) { await db.doc('maps/vennsa-env2-0').set({png:ep2}); last.env2Png = ep2; }
+      if (ep !== last.envPng) { await db.doc(DOC + '-env-0').set({png:ep}); last.envPng = ep; }
+      if (ep2 !== last.env2Png) { await db.doc(DOC + '-env2-0').set({png:ep2}); last.env2Png = ep2; }
       if (meta !== last.meta || np !== last.np || nt !== last.nt || nb !== last.nb || nv !== last.nv || nl !== last.nl) {
-        await db.doc('maps/vennsa').set({json:meta, prov:np, terr:nt, blend:nb, vec:nv, land:nl, env:1, env2:1, updated:S.updated});
+        await db.doc(DOC).set({json:meta, prov:np, terr:nt, blend:nb, vec:nv, land:nl, env:1, env2:1, updated:S.updated});
         last.meta = meta; last.np = np; last.nt = nt; last.nb = nb; last.nv = nv; last.nl = nl;
       }
       setStatus('All changes saved');
@@ -1782,7 +1786,7 @@
     } finally { saving = false; if (again) { again = false; saveAll(); } }
   }
   function load(o, silent) {
-    if (!o || !Array.isArray(o.provinces) || !Array.isArray(o.terrains)) throw new Error('Not a Vennsa map file');
+    if (!o || !Array.isArray(o.provinces) || !Array.isArray(o.terrains)) throw new Error(`Not a ${NAME} map file`);
     const np = new Uint8Array(N), nt = new Uint8Array(N), nb = new Uint8Array(N);
     unrle(o.prov, np); unrle(o.terr, nt); if (o.blend) unrle(o.blend, nb);
     /* the coastline is only rebuilt (slow) when the land actually differs */
@@ -1797,7 +1801,7 @@
     unpackEnvPng(o.envPng || '');
     unpackEnv2Png(o.env2Png || '');
     S = {
-      v:1, tv:5, title:o.title || 'Republic of Vennsa', provinces:o.provinces, terrains:migrate(o.terrains, o.tv, terr),
+      v:1, tv:5, title:o.title || BOOT.title || 'Republic of Vennsa', provinces:o.provinces, terrains:migrate(o.terrains, o.tv, terr),
       lines:(o.lines || []).filter(l => l.kind === 'river'), roads:o.roads || [], parks:o.parks || [], districts:o.districts || [], infra:o.infra || [],
       cities:o.cities || [], labels:o.labels || [], env:{...defaultEnv(), ...(o.env || {})},
       seq:o.seq || 100, updated:o.updated || Date.now()
@@ -1808,19 +1812,41 @@
     colors(); markRoads(); raster(); stats(); panel(); opts();
     if (!silent) toast('Map loaded'); postState();
   }
+  /* traced mountains (Zaraya): raise them on top of whatever relief was just generated */
+  function addPeaks(scopeHalf) { if (PEAKS && genOpts.usePeaks) VMGen.sculptPeaks(elevL, landHalf, EW, EH, PEAKS, {seed:genOpts.seed, jaggedness:genOpts.jag, scopeHalf}); }
+  /* the very first time a map with traced mountains is opened (nothing saved anywhere yet), build its terrain from them:
+     relief, the traced ranges, erosion, climate, biomes and rivers. It is deterministic, so every browser builds the same map;
+     the first editor to open it saves it for everyone. */
+  function seedIfNew() {
+    if (!PEAKS || S.updated) return false;
+    const P0 = VMGen.BASE_PRESETS[genOpts.preset] || {};
+    if (P0.topo) Object.assign(genOpts, {topo:P0.topo, mScale:P0.mScale, jag:P0.jag, minFlow:P0.minFlow, meander:P0.meander, cityStyle:P0.cityStyle});
+    VMGen.generateRelief(elevL, landHalf, sdfHalf, EW, EH, {seed:genOpts.seed, topo:genOpts.topo, mountainScale:genOpts.mScale, jaggedness:genOpts.jag});
+    addPeaks(null);
+    VMGen.erodeElevation(elevL, landHalf, EW, EH, {seed:genOpts.seed});
+    VMGen.thermalErosion(elevL, landHalf, EW, EH, {});
+    VMGen.simulateClimate(elevL, moistL, landHalf, EW, EH, {windAngleDeg:S.env.wind, raininess:S.env.rain, rainShadow:S.env.shadow});
+    VMGen.simulateTemperature(elevL, tempL, landHalf, sdfHalf, EW, EH, {baseTemp:S.env.baseTemp, latGrad:S.env.latGrad, seed:genOpts.seed});
+    VMGen.simulateSnowfall(elevL, moistL, tempL, snowL, landHalf, EW, EH, {snowSeason:S.env.snowSeason, seed:genOpts.seed});
+    VMGen.autoPaintBiomes(terr, blendL, elevL, moistL, varL, land, sdfArr, S.terrains, W, H, EW, EH, {seed:genOpts.seed, preserveUrban:true, tempL, snowL});
+    S.lines = VMGen.generateRivers(elevL, land, sdfArr, W, H, EW, EH, {seed:genOpts.seed, minFlow:genOpts.minFlow, meander:genOpts.meander});
+    S.updated = Date.now();
+    envDirty = true; relAll(); markRoads(); raster(); stats(); panel(); postState();
+    return true;
+  }
   async function connect() {
     if (/^https?:$/.test(location.protocol)) db = httpDb();
-    if (!db) { setStatus('Saved in this browser — download a map file to back it up'); return; }
+    if (!db) { seedIfNew(); setStatus('Saved in this browser — download a map file to back it up'); return; }
     setStatus('Loading your saved map…');
     try {
-      const m = await db.doc('maps/vennsa').get();
+      const m = await db.doc(DOC).get();
       if (m.exists) {
         const md = m.data(), cm = JSON.parse(String(md.json || '{}'));
         if ((cm.updated || 0) >= (S.updated || 0)) {
           const pr = await getLayer('prov', +md.prov || 0), te = await getLayer('terr', +md.terr || 0), bg = await getLayer('blend', +md.blend || 0);
           const vc = md.vec ? await getLayer('vec', +md.vec || 0) : '', ln = md.land ? await getLayer('land', +md.land || 0) : '', z = rle(new Uint8Array(N));
-          let ep = ''; if (md.env) { const ed = await db.doc('maps/vennsa-env-0').get(); ep = ed.exists ? String(ed.data().png || '') : ''; last.envPng = ep; }
-          let ep2 = ''; if (md.env2) { const ed2 = await db.doc('maps/vennsa-env2-0').get(); ep2 = ed2.exists ? String(ed2.data().png || '') : ''; last.env2Png = ep2; }
+          let ep = ''; if (md.env) { const ed = await db.doc(DOC + '-env-0').get(); ep = ed.exists ? String(ed.data().png || '') : ''; last.envPng = ep; }
+          let ep2 = ''; if (md.env2) { const ed2 = await db.doc(DOC + '-env2-0').get(); ep2 = ed2.exists ? String(ed2.data().png || '') : ''; last.env2Png = ep2; }
           if (!undo.length) {
             if (!RENDER) stashLocal(md.json);
             const vecObj = vc ? JSON.parse(vc) : {};
@@ -1830,8 +1856,9 @@
           }
         }
       }
+      seedIfNew();
       if (S.updated && !RENDER) saveAll(); else setStatus('Ready — changes save for everyone automatically'); livePoll();
-    } catch (e) { if (db && db.http) db = null; setStatus('Saved in this browser for now — download a map file to back it up'); }
+    } catch (e) { if (db && db.http) db = null; seedIfNew(); setStatus('Saved in this browser for now — download a map file to back it up'); }
   }
   function stashLocal(remote) {
     try {
@@ -1849,10 +1876,10 @@
   };
   try { if (!RENDER && localStorage.getItem(KEY + '-before-sync')) $('#keepLocal').hidden = false; } catch (e) {}
 
-  /* ---------- render-only mode (/vennsa-map/?render=1) ---------- */
+  /* ---------- render-only mode (/vennsa-map/?render=1, /zaraya-map/?render=1) ---------- */
   /* where Vennsa sits on the globe: the notes' areas (112,628 and 427 sq mi) and centre points, fitted to the coastline */
   const NOTES = {main:{km2:291705, lat:MC.lat, lon:MC.lon}, harper:{km2:1106, lat:HC.lat, lon:HC.lon}}, KMDEG = 111.19508;
-  function geoRef() { if (!coast._geo) { const g = coast.geoRef ? coast.geoRef(NOTES) : {}; coast._geo = {main:g.main || {lat:MC.lat,lon:MC.lon,cx:MC.x,cy:MC.y,km:KMM}, harper:g.harper || {lat:HC.lat,lon:HC.lon,cx:HC.x,cy:HC.y,km:KMH}, cal:g.cal || 0, W, H, HX, HY}; } return coast._geo; }
+  function geoRef() { if (BOOT.geo) return coast._geo || (coast._geo = {main:BOOT.geo, harper:BOOT.geo, cal:1, W, H, HX, HY}); if (!coast._geo) { const g = coast.geoRef ? coast.geoRef(NOTES) : {}; coast._geo = {main:g.main || {lat:MC.lat,lon:MC.lon,cx:MC.x,cy:MC.y,km:KMM}, harper:g.harper || {lat:HC.lat,lon:HC.lon,cx:HC.x,cy:HC.y,km:KMH}, cal:g.cal || 0, W, H, HX, HY}; } return coast._geo; }
   function cellGeo(x, y) { const g = geoRef()[inH(x, y) ? 'harper' : 'main'], lat = g.lat + (g.cy - y) * g.km / KMDEG; return [g.lon + (x - g.cx) * g.km / (KMDEG * Math.cos(lat * Math.PI / 180)), lat]; }
   function postState() {
     if (!RENDER || parent === window) return;
@@ -2044,7 +2071,7 @@
       h = `<div class="card"><b>Biome blending &amp; overlays</b><label class="f">Biome edge softness: <span id="softV">${E.softness.toFixed(2)}</span><input type="range" id="soft" min="0" max="3" step="0.05" value="${E.softness}"></label><button class="btn" id="softAll">Soften All Biome Edges</button><label class="f">Data overlay<select id="ovSel">${[['0','None'],['1','Elevation'],['2','Moisture / Rainfall'],['3','Intra-biome Variance'],['4','Temperature Map'],['5','Snowfall / Snowpack']].map(([v,n])=>`<option value="${v}" ${+v===V.overlay?'selected':''}>${n}</option>`).join('')}</select></label></div>`;
       h += `<div class="row2"><button class="btn" id="addT">+ Add custom terrain</button></div><ul class="list" id="cl">${S.terrains.map(o => terrRow(o, o.id === activeTerr, area(stat.t[o.id] || 0), (o.id === activeTerr && !STARTER_IDS.has(o.id)) ? `<div class="more"><label class="f">Looks like<select data-f="tex">${SURF_OPTS.map(([v,n])=>`<option value="${v}" ${v===o.tex?'selected':''}>${n}</option>`).join('')}</select></label><div class="row2" style="margin:2px 0;align-items:center"><label class="f" style="flex:1">Variance tone<input type="color" data-f="color2" value="${esc(o.color2||DEFAULT_C2[o.tex]||o.color)}" style="width:100%;height:32px"></label><label class="f" style="flex:2">Variance amount<input type="range" data-f="variance" min="0" max="1" step="0.05" value="${o.variance??0.45}"></label></div></div>` : '')).join('')}</ul><div class="sum" id="tsum"></div>`;
     } else if (tab === 'gen') {
-      h = `<div class="card"><b>Quick Start: 1-Click Island Base</b><label class="f">Preset<select id="gPreset">${Object.entries(VMGen.BASE_PRESETS).map(([k,v])=>`<option value="${k}" ${k===genOpts.preset?'selected':''}>${v.label}</option>`).join('')}</select></label><button class="btn pri" id="gAll">Build Full Realistic Base</button><label class="f">Generation scope<select id="gScope">${[['whole','Whole island'],['unpainted','Unpainted land only'],['prov','Active province only']].map(([k,n])=>`<option value="${k}" ${k===genOpts.scope?'selected':''}>${n}</option>`).join('')}</select></label></div>`;
+      h = `<div class="card"><b>Quick Start: 1-Click Island Base</b><label class="f">Preset<select id="gPreset">${Object.entries(VMGen.BASE_PRESETS).map(([k,v])=>`<option value="${k}" ${k===genOpts.preset?'selected':''}>${v.label}</option>`).join('')}</select></label>${PEAKS ? `<label class="ck"><input type="checkbox" id="gPeaks" ${genOpts.usePeaks?'checked':''}> Keep ${esc(NAME)}’s traced mountain ranges</label>` : ''}<button class="btn pri" id="gAll">Build Full Realistic Base</button><label class="f">Generation scope<select id="gScope">${[['whole','Whole island'],['unpainted','Unpainted land only'],['prov','Active province only']].map(([k,n])=>`<option value="${k}" ${k===genOpts.scope?'selected':''}>${n}</option>`).join('')}</select></label></div>`;
       h += `<div class="card"><b>1. Topology &amp; Erosion</b><label class="f">Seed<input type="number" id="gSeed" value="${genOpts.seed}"></label><label class="f">Topology style<select id="gTopo">${TOPO_STYLES.map(([k,n])=>`<option value="${k}" ${k===genOpts.topo?'selected':''}>${n}</option>`).join('')}</select></label><label class="f">Mountain height: ${genOpts.mScale.toFixed(2)}<input type="range" id="gMsc" min="0.3" max="2" step="0.05" value="${genOpts.mScale}"></label><label class="f">Jaggedness: ${genOpts.jag.toFixed(2)}<input type="range" id="gJag" min="0.4" max="2" step="0.05" value="${genOpts.jag}"></label><div class="row2"><button class="btn pri" id="gRel">Generate Relief</button><button class="btn" id="gErode">Hydraulic Erosion</button><button class="btn" id="gTherm">Thermal Erosion</button></div></div>`;
       h += `<div class="card"><b>2. Wind, Climate, Temperature &amp; Snowfall</b><label class="f">Wind direction: <span id="gWindV">${E.wind}°</span><input type="range" id="gWind" min="0" max="360" step="5" value="${E.wind}"></label><label class="f">Raininess: <span id="gRainV">${E.rain.toFixed(2)}</span><input type="range" id="gRain" min="0.3" max="2" step="0.05" value="${E.rain}"></label><label class="f">Rain shadow: <span id="gShadV">${E.shadow.toFixed(2)}</span><input type="range" id="gShad" min="0.2" max="2" step="0.05" value="${E.shadow}"></label><label class="f">Base temperature: <span id="gTempV">${(E.baseTemp??11)}°C</span><input type="range" id="gTemp" min="-12" max="28" step="1" value="${E.baseTemp??11}"></label><label class="f">North–South gradient: <span id="gLatV">${(E.latGrad??14)}°C</span><input type="range" id="gLat" min="0" max="30" step="1" value="${E.latGrad??14}"></label><label class="f">Snowfall / Winter: <span id="gSnowV">${Math.round((E.snowSeason??0.35)*100)}%</span><input type="range" id="gSnow" min="0" max="1" step="0.05" value="${E.snowSeason??0.35}"></label><label class="ck"><input type="checkbox" id="gPresU" ${genOpts.preserveUrban?'checked':''}> Preserve existing cities</label><div class="row2"><button class="btn" id="gClim">Simulate Climate &amp; Snow</button><button class="btn pri" id="gBio">Auto-Paint Biomes</button></div></div>`;
       h += `<div class="card"><b>3. Hydrology Rivers</b><label class="f">Min watershed flow: ${genOpts.minFlow}<input type="range" id="gFlow" min="60" max="450" step="10" value="${genOpts.minFlow}"></label><label class="f">Meander: ${genOpts.meander.toFixed(2)}<input type="range" id="gMean" min="0" max="1" step="0.05" value="${genOpts.meander}"></label><div class="row2"><button class="btn pri" id="gRiv">Generate Rivers</button></div></div>`;
@@ -2132,7 +2159,7 @@
   function statsUI() {
     if (tab === 'prov') {
       for (const o of S.provinces) { const e = document.querySelector(`[data-m="${o.id}"]`), st = stat.p[o.id] || {km:0}; if (e) e.textContent = `${area(st.km)} · ${(st.km / TOTAL * 100).toFixed(1)}%`; }
-      const s = $('#psum'); if (s) { const pct = stat.assigned / TOTAL * 100, pop = S.provinces.reduce((a,o) => a + (+String(o.population || '').replace(/[^\d.]/g, '') || 0), 0); s.innerHTML = `${pct.toFixed(1)}% of Vennsa assigned · ${fmt(TOTAL - stat.assigned)} km² left${pop ? ` · population entered: ${fmt(pop)}` : ''}<div class="bar"><i style="width:${Math.min(100, pct)}%"></i></div>`; }
+      const s = $('#psum'); if (s) { const pct = stat.assigned / TOTAL * 100, pop = S.provinces.reduce((a,o) => a + (+String(o.population || '').replace(/[^\d.]/g, '') || 0), 0); s.innerHTML = `${pct.toFixed(1)}% of ${NAME} assigned · ${fmt(TOTAL - stat.assigned)} km² left${pop ? ` · population entered: ${fmt(pop)}` : ''}<div class="bar"><i style="width:${Math.min(100, pct)}%"></i></div>`; }
     }
     if (tab === 'terr') {
       for (const o of S.terrains) { const e = document.querySelector(`[data-m="${o.id}"]`); if (e) e.textContent = area(stat.t[o.id] || 0); }
@@ -2319,6 +2346,7 @@
       if (P0) { Object.assign(genOpts, {topo:P0.topo, mScale:P0.mScale, jag:P0.jag, minFlow:P0.minFlow, meander:P0.meander, cityStyle:P0.cityStyle}); Object.assign(S.env, {wind:P0.wind, rain:P0.rain, shadow:P0.shadow, baseTemp:P0.baseTemp??11, latGrad:P0.latGrad??14, snowSeason:P0.snowSeason??0.35}); panel(); ask(); }
     };
     const gScope = $('#gScope'); if (gScope) gScope.onchange = e => { genOpts.scope = e.target.value; };
+    const gPeaks = $('#gPeaks'); if (gPeaks) gPeaks.onchange = e => { genOpts.usePeaks = e.target.checked; };
     const gSeed = $('#gSeed'); if (gSeed) gSeed.onchange = e => { genOpts.seed = +e.target.value || 101; };
     const gTopo = $('#gTopo'); if (gTopo) gTopo.onchange = e => { genOpts.topo = e.target.value; };
     const gMsc = $('#gMsc'); if (gMsc) gMsc.oninput = e => { genOpts.mScale = +e.target.value; };
@@ -2376,6 +2404,7 @@
       const before = snapBuf(), P0 = VMGen.BASE_PRESETS[genOpts.preset] || {};
       const { scopeHalf, scopeFull } = getScopes();
       VMGen.generateRelief(elevL, landHalf, sdfHalf, EW, EH, {seed:genOpts.seed, topo:P0.topo || genOpts.topo, mountainScale:P0.mScale || genOpts.mScale, jaggedness:P0.jag || genOpts.jag, scopeHalf});
+      addPeaks(scopeHalf);
       VMGen.erodeElevation(elevL, landHalf, EW, EH, {seed:genOpts.seed, scopeHalf});
       VMGen.thermalErosion(elevL, landHalf, EW, EH, {scopeHalf});
       VMGen.simulateClimate(elevL, moistL, landHalf, EW, EH, {windAngleDeg:P0.wind ?? S.env.wind, raininess:P0.rain ?? S.env.rain, rainShadow:P0.shadow ?? S.env.shadow, scopeHalf});
@@ -2394,6 +2423,7 @@
     const gRel = $('#gRel'); if (gRel) gRel.onclick = () => {
       const b = snapBuf(), { scopeHalf } = getScopes();
       VMGen.generateRelief(elevL, landHalf, sdfHalf, EW, EH, {seed:genOpts.seed, topo:genOpts.topo, mountainScale:genOpts.mScale, jaggedness:genOpts.jag, scopeHalf});
+      addPeaks(scopeHalf);
       envDirty = true; pushFullBuf(b); ask(); toast('Relief generated');
     };
     const gErode = $('#gErode'); if (gErode) gErode.onclick = () => {
@@ -2557,10 +2587,10 @@
 
     const tt = $('#ttl'); if (tt) { let b = snap(); tt.oninput = () => { S.title = tt.value; }; tt.onchange = () => { pushJson(b); b = snap(); }; }
     const ej = $('#expJ'); if (ej) ej.onclick = exportJson; const ep = $('#expP'); if (ep) ep.onclick = exportPng;
-    const eSvg = $('#expSvg'); if (eSvg) eSvg.onclick = () => saveLink('vennsa-coastline.svg', new Blob([coast.toSVG(W, H)], {type:'image/svg+xml'}));
-    const eGeo = $('#expGeo'); if (eGeo) eGeo.onclick = () => saveLink('vennsa-coastline.geojson', new Blob([coast.toGeoJSON((x,y)=>{const [lon,lat]=cellGeo(x,y);return[lon>180?lon-360:lon,lat]})], {type:'application/geo+json'}));
+    const eSvg = $('#expSvg'); if (eSvg) eSvg.onclick = () => saveLink(MAPID + '-coastline.svg', new Blob([coast.toSVG(W, H)], {type:'image/svg+xml'}));
+    const eGeo = $('#expGeo'); if (eGeo) eGeo.onclick = () => saveLink(MAPID + '-coastline.geojson', new Blob([coast.toGeoJSON((x,y)=>{const [lon,lat]=cellGeo(x,y);return[lon>180?lon-360:lon,lat]}, {main:BOOT.landName})], {type:'application/geo+json'}));
     const im = $('#imp'); if (im) im.onclick = () => $('#file').click();
-    const pa = $('#paste'); if (pa) pa.onclick = () => { $('#io').innerHTML = `<textarea class="io" id="pt" placeholder="Paste the contents of a Vennsa map file here"></textarea><div class="row2"><button class="btn pri" id="pgo">Load pasted map</button></div>`; $('#pgo').onclick = () => importText($('#pt').value); };
+    const pa = $('#paste'); if (pa) pa.onclick = () => { $('#io').innerHTML = `<textarea class="io" id="pt" placeholder="Paste the contents of a ${esc(NAME)} map file here"></textarea><div class="row2"><button class="btn pri" id="pgo">Load pasted map</button></div>`; $('#pgo').onclick = () => importText($('#pt').value); };
     const cp = $('#clrP'); if (cp) cp.onclick = () => twoStep(cp, () => { const b = snapBuf(); prov.fill(0); S.provinces = []; activeProv = 0; pushFullBuf(b); after(); });
     const ct = $('#clrT'); if (ct) ct.onclick = () => twoStep(ct, () => { const b = snapBuf(); terr.fill(0); blendL.fill(0); relAll(); raster(); pushFullBuf(b); after(); });
     const cu = $('#clrUrb'); if (cu) cu.onclick = () => {
@@ -2723,26 +2753,26 @@
         if (infraType === 'airport_intl' || infraType === 'airport_reg' || infraType === 'airbase') {
           if (!land[yi * W + xi]) return toast('Click on land to place an airport');
           const tier = infraType === 'airport_intl' ? 'intl' : infraType === 'airbase' ? 'airbase' : 'reg';
-          res = VMStreets.generateAirport({cx:mxp, cy:myp, cityName:'Vennsa', tier, angle:ang, windDeg:(S.env&&S.env.wind)??270, land, sdfBil:sdfFine, elevL, EW, EH, W, H, seed:genOpts.seed + S.seq, findSite:false});
+          res = VMStreets.generateAirport({cx:mxp, cy:myp, cityName:NAME, tier, angle:ang, windDeg:(S.env&&S.env.wind)??270, land, sdfBil:sdfFine, elevL, EW, EH, W, H, seed:genOpts.seed + S.seq, findSite:false});
         } else if (infraType === 'station_main' || infraType === 'station_local' || infraType === 'railyard') {
           if (!land[yi * W + xi]) return toast('Click on land to place a station');
           const tier = infraType === 'station_main' ? 'main' : infraType === 'railyard' ? 'railyard' : 'local';
-          res = VMStreets.generateTrainStation({cx:mxp, cy:myp, cityName:'Vennsa', tier, angle:ang ?? 0, seed:genOpts.seed + S.seq});
+          res = VMStreets.generateTrainStation({cx:mxp, cy:myp, cityName:NAME, tier, angle:ang ?? 0, seed:genOpts.seed + S.seq});
         } else if (infraType === 'port_major' || infraType === 'marina' || infraType === 'ferry_term' || infraType === 'naval_base') {
-          res = VMStreets.generatePort({cx:mxp, cy:myp, cityName:'Vennsa', tier:infraType, angle:ang, land, sdfBil:sdfFine, seed:genOpts.seed + S.seq});
+          res = VMStreets.generatePort({cx:mxp, cy:myp, cityName:NAME, tier:infraType, angle:ang, land, sdfBil:sdfFine, seed:genOpts.seed + S.seq});
         } else if (infraType === 'dam') {
           res = VMStreets.generateDam({cx:mxp, cy:myp, angle:ang ?? 0, rivers:S.lines, seed:genOpts.seed + S.seq});
         } else if (infraType === 'lighthouse') {
           res = VMStreets.generateLighthouse({cx:mxp, cy:myp, sdfBil:sdfFine, seed:genOpts.seed + S.seq});
         } else if (infraType === 'mall') {
           if (!land[yi * W + xi]) return toast('Click on land to place a mall');
-          res = VMStreets.generateMall({cx:mxp, cy:myp, cityName:'Vennsa', angle:ang ?? 0, seed:genOpts.seed + S.seq});
+          res = VMStreets.generateMall({cx:mxp, cy:myp, cityName:NAME, angle:ang ?? 0, seed:genOpts.seed + S.seq});
         } else if (infraType === 'stadium') {
           if (!land[yi * W + xi]) return toast('Click on land to place a stadium');
-          res = VMStreets.generateStadium({cx:mxp, cy:myp, cityName:'Vennsa', angle:ang ?? 0, seed:genOpts.seed + S.seq});
+          res = VMStreets.generateStadium({cx:mxp, cy:myp, cityName:NAME, angle:ang ?? 0, seed:genOpts.seed + S.seq});
         } else if (infraType === 'ind_park') {
           if (!land[yi * W + xi]) return toast('Click on land to place a logistics park');
-          res = VMStreets.generateIndustrialPark({cx:mxp, cy:myp, cityName:'Vennsa', angle:ang ?? 0, seed:genOpts.seed + S.seq});
+          res = VMStreets.generateIndustrialPark({cx:mxp, cy:myp, cityName:NAME, angle:ang ?? 0, seed:genOpts.seed + S.seq});
         }
         if (!(res.parks || []).length && !(res.roads || []).length) return toast(infraType.startsWith('airport') || infraType === 'airbase' ? 'Not enough flat land here for that airport' : 'Nothing could be placed here');
         S.parks.push(...(res.parks || [])); S.roads.push(...(res.roads || []));
@@ -2915,7 +2945,7 @@
   function importText(txt) { let o; try { o = JSON.parse(txt); } catch (e) { return toast('That isn’t a valid map file'); } const b = snapBuf(); try { load(o); } catch (e) { return toast(e.message || 'Couldn’t read that map'); } pushFullBuf(b); }
   $('#file').onchange = e => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => importText(r.result); r.readAsText(f); e.target.value = ''; };
   function saveLink(name, blob) { const a = document.createElement('a'), u = URL.createObjectURL(blob); a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000); toast('Downloaded ' + name); }
-  function exportJson() { saveLink('vennsa-map.json', new Blob([JSON.stringify(serial())], {type:'application/json'})); }
+  function exportJson() { saveLink(MAPID + '-map.json', new Blob([JSON.stringify(serial())], {type:'application/json'})); }
   function renderExport() {
     const mx = PT ? Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), gl.getParameter(gl.MAX_VIEWPORT_DIMS)[0]) : 0, s = Math.max(1, Math.min(3, Math.floor(mx / W))), c = exportGL(s), x = c.getContext('2d');
     const t = {x:0, y:0, k:s}; drawInset(x, t); drawVectors(x, t, false);
@@ -2936,7 +2966,7 @@
     scaleBar(x, {x:0, y:0, k:2}, EW2 - 400, sy, 1.6); x.restore(); return c;
   }
   function exportPng() {
-    renderExport().toBlob(b => { if (b) saveLink('vennsa-map.png', b); else toast('Couldn’t create the image'); }, 'image/png');
+    renderExport().toBlob(b => { if (b) saveLink(MAPID + '-map.png', b); else toast('Couldn’t create the image'); }, 'image/png');
   }
 
   /* ---------- start ---------- */

@@ -1,5 +1,5 @@
 /* Vectorised island coastline extraction, Chaikin smoothing, 2x vector-refined SDF,
-   2D canvas vector rendering, and SVG / GeoJSON export for Vennsa Map Editor. */
+   2D canvas vector rendering, and SVG / GeoJSON export for the map editor (Vennsa, Zaraya). */
 (function (global) {
   'use strict';
 
@@ -328,7 +328,7 @@
       return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">\n  <path d="${d}" fill="#f2efe9" stroke="#5c7c8d" stroke-width="0.9" fill-rule="evenodd"/>\n</svg>\n`;
     }
 
-    function toGeoJSON(cellToGeo) {
+    function toGeoJSON(cellToGeo, names = {}) {
       const mainOuters = [], mainHoles = [], harOuters = [], harHoles = [];
       for (const r of rings) {
         const coords = r.pts.map(([x, y]) => {
@@ -343,14 +343,14 @@
       if (mainOuters.length) {
         features.push({
           type: 'Feature',
-          properties: { name: 'Vennsa Mainland' },
+          properties: { name: names.main || 'Vennsa Mainland' },
           geometry: { type: 'MultiPolygon', coordinates: mainOuters.map((o, i) => i === 0 ? [o, ...mainHoles] : [o]) }
         });
       }
       if (harOuters.length) {
         features.push({
           type: 'Feature',
-          properties: { name: 'Harper Island' },
+          properties: { name: names.harper || 'Harper Island' },
           geometry: { type: 'MultiPolygon', coordinates: harOuters.map((o, i) => i === 0 ? [o, ...harHoles] : [o]) }
         });
       }

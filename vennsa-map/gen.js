@@ -11,6 +11,7 @@
     hokkaido_winter:  { label: 'Snowy Volcanic Arc (Hokkaido / Kamchatka)', topo: 'volcanic_arc', mScale: 1.3, jag: 1.15, wind: 300, rain: 1.25, shadow: 1.2, baseTemp: 4, latGrad: 15, snowSeason: 0.65, minFlow: 170, meander: 0.35, cityStyle: 'asian' },
     lush_tropical:    { label: 'Lush Pacific Tropical', topo: 'shield', mScale: 1.1, jag: 0.95, wind: 110, rain: 1.55, shadow: 0.95, baseTemp: 24, latGrad: 6, snowSeason: 0.0, minFlow: 140, meander: 0.45, cityStyle: 'organic' },
     arid_mesa:        { label: 'Arid Canyons & Mesas', topo: 'canyon', mScale: 1.15, jag: 0.85, wind: 260, rain: 0.45, shadow: 1.45, baseTemp: 20, latGrad: 10, snowSeason: 0.05, minFlow: 260, meander: 0.5, cityStyle: 'grid' },
+    equatorial_isles: { label: 'Equatorial Monsoon Isles (Indian Ocean)', topo: 'highlands', mScale: 0.5, jag: 1.0, wind: 225, rain: 2.0, shadow: 0.55, baseTemp: 26, latGrad: 3, snowSeason: 0.0, minFlow: 150, meander: 0.45, cityStyle: 'coastal' },
     temperate_high:   { label: 'Temperate Rolling Highlands', topo: 'highlands', mScale: 0.85, jag: 0.8, wind: 265, rain: 1.15, shadow: 0.8, baseTemp: 9, latGrad: 12, snowSeason: 0.35, minFlow: 150, meander: 0.45, cityStyle: 'european' }
   };
 
@@ -301,6 +302,29 @@
     return elevL;
   }
 
+  /* mountains given as soft cones [x, y, spread, strength] in full-resolution cells (Zaraya's traced ranges): their summed
+     footprint is raised with ridged noise, so each cone gets spurs and gullies rather than a smooth dome */
+  function sculptPeaks(elevL, landHalf, EW, EH, peaks, opts = {}) {
+    if (!peaks || !peaks.length) return elevL;
+    const height = opts.height ?? 108, jag = opts.jaggedness ?? 1.0, seed = (opts.seed | 0) || 101, scopeHalf = opts.scopeHalf || null;
+    const field = new Float32Array(EW * EH);
+    for (const [px, py, ps, pa] of peaks) {
+      const cx = px * 0.5, cy = py * 0.5, sg = Math.max(0.8, ps * 0.5), r = Math.ceil(sg * 3.2), inv = 1 / (2 * sg * sg);
+      const x0 = Math.max(0, Math.floor(cx - r)), x1 = Math.min(EW - 1, Math.ceil(cx + r));
+      const y0 = Math.max(0, Math.floor(cy - r)), y1 = Math.min(EH - 1, Math.ceil(cy + r));
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) field[y * EW + x] += pa * Math.exp(-((x - cx) ** 2 + (y - cy) ** 2) * inv);
+    }
+    for (let y = 0; y < EH; y++) for (let x = 0; x < EW; x++) {
+      const i = y * EW + x, m = field[i];
+      if (m < 0.01 || !landHalf[i] || (scopeHalf && !scopeHalf[i])) continue;
+      const f = Math.min(1.35, m);
+      const rdg = ridgeFbm(x * 0.05 * jag + 3.7, y * 0.05 * jag - 1.3, seed + 41, 5);
+      const v = Math.round(elevL[i] + height * (Math.pow(f, 0.95) * (0.45 + 0.7 * rdg) + 0.14 * f));
+      elevL[i] = v < 0 ? 0 : v > 255 ? 255 : v;
+    }
+    return elevL;
+  }
+
   function sculptValleyLine(elevL, landHalf, EW, EH, pts, opts = {}) {
     if (!pts || pts.length < 2) return elevL;
     const radius = (opts.radius ?? 14) * 0.5;
@@ -397,7 +421,7 @@
     const scopeHalf = opts.scopeHalf || null;
 
     for (let y = 0; y < EH; y++) {
-      const latNorm = (y / Math.max(1, EH - 1)) - 0.5;
+      const latNorm = ((y / Math.max(1, EH - 1)) - 0.5) * (global.VMGen.hemisphere || 1);
       for (let x = 0; x < EW; x++) {
         const i = y * EW + x;
         if (!landHalf[i]) {
@@ -725,6 +749,7 @@
     thermalErosion,
     sculptRidgeLine,
     sculptValleyLine,
+    sculptPeaks,
     simulateClimate,
     simulateTemperature,
     simulateSnowfall,

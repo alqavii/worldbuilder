@@ -16,7 +16,8 @@
     { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "Map editor", "short_name": "Map editor", "url": "/vennsa-map/", "icons": [{ "src": "/icons/shortcut-map.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "Vennsa map editor", "short_name": "Vennsa map", "url": "/vennsa-map/", "icons": [{ "src": "/icons/shortcut-map.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "Zaraya map editor", "short_name": "Zaraya map", "url": "/zaraya-map/", "icons": [{ "src": "/icons/shortcut-map.png", "sizes": "96x96", "type": "image/png" }] },
     { "name": "World map", "short_name": "World map", "url": "/world-map/", "icons": [{ "src": "/icons/shortcut-globe.png", "sizes": "96x96", "type": "image/png" }] }
   ]
 }

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Vennsa on the world map</title>
+<title>Vennsa and Zaraya on the world map</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0c1229">
 <link rel="icon" href="/icons/favicon-64.png" type="image/png">
@@ -16,8 +16,9 @@ if(matchMedia('(display-mode: standalone)').matches)document.addEventListener('c
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css">
 <script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
 <style>
-/* Vennsa placed where the lore puts it (mainland 33.27°N 179°55′E, Harper Island 23.48°N 143°53′E, each the centre of its land), drawn live by the
-   map editor's own renderer, with flight paths, distance rings and military reach on a real globe. */
+/* Vennsa placed where the lore puts it (mainland 33.27°N 179°55′E, Harper Island 23.48°N 143°53′E, each the centre of its land), and Zaraya on the
+   area its reference map covers (10.5°S 75°E – 4°S 81.5°E, in the Indian Ocean east of the Chagos Archipelago), each drawn live by its own map
+   editor's renderer, with flight paths, distance rings and military reach on a real globe. */
 :root{--ink:#e7eef3;--muted:#9fb0bc;--panel:rgba(13,20,27,.9);--line:rgba(255,255,255,.12);--chip:rgba(255,255,255,.07);--accent:#d1495b;--gold:#ffd166}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0}
@@ -27,7 +28,7 @@ button{cursor:pointer}
 :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 #map{position:absolute;inset:0}
 #map.picking{cursor:crosshair}#map.picking .maplibregl-canvas{cursor:crosshair}
-#eng{position:absolute;left:-20px;top:0;width:8px;height:8px;border:0;opacity:0;pointer-events:none}
+.eng{position:absolute;left:-20px;top:0;width:8px;height:8px;border:0;opacity:0;pointer-events:none}
 
 #panel{position:absolute;top:10px;right:10px;bottom:10px;width:360px;display:flex;flex-direction:column;background:var(--panel);backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 30px #0008;overflow:hidden}
 #panel header{display:flex;align-items:center;gap:10px;padding:12px 14px 8px}
@@ -74,7 +75,7 @@ select.f{width:100%;background:#0b141c;border:1px solid var(--line);border-radiu
 .rng{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:13px;color:var(--muted)}.rng input{flex:1;accent-color:var(--gold)}.rng b{min-width:40px;text-align:right;color:var(--ink);font-weight:600}
 #map.ts-picking .maplibregl-canvas{cursor:crosshair}
 
-/* Vennsa markers: cities, labels, province names (hidden at globe zooms) */
+/* island markers (Vennsa and Zaraya): cities, labels, province names (hidden at globe zooms) */
 .vm{position:absolute;width:0;height:0;pointer-events:none}
 .vm .d{position:absolute;left:-5px;top:-5px;width:10px;height:10px;border-radius:50%;background:#fff;border:2px solid #0b1118;pointer-events:auto;cursor:pointer}
 .vm .t{position:absolute;left:9px;top:-10px;font:600 14px/20px "Barlow Condensed",Barlow,sans-serif;white-space:nowrap;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 1px 4px #000;pointer-events:auto;cursor:pointer}
@@ -187,14 +188,15 @@ details{margin-top:12px}summary{cursor:pointer;font:600 12px/1.2 Barlow,sans-ser
 </style>
 </head>
 <body>
-<div id="map" data-z="0" aria-label="Globe showing Vennsa in the North Pacific"></div>
+<div id="map" data-z="0" aria-label="Globe showing Vennsa in the North Pacific and Zaraya in the Indian Ocean"></div>
 
 <aside id="panel" aria-label="World map controls">
   <header>
-    <h1>Vennsa <span>world map</span></h1>
+    <h1>Vennsa &amp; Zaraya <span>world map</span></h1>
     <button class="btn" id="ptog" aria-expanded="true" aria-controls="body">Hide</button>
     <a class="apponly" href="/" title="Back to the Scrapbook">Scrapbook</a>
-    <a href="/vennsa-map/" target="_blank" rel="noopener" title="Open the map editor in a new tab; this map follows your edits">Map editor ↗</a>
+    <a href="/vennsa-map/" target="_blank" rel="noopener" title="Open the Vennsa map editor in a new tab; this map follows your edits">Vennsa ↗</a>
+    <a href="/zaraya-map/" target="_blank" rel="noopener" title="Open the Zaraya map editor in a new tab; this map follows your edits">Zaraya ↗</a>
   </header>
   <div id="live" role="status"><i></i><span>Starting the map renderer…</span></div>
   <div id="body">
@@ -215,10 +217,13 @@ details{margin-top:12px}summary{cursor:pointer;font:600 12px/1.2 Barlow,sans-ser
         <button class="btn" data-go="kalon">Kalon City</button>
         <button class="btn" data-go="harper">Harper Island</button>
         <button class="btn" data-go="pacific">Pacific</button>
+        <button class="btn" data-go="zaraya">Zaraya</button>
+        <button class="btn" data-go="indian">Indian Ocean</button>
+        <button class="btn" data-go="both">Both</button>
       </div>
     </section>
     <section>
-      <h2>Vennsa</h2>
+      <h2>Vennsa and Zaraya</h2>
       <label class="ck"><input type="checkbox" id="o-cities"> Cities and bases</label>
       <label class="ck"><input type="checkbox" id="o-labels"> Map labels</label>
       <label class="ck"><input type="checkbox" id="o-provnames"> Province names</label>
@@ -226,6 +231,7 @@ details{margin-top:12px}summary{cursor:pointer;font:600 12px/1.2 Barlow,sans-ser
       <label class="ck"><input type="checkbox" id="o-roads"> Streets &amp; roads</label>
       <label class="ck"><input type="checkbox" id="o-provfill"> Province colours</label>
       <p class="note" id="areaNote"></p>
+      <p class="note" id="zAreaNote"></p>
     </section>
     <section id="s-ts">
       <label class="sw"><input type="checkbox" id="t-ts"> True size: Vennsa</label>
@@ -246,6 +252,16 @@ details{margin-top:12px}summary{cursor:pointer;font:600 12px/1.2 Barlow,sans-ser
         <div class="row" style="margin-top:8px"><button class="btn" id="thPick">Click to place</button><button class="btn" id="thFit">Zoom to it</button><button class="btn" id="thHome">Back home</button></div>
         <label class="rng">Turn <input type="range" id="thSpin" min="-180" max="180" step="5" aria-label="Turn the copy"><b id="thSpinV">0°</b></label>
         <p class="note" id="thNote"></p>
+      </div>
+    </section>
+    <section id="s-tz">
+      <label class="sw"><input type="checkbox" id="t-tz"> True size: Zaraya</label>
+      <div class="sub">
+        <p class="note" style="margin-top:0">A rose copy of Zaraya at its real size<span id="tzKm"></span>, all its islands together. Drag it anywhere; it keeps its true shape and area wherever it goes.</p>
+        <select class="f" id="tzGo" aria-label="Move Zaraya over a place"></select>
+        <div class="row" style="margin-top:8px"><button class="btn" id="tzPick">Click to place</button><button class="btn" id="tzFit">Zoom to it</button><button class="btn" id="tzHome">Back home</button></div>
+        <label class="rng">Turn <input type="range" id="tzSpin" min="-180" max="180" step="5" aria-label="Turn the copy"><b id="tzSpinV">0°</b></label>
+        <p class="note" id="tzNote"></p>
       </div>
     </section>
     <section id="s-fl">
@@ -357,16 +373,13 @@ const ARMS=[
   {id:'thresher',name:'MSM-92 Thresher',kind:'Anti-ship cruise missile',nmi:145,color:'#48bfe3'},
   {id:'aspis',name:'NSAM Aspis',kind:'Naval surface-to-air missile',nmi:65,color:'#b8f2e6'}];
 const RINGS={km:[500,1000,2000,3000,5000],h:[1,2,3,4,6]};
-/* full-island pictures at a few resolutions (km per pixel), each shown only near 1:1 so nothing shimmers;
-   past the finest one, a picture of just the visible area is drawn at screen resolution */
-const LEVELS={main:[4,1.5,.55],harper:[1.6,.6,.22]};
 const dprNow=()=>Math.min(2,devicePixelRatio||1);
-const zoomFor=(r,kmpx)=>Math.log2(40075*Math.cos(rad(G[r].lat))/(512*kmpx*dprNow()));
+const zoomFor=(lat,kmpx)=>Math.log2(40075*Math.cos(rad(lat))/(512*kmpx*dprNow()));
 
 /* ---------- settings (kept in this browser) ---------- */
 const SKEY='vennsa-world-map-v1';
 const O=Object.assign({base:'satellite',grid:false,cities:true,labels:true,provnames:true,borders:true,roads:true,provfill:false,fl:false,rg:false,mr:false,
-  hubs:HUBS.map(h=>h.id),unit:'km',centre:null,from:'all',arms:ARMS.filter(a=>a.on).map(a=>a.id),proj:'globe',ts:false,tsAt:null,tsSpin:0,tsHarper:false,tsPlace:null,th:false,thAt:null,thSpin:0,thPlace:null,dl:true},(()=>{try{return JSON.parse(localStorage.getItem(SKEY))||{}}catch(e){return{}}})());
+  hubs:HUBS.map(h=>h.id),unit:'km',centre:null,from:'all',arms:ARMS.filter(a=>a.on).map(a=>a.id),proj:'globe',ts:false,tsAt:null,tsSpin:0,tsHarper:false,tsPlace:null,th:false,thAt:null,thSpin:0,thPlace:null,tz:false,tzAt:null,tzSpin:0,tzPlace:null,dl:true},(()=>{try{return JSON.parse(localStorage.getItem(SKEY))||{}}catch(e){return{}}})());
 const saveO=()=>{try{localStorage.setItem(SKEY,JSON.stringify(O))}catch(e){}};
 
 /* ---------- geometry ---------- */
@@ -381,15 +394,30 @@ function gcPath(a,b,n=160){const p1=rad(a[1]),l1=rad(a[0]),p2=rad(b[1]),l2=rad(b
   out[0]=[a[0],a[1]];return unwrap(out)}
 function circle(c,km,n=240){const o=[];for(let i=0;i<=n;i++)o.push(dest(c,360*i/n,km));o[0][0]=near(o[0][0],c[0]);return unwrap(o)}
 
-/* ---------- Vennsa's cells ↔ the globe (must match the editor's shader) ---------- */
-let G=null,HULL=null,OUT=null,ST={cities:[],labels:[],provinces:[]};
-const region=(x,y)=>x<G.HX&&y>=G.HY?'harper':'main';
-function cellToGeo(r,x,y){const g=G[r],lat=g.lat+(g.cy-y)*g.km/KMDEG;return [g.lon+(x-g.cx)*g.km/(KMDEG*Math.cos(rad(lat))),lat]}
-const geoOf=(x,y)=>cellToGeo(region(x,y),x,y);
-const boxCache={};
-function regionBox(r){if(boxCache[r])return boxCache[r];const P=HULL[r].map(([x,y])=>cellToGeo(r,x,y));
+/* ---------- the islands: each has its own map editor, running hidden as its renderer ----------
+   levels: full-island pictures at a few resolutions (km per pixel), each shown only near 1:1 so nothing shimmers;
+   past the finest one, a picture of just the visible area is drawn at screen resolution */
+const LANDS=[
+  {id:'vennsa',name:'Vennsa',src:'/vennsa-map/?render=1',regions:['main','harper'],levels:{main:[4,1.5,.55],harper:[1.6,.6,.22]}},
+  {id:'zaraya',name:'Zaraya',src:'/zaraya-map/?render=1',regions:['main'],levels:{main:[4,1.5,.55]}}
+].map(L=>({...L,G:null,HULL:null,OUT:null,ST:{cities:[],labels:[],provinces:[]},ok:null,live:false,box:{},eng:null,busy:false,again:false}));
+const VEN=LANDS[0],ZAR=LANDS[1];
+/* an island's cells ↔ the globe (must match the editor's shader) */
+function lGeo(L,r,x,y){const g=L.G[r],lat=g.lat+(g.cy-y)*g.km/KMDEG;return [g.lon+(x-g.cx)*g.km/(KMDEG*Math.cos(rad(lat))),lat]}
+const lRegion=(L,x,y)=>x<L.G.HX&&y>=L.G.HY?'harper':'main';
+const lGeoOf=(L,x,y)=>lGeo(L,lRegion(L,x,y),x,y);
+function lBox(L,r){if(L.box[r])return L.box[r];const P=(L.HULL[r]||[]).map(([x,y])=>lGeo(L,r,x,y));
   let l0=Infinity,l1=-Infinity,a0=Infinity,a1=-Infinity;for(const [lo,la] of P){l0=Math.min(l0,lo);l1=Math.max(l1,lo);a0=Math.min(a0,la);a1=Math.max(a1,la)}
-  const pl=Math.max(.12,(l1-l0)*.04),pa=Math.max(.1,(a1-a0)*.04);return boxCache[r]={lon0:l0-pl,lon1:l1+pl,lat0:a0-pa,lat1:a1+pa}}
+  const pl=Math.max(.12,(l1-l0)*.04),pa=Math.max(.1,(a1-a0)*.04);return L.box[r]={lon0:l0-pl,lon1:l1+pl,lat0:a0-pa,lat1:a1+pa}}
+/* land area from the coastline rings (km² per cell = km × km), lakes taken off */
+function lArea(L){if(!L.OUT||!L.G)return 0;let a=0;for(const o of L.OUT){const p=o.p,g=L.G[o.h?'harper':'main'];let s=0;for(let i=0;i+3<p.length;i+=2)s+=p[i]*p[i+3]-p[i+2]*p[i+1];if(p.length>=6)s+=p[p.length-2]*p[1]-p[0]*p[p.length-1];a+=(o.hole?-1:1)*Math.abs(s/2)*g.km*g.km}return a}
+/* Vennsa's own shorthands, used by the flight, reach, true-size and forces tools */
+let G=null,HULL=null,OUT=null,ST=VEN.ST;
+const region=(x,y)=>lRegion(VEN,x,y);
+const cellToGeo=(r,x,y)=>lGeo(VEN,r,x,y);
+const geoOf=(x,y)=>lGeoOf(VEN,x,y);
+const regionBox=r=>lBox(VEN,r);
+function zCapital(){const S=ZAR.ST,c=(S.cities||[]).find(c=>c.kind==='capital')||(S.cities||[])[0];return c&&ZAR.G?{name:c.name,p:lGeoOf(ZAR,c.x,c.y)}:null}
 /* split a longitude span at the date line; each part is shown as its own picture */
 function spans(l0,l1){const out=[];let a=l0;while(a<l1){const cut=180+360*Math.floor((a-180)/360+1);const b=Math.min(l1,cut);if(b-a>1e-9)out.push([a,b]);a=b}return out}
 const shown=(a,b)=>{const m=(a+b)/2,s=wrapLon(m)-m;return [a+s,b+s]};
@@ -410,7 +438,7 @@ const map=new maplibregl.Map({container:'map',style:STYLES[O.base]||STYLES.satel
 map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'top-left');
 map.addControl(new maplibregl.ScaleControl({unit:'metric'}),'bottom-left');
 
-const pieces=new Map(); // Vennsa pictures: id -> {url, coords, kind}
+const pieces=new Map(); // island pictures: id -> {url, coords, kind}
 let ready=false;
 const EMPTY={type:'FeatureCollection',features:[]};
 const data={grid:EMPTY,dl:EMPTY,reach:EMPTY,rings:EMPTY,routes:EMPTY,hubs:EMPTY,marks:EMPTY,ts:EMPTY};
@@ -451,44 +479,46 @@ function addOverlays(){
 map.on('style.load',addOverlays);
 function setData(k,fc){data[k]=fc;const s=ready&&map.getSource(k);if(s)s.setData(fc)}
 
-/* ---------- the renderer: the map editor running hidden, drawing pictures on request ---------- */
-const eng=document.createElement('iframe');eng.id='eng';eng.title='Vennsa map renderer';eng.setAttribute('aria-hidden','true');eng.tabIndex=-1;
+/* ---------- the renderers: each island's map editor running hidden, drawing pictures on request ---------- */
 let reqId=0;const waiting=new Map();let engOk=null,live=false,lastState=0;
-function render(q){return new Promise(res=>{const id=++reqId;waiting.set(id,res);eng.contentWindow.postMessage({type:'vennsa-render',id,...q},location.origin)})}
-addEventListener('message',e=>{if(e.origin!==location.origin||e.source!==eng.contentWindow)return;const m=e.data||{};
+function render(L,q){return new Promise(res=>{const id=++reqId;waiting.set(id,res);L.eng.contentWindow.postMessage({type:'vennsa-render',id,...q},location.origin)})}
+addEventListener('message',e=>{if(e.origin!==location.origin)return;const L=LANDS.find(L=>L.eng&&e.source===L.eng.contentWindow);if(!L)return;const m=e.data||{};
   if(m.type==='vennsa-image'){const r=waiting.get(m.id);if(r){waiting.delete(m.id);r(m.blob)}}
-  if(m.type==='vennsa-state')onState(m)});
-eng.addEventListener('load',()=>eng.contentWindow.postMessage({type:'vennsa-hello'},location.origin));
-eng.src='/vennsa-map/?render=1';document.body.append(eng);
+  if(m.type==='vennsa-state')onState(L,m)});
+for(const L of LANDS){const f=document.createElement('iframe');f.className='eng';f.title=L.name+' map renderer';f.setAttribute('aria-hidden','true');f.tabIndex=-1;L.eng=f;
+  f.addEventListener('load',()=>f.contentWindow.postMessage({type:'vennsa-hello'},location.origin));f.src=L.src;document.body.append(f)}
 
-function onState(m){const first=!G;OUT=m.outlines||null;G=m.geo&&m.geo.cal?m.geo:calibrate(m.geo,OUT);HULL=m.hulls;tsHomeGeo=null;ST=m.state;engOk=m.ok;live=m.live;lastState=Date.now();
-  for(const k in boxCache)delete boxCache[k];
-  markers();refreshVectors();drawDateLine();status();renderBase();
-  if(first&&!O.centre&&map.getZoom()<2.5)map.easeTo({center:[kalon()[0],31],zoom:2.6,duration:1200})}
+function onState(L,m){const first=!L.G;L.OUT=m.outlines||null;L.G=m.geo&&m.geo.cal?m.geo:calibrate(m.geo,L.OUT);L.HULL=m.hulls;L.ST=m.state||{cities:[],labels:[],provinces:[]};L.ok=m.ok;L.live=m.live;L.box={};lastState=Date.now();
+  if(L===VEN){G=L.G;HULL=L.HULL;OUT=L.OUT;ST=L.ST;tsHomeGeo=null}else tzHomeGeo=null;
+  engOk=LANDS.some(l=>l.ok)?true:LANDS.every(l=>l.ok===false)?false:null;live=LANDS.some(l=>l.live);
+  markers();refreshVectors();if(L===VEN)drawDateLine();status();renderBase(L);
+  if(first&&L===VEN&&!O.centre&&map.getZoom()<2.5)map.easeTo({center:[kalon()[0],31],zoom:2.6,duration:1200})}
 
 const opts=()=>({borders:O.borders,provFill:O.provfill,style:O.base,roads:O.roads});
 function quad(a,b,lat0,lat1){const [sa,sb]=shown(a,b);return [[sa,lat1],[sb,lat1],[sb,lat0],[sa,lat0]]}
-async function drawSpan(r,a,b,lat0,lat1,kmpx,maxPx){const g=G[r],myT=mercY(lat1),myB=mercY(lat0),spanKm=(b-a)*KMDEG*Math.cos(rad(g.lat));
+async function drawSpan(L,r,a,b,lat0,lat1,kmpx,maxPx){const g=L.G[r],myT=mercY(lat1),myB=mercY(lat0),spanKm=(b-a)*KMDEG*Math.cos(rad(g.lat));
   let w=Math.max(8,Math.round(spanKm/kmpx)),h=Math.max(8,Math.round(w*(myT-myB)/rad(b-a)));const f=Math.min(1,maxPx/Math.max(w,h));w=Math.round(w*f);h=Math.round(h*f);
-  const blob=await render({region:r,w,h,box:[a,b,myT,myB],ref:[g.lat,g.lon,g.cx,g.cy],km:g.km,pc:spanKm/w/g.km,...opts()});
+  const blob=await render(L,{region:r,w,h,box:[a,b,myT,myB],ref:[g.lat,g.lon,g.cx,g.cy],km:g.km,pc:spanKm/w/g.km,...opts()});
   return blob?{url:URL.createObjectURL(blob),coords:quad(a,b,lat0,lat1)}:null}
-let baseBusy=false,baseAgain=false,drawing=0;
-async function renderBase(){if(!G||!engOk)return;if(baseBusy){baseAgain=true;return}baseBusy=true;drawing++;status();
+let drawing=0;
+/* the full-island pictures of one island (or of every island, with no argument) */
+async function renderBase(L){if(!L){for(const l of LANDS)renderBase(l);return}
+  if(!L.G||!L.ok)return;if(L.busy){L.again=true;return}L.busy=true;drawing++;status();
   try{const keep=new Set();
-    for(const r of ['main','harper']){const B=regionBox(r),L=LEVELS[r];
-      for(let li=L.length-1;li>=0;li--){const zr=[li?zoomFor(r,L[li-1]*.7):0,li<L.length-1?zoomFor(r,L[li]*.7):24];let i=0;
-        for(const [a,b] of spans(B.lon0,B.lon1)){const id=`${r}-L${li}-${i++}`,p=await drawSpan(r,a,b,B.lat0,B.lat1,L[li],4096);if(p){setPiece(id,p.url,p.coords,'base',zr);keep.add(id)}}}}
-    for(const [id,p] of [...pieces])if(p.kind==='base'&&!keep.has(id))dropPiece(id)}
-  finally{baseBusy=false;drawing--;status();if(baseAgain){baseAgain=false;renderBase()}else renderDetail()}}
+    for(const r of L.regions){if(!(L.HULL[r]||[]).length)continue;const B=lBox(L,r),LV=L.levels[r],lat=L.G[r].lat;
+      for(let li=LV.length-1;li>=0;li--){const zr=[li?zoomFor(lat,LV[li-1]*.7):0,li<LV.length-1?zoomFor(lat,LV[li]*.7):24];let i=0;
+        for(const [a,b] of spans(B.lon0,B.lon1)){const id=`${L.id}-${r}-L${li}-${i++}`,p=await drawSpan(L,r,a,b,B.lat0,B.lat1,LV[li],4096);if(p){setPiece(id,p.url,p.coords,'base',zr);keep.add(id)}}}}
+    for(const [id,p] of [...pieces])if(p.kind==='base'&&id.startsWith(L.id+'-')&&!keep.has(id))dropPiece(id)}
+  finally{L.busy=false;drawing--;status();if(L.again){L.again=false;renderBase(L)}else renderDetail()}}
 /* sharper picture of just what's on screen once you zoom past the full-island pictures */
 let detailBusy=false,detailAgain=false,detailT=0;
-async function renderDetail(){if(!G||!engOk)return;if(detailBusy||baseBusy){detailAgain=true;return}
+async function renderDetail(){if(!LANDS.some(l=>l.G&&l.ok))return;if(detailBusy||LANDS.some(l=>l.busy)){detailAgain=true;return}
   const dpr=dprNow(),c=map.getCenter(),kmpx=40075*Math.cos(rad(c.lat))/(512*2**map.getZoom())/dpr,b=map.getBounds(),want=[];
-  for(const r of ['main','harper']){const L=LEVELS[r];if(kmpx>L[L.length-1]*.7)continue;const B=regionBox(r),g=G[r];let w=near(b.getWest(),g.lon),e=near(b.getEast(),g.lon);if(e<=w)e+=360;
-    const a0=Math.max(B.lon0,w),a1=Math.min(B.lon1,e),t0=Math.max(B.lat0,b.getSouth()),t1=Math.min(B.lat1,b.getNorth());if(a0<a1&&t0<t1)want.push([r,a0,a1,t0,t1])}
+  for(const L of LANDS){if(!L.G||!L.ok)continue;for(const r of L.regions){const LV=L.levels[r];if(kmpx>LV[LV.length-1]*.7||!(L.HULL[r]||[]).length)continue;const B=lBox(L,r),g=L.G[r];let w=near(b.getWest(),g.lon),e=near(b.getEast(),g.lon);if(e<=w)e+=360;
+    const a0=Math.max(B.lon0,w),a1=Math.min(B.lon1,e),t0=Math.max(B.lat0,b.getSouth()),t1=Math.min(B.lat1,b.getNorth());if(a0<a1&&t0<t1)want.push([L,r,a0,a1,t0,t1])}}
   detailBusy=true;drawing++;status();
   try{const keep=new Set();
-    for(const [r,a0,a1,t0,t1] of want){let i=0;for(const [a,b2] of spans(a0,a1)){const id=`detail-${r}-${i++}`,p=await drawSpan(r,a,b2,t0,t1,kmpx,2048);if(p){setPiece(id,p.url,p.coords,'detail');keep.add(id)}}}
+    for(const [L,r,a0,a1,t0,t1] of want){let i=0;for(const [a,b2] of spans(a0,a1)){const id=`detail-${L.id}-${r}-${i++}`,p=await drawSpan(L,r,a,b2,t0,t1,kmpx,2048);if(p){setPiece(id,p.url,p.coords,'detail');keep.add(id)}}}
     for(const [id,p] of [...pieces])if(p.kind==='detail'&&!keep.has(id))dropPiece(id)}
   finally{detailBusy=false;drawing--;status();if(detailAgain){detailAgain=false;renderDetail()}}}
 map.on('moveend',()=>{clearTimeout(detailT);detailT=setTimeout(renderDetail,250)});
@@ -506,27 +536,33 @@ map.on('zoomend',drawGrid);
 function ago(t){if(!t)return'';const s=Math.max(0,(Date.now()-t)/1000);return s<60?'just now':s<3600?`${Math.round(s/60)} min ago`:s<86400?`${Math.round(s/3600)} h ago`:new Date(t).toLocaleDateString()}
 function status(){const el=$('#live'),t=el.querySelector('span');el.className='';
   if(engOk===null){t.textContent='Starting the map renderer…';return}
-  if(!engOk){el.className='warn';t.textContent='This browser can’t draw Vennsa’s terrain (it needs WebGL2). Cities and overlays still work.';return}
+  if(!engOk){el.className='warn';t.textContent='This browser can’t draw the islands’ terrain (it needs WebGL2). Cities and overlays still work.';return}
   el.className=live?'on':'';
-  t.textContent=(live?'Live: follows the map editor for everyone':'Showing the map saved in this browser')+(ST.updated?` · last edit ${ago(ST.updated)}`:'')+(drawing?' · drawing…':'')}
+  t.textContent=(live?'Live: follows the map editor for everyone':'Showing the map saved in this browser')+(Math.max(VEN.ST.updated||0,ZAR.ST.updated||0)?` · last edit ${ago(Math.max(VEN.ST.updated||0,ZAR.ST.updated||0))}`:'')+(drawing?' · drawing…':'')}
 setInterval(status,30000);
 
-/* ---------- Vennsa markers ---------- */
+/* ---------- island markers ---------- */
 let mk=[];const popup=new maplibregl.Popup({closeButton:true,maxWidth:'280px',offset:12});
 const ll=p=>[wrapLon(p[0]),p[1]];
 const fmtLL=p=>`${Math.abs(p[1]).toFixed(2)}°${p[1]>=0?'N':'S'} ${Math.abs(wrapLon(p[0])).toFixed(2)}°${wrapLon(p[0])>=0?'E':'W'}`;
 const KINDS={capital:'Capital',city:'City',town:'Town',port:'Port',base:'Military base',landmark:'Landmark'};
-function markers(){mk.forEach(m=>m.remove());mk=[];if(!G)return;
+function markers(){mk.forEach(m=>m.remove());mk=[];
   const add=(p,cls,html,click)=>{const el=document.createElement('div');el.className='vm '+cls;el.innerHTML=html;if(click)el.addEventListener('click',ev=>{ev.stopPropagation();click()});mk.push(new maplibregl.Marker({element:el,anchor:'center'}).setLngLat(ll(p)).addTo(map))};
   const K=kalon();
-  for(const c of ST.cities){const p=geoOf(c.x,c.y),kind=KINDS[c.kind]?c.kind:'city',d=distKm(K,p);
-    add(p,kind+(kind!=='capital'?' city':''),`<i class="d"></i><span class="t">${esc(kind==='capital'?c.name.toUpperCase():c.name)}</span>`,
-      ()=>popup.setLngLat(ll(p)).setHTML(`<b>${esc(c.name)}</b><br><small>${KINDS[kind]} · ${fmtLL(p)}${d>5?` · ${fmt(d)} km from Kalon City`:''}</small>${c.notes?`<p style="margin:6px 0 0">${esc(c.notes)}</p>`:''}`).addTo(map))}
-  for(const L of ST.labels||[]){if(!L.text)continue;const z=Math.max(11,Math.min(26,(L.size||14)*.9));
-    add(geoOf(L.x,L.y),'lab '+(L.style||'region'),`<span class="t" style="font-size:${z}px;line-height:${z+6}px;top:${-(z+6)/2}px">${esc(L.text)}</span>`)}
-  for(const p of ST.provinces||[]){if(!p.km||p.lx==null)continue;add(geoOf(p.lx+.5,p.ly+.5),'prov',`<span class="t">${esc(p.name)}</span>`)}
+  for(const I of LANDS){if(!I.G)continue;const S=I.ST,gof=(x,y)=>lGeoOf(I,x,y);
+    for(const c of S.cities||[]){const p=gof(c.x,c.y),kind=KINDS[c.kind]?c.kind:'city',d=I===VEN?distKm(K,p):0;
+      add(p,kind+(kind!=='capital'?' city':''),`<i class="d"></i><span class="t">${esc(kind==='capital'?c.name.toUpperCase():c.name)}</span>`,
+        ()=>popup.setLngLat(ll(p)).setHTML(`<b>${esc(c.name)}</b><br><small>${KINDS[kind]} · ${I.name} · ${fmtLL(p)}${d>5?` · ${fmt(d)} km from Kalon City`:''}</small>${c.notes?`<p style="margin:6px 0 0">${esc(c.notes)}</p>`:''}`).addTo(map))}
+    for(const L of S.labels||[]){if(!L.text)continue;const z=Math.max(11,Math.min(26,(L.size||14)*.9));
+      add(gof(L.x,L.y),'lab '+(L.style||'region'),`<span class="t" style="font-size:${z}px;line-height:${z+6}px;top:${-(z+6)/2}px">${esc(L.text)}</span>`)}
+    for(const p of S.provinces||[]){if(!p.km||p.lx==null)continue;add(gof(p.lx+.5,p.ly+.5),'prov',`<span class="t">${esc(p.name)}</span>`)}}
   applyVis();
+  const za=lArea(ZAR),zp=(ZAR.ST.provinces||[]).length;$('#tzKm').textContent=za?` (${fmt(za)} km²)`:'';
+  $('#zAreaNote').textContent=za?`Zaraya ${fmt(za)} km² (${fmt(za/2.58999)} sq mi) across ${(ZAR.OUT||[]).filter(o=>!o.hole).length} islands, ${likeArea(za)}; in the Indian Ocean east of the Chagos Archipelago${zp?` · ${zp} provinces`:''}.`:'';
   const tot=(ST.provinces||[]).length;$('#areaNote').textContent=`Mainland 291,705 km² (112,628 sq mi), about the size of Arizona or Italy; Harper Island 1,106 km² (427 sq mi), about the size of Hong Kong${tot?` · ${tot} provinces`:''}.`}
+/* a familiar country of about the same area */
+function likeArea(a){const C=[['Belgium',30689],['Taiwan',36197],['Netherlands',41850],['Denmark',42933],['Switzerland',41285],['Sri Lanka',65610],['Ireland',70273],['Austria',83879],['Portugal',92212],['Hungary',93028],['South Korea',100210],['Iceland',103000],['Cuba',109884],['Greece',131957],['Bangladesh',148460],['Tunisia',163610],['Suriname',163820],['Uruguay',176215],['Cambodia',181035],['Syria',185180],['Senegal',196722],['Kyrgyzstan',199951],['Belarus',207600],['Guyana',214969],['Romania',238397],['United Kingdom',242495],['Ecuador',283561],['Italy',301340],['Philippines',300000],['Norway',385207],['Japan',377975]];
+  const [n,v]=C.reduce((b,c)=>Math.abs(Math.log(c[1]/a))<Math.abs(Math.log(b[1]/a))?c:b);const r=a/v;return r>.97&&r<1.03?`about the size of ${n}`:`about ${r>1?'a little larger':'a little smaller'} than ${n} (${fmt(v)} km²)`}
 function zoomClass(){const z=map.getZoom();$('#map').dataset.z=z<3.6?'0':z<5.2?'1':z<6.4?'2':'3'}
 map.on('zoom',zoomClass);zoomClass();
 function applyVis(){const m=$('#map').classList;m.toggle('no-cities',!O.cities);m.toggle('no-labels',!O.labels);m.toggle('no-provnames',!O.provnames)}
@@ -594,7 +630,8 @@ const TH_PLACES=[
   ['Cities and small countries',[['nyc','New York City',40.71,-73.98,778],['london','Greater London',51.5,-0.12,1572],['tokyo','Tokyo (23 wards)',35.68,139.74,627],['luxembourg','Luxembourg',49.78,6.1,2586]]]];
 /* the two copies: ts = Vennsa's mainland (Harper Island can come along), th = Harper Island on its own */
 const TSC={ts:{name:'Vennsa',label:'VENNSA',city:'Kalon City',col:'#ffd166',tcol:'#ffe6a7',places:TS_PLACES,first:'japan',home:30,zoom:7,km2:()=>NOTES.main.km2+(O.tsHarper?NOTES.harper.km2:0)},
-  th:{name:'Harper Island',label:'HARPER ISLAND',city:'Port Veridia',col:'#5ee0c9',tcol:'#b5f5ea',places:TH_PLACES,first:'hongkong',home:3,zoom:10,km2:()=>NOTES.harper.km2}};
+  th:{name:'Harper Island',label:'HARPER ISLAND',city:'Port Veridia',col:'#5ee0c9',tcol:'#b5f5ea',places:TH_PLACES,first:'hongkong',home:3,zoom:10,km2:()=>NOTES.harper.km2},
+  tz:{name:'Zaraya',label:'ZARAYA',city:()=>{const c=zCapital();return c?c.name:''},col:'#ff8fab',tcol:'#ffc8d6',places:TS_PLACES,first:'uk',home:30,zoom:6.5,km2:()=>lArea(ZAR)}};
 const PLACE_BY=new Map();for(const k in TSC)for(const [,l] of TSC[k].places)for(const [id,name,lat,lon,km2] of l)PLACE_BY.set(id,{id,name,lat,lon,km2});
 const vec=([lon,lat])=>{const p=rad(lat),l=rad(lon);return [Math.cos(p)*Math.cos(l),Math.cos(p)*Math.sin(l),Math.sin(p)]};
 const unvec=v=>[deg(Math.atan2(v[1],v[0])),deg(Math.asin(Math.max(-1,Math.min(1,v[2]))))];
@@ -602,23 +639,28 @@ const mm=(A,B)=>A.map(r=>[0,1,2].map(j=>r[0]*B[0][j]+r[1]*B[1][j]+r[2]*B[2][j]))
 const Rz=a=>{const c=Math.cos(a),s=Math.sin(a);return [[c,-s,0],[s,c,0],[0,0,1]]},Ry=a=>{const c=Math.cos(a),s=Math.sin(a);return [[c,0,s],[0,1,0],[-s,0,c]]},Rx=a=>{const c=Math.cos(a),s=Math.sin(a);return [[1,0,0],[0,c,-s],[0,s,c]]};
 /* the coastline where the notes put it: rings of points (as unit vectors), lakes attached to the ring around them;
    each copy turns about its landmass's centre point from the notes */
-let tsHomeGeo=null;
-function tsHome(){if(tsHomeGeo||!G)return tsHomeGeo;
-  const src=OUT&&OUT.length?OUT:['main','harper'].map(r=>({h:r==='harper',hole:false,p:(HULL[r]||[]).flat()}));
+let tsHomeGeo=null,tzHomeGeo=null;
+function outlinePolys(I){
+  const src=I.OUT&&I.OUT.length?I.OUT:I.regions.map(r=>({h:r==='harper',hole:false,p:(I.HULL[r]||[]).flat()}));
   const rings=src.map(o=>{const c=[];for(let i=0;i+1<o.p.length;i+=2)c.push([o.p[i],o.p[i+1]]);return{h:!!o.h,hole:!!o.hole,c}}).filter(r=>r.c.length>=3);
   const inside=(c,[x,y])=>{let k=false;for(let i=0,j=c.length-1;i<c.length;j=i++){const [xi,yi]=c[i],[xj,yj]=c[j];if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)k=!k}return k};
   const outers=rings.filter(r=>!r.hole).map(r=>({...r,holes:[]}));
   for(const h of rings.filter(r=>r.hole)){const o=outers.find(o=>o.h===h.h&&inside(o.c,h.c[0]));if(o)o.holes.push(h)}
-  const toV=(r,c)=>c.map(([x,y])=>vec(cellToGeo(r.h?'harper':'main',x,y)));
-  return tsHomeGeo={anchor:{ts:[G.main.lon,G.main.lat],th:[G.harper.lon,G.harper.lat]},city:{ts:vec(kalon()),th:vec(veridia())},
-    polys:outers.map(o=>({h:o.h,rings:[toV(o,o.c),...o.holes.map(hh=>toV(o,hh.c))]}))}}
-const tsAt=k=>O[k+'At']||(tsHome()?tsHome().anchor[k]:k==='th'?[LORE.harper.lon,LORE.harper.lat]:[LORE.main.lon,LORE.main.lat]);
+  const toV=(r,c)=>c.map(([x,y])=>vec(lGeo(I,r.h?'harper':'main',x,y)));
+  return outers.map(o=>({h:o.h,rings:[toV(o,o.c),...o.holes.map(hh=>toV(o,hh.c))]}))}
+function tsHome(){if(tsHomeGeo||!G)return tsHomeGeo;
+  return tsHomeGeo={anchor:{ts:[G.main.lon,G.main.lat],th:[G.harper.lon,G.harper.lat]},city:{ts:vec(kalon()),th:vec(veridia())},polys:outlinePolys(VEN)}}
+/* Zaraya turns about the middle of its reference map; its city marker is its capital, once one is placed */
+function tzHome(){if(tzHomeGeo||!ZAR.G)return tzHomeGeo;const c=zCapital();
+  return tzHomeGeo={anchor:{tz:[ZAR.G.main.lon,ZAR.G.main.lat]},city:{tz:c?vec(c.p):null},polys:outlinePolys(ZAR)}}
+const homeOf=k=>k==='tz'?tzHome():tsHome();
+const tsAt=k=>O[k+'At']||(homeOf(k)?homeOf(k).anchor[k]:k==='tz'?[78.25,-7.25]:k==='th'?[LORE.harper.lon,LORE.harper.lat]:[LORE.main.lon,LORE.main.lat]);
 /* rotate the anchor to the equator at 0°, turn it about its own vertical, then up to the target: north stays up at the target */
 function tsMatrix(H,k,t){const [l0,p0]=H.anchor[k];return mm(Rz(rad(t[0])),mm(Ry(-rad(t[1])),mm(Rx(-rad(O[k+'Spin']||0)),mm(Ry(rad(p0)),Rz(-rad(l0))))))}
-function tsShape(k){const H=tsHome();if(!H)return null;const t=tsAt(k),M=tsMatrix(H,k,t);
+function tsShape(k){const H=homeOf(k);if(!H)return null;const t=tsAt(k),M=tsMatrix(H,k,t);
   const g=v=>unvec([M[0][0]*v[0]+M[0][1]*v[1]+M[0][2]*v[2],M[1][0]*v[0]+M[1][1]*v[1]+M[1][2]*v[2],M[2][0]*v[0]+M[2][1]*v[1]+M[2][2]*v[2]]);
-  const polys=H.polys.filter(p=>k==='th'?p.h:(O.tsHarper||!p.h)).map(p=>p.rings.map(r=>{const c=r.map(g);c[0][0]=near(c[0][0],t[0]);unwrap(c);c.push([...c[0]]);return c}));
-  return {t,polys,city:g(H.city[k])}}
+  const polys=H.polys.filter(p=>k==='tz'||(k==='th'?p.h:(O.tsHarper||!p.h))).map(p=>p.rings.map(r=>{const c=r.map(g);c[0][0]=near(c[0][0],t[0]);unwrap(c);c.push([...c[0]]);return c}));
+  return {t,polys,city:H.city[k]?g(H.city[k]):null}}
 const cmpArea=(name,a,pl)=>{const r=a/pl.km2;return `${name} (${fmt(a)} km²) is ${r>=1.05?`${r<10?r.toFixed(1):fmt(r)}× the area of ${pl.name}`:r>.95?`about the same area as ${pl.name}`:`${Math.round(r*100)}% of the area of ${pl.name}`} (${fmt(pl.km2)} km²).`};
 function drawTS(){const f=[];
   for(const k in TSC){const C=TSC[k],S=O[k]&&tsShape(k),note=$('#'+k+'Note');$('#'+k+'SpinV').textContent=`${O[k+'Spin']||0}°`;
@@ -626,8 +668,8 @@ function drawTS(){const f=[];
     if(!S){note.textContent=O[k]?'Waiting for the map renderer…':'';continue}
     for(const rings of S.polys)f.push({type:'Feature',properties:{w:k,col:C.col},geometry:{type:'Polygon',coordinates:rings}});
     f.push({type:'Feature',properties:{w:k,k:'name',label:C.label,tcol:C.tcol,up:k==='th'},geometry:{type:'Point',coordinates:ll(S.t)}});
-    f.push({type:'Feature',properties:{w:k,k:'city',label:C.city},geometry:{type:'Point',coordinates:ll(S.city)}});
-    const H=tsHome(),home=distKm(H.anchor[k],S.t)<C.home,pl=pv&&PLACE_BY.get(pv),notes=[],spin=O[k+'Spin']||0;
+    const cityName=typeof C.city==='function'?C.city():C.city;if(S.city&&cityName)f.push({type:'Feature',properties:{w:k,k:'city',label:cityName},geometry:{type:'Point',coordinates:ll(S.city)}});
+    const H=homeOf(k),home=distKm(H.anchor[k],S.t)<C.home,pl=pv&&PLACE_BY.get(pv),notes=[],spin=O[k+'Spin']||0;
     notes.push(home?`Sitting on ${C.name}’s real position (${fmtLL(H.anchor[k])}).`:`Centred on ${fmtLL(S.t)}${spin?`, turned ${Math.abs(spin)}° ${spin>0?'clockwise':'anticlockwise'}`:''}.`);
     if(pl&&pl.km2&&distKm([pl.lon,pl.lat],S.t)<(k==='th'?300:1500))notes.push(cmpArea(k==='ts'&&O.tsHarper?'Vennsa with Harper Island':C.name,C.km2(),pl));
     if(!home){const m=(Math.cos(rad(H.anchor[k][1]))/Math.cos(rad(S.t[1])))**2,flat=O.proj==='mercator';
@@ -647,7 +689,7 @@ for(const k in TSC){const C=TSC[k];
   $('#'+k+'Spin').oninput=e=>{O[k+'Spin']=+e.target.value;saveO();drawTS()};
   $('#t-'+k).onchange=e=>{O[k]=e.target.checked;
     /* first time on: drop it in the middle of the view, unless that's its own home, then over a place to compare */
-    if(O[k]&&!O[k+'At']&&tsHome()){const c=map.getCenter(),p=[c.lng,c.lat],A=tsHome().anchor;if(Object.values(A).some(h=>distKm(p,h)<2500)){const j=PLACE_BY.get(C.first);O[k+'At']=[j.lon,j.lat];O[k+'Place']=j.id}else O[k+'At']=[wrapLon(p[0]),Math.max(-80,Math.min(80,p[1]))]}
+    if(O[k]&&!O[k+'At']&&homeOf(k)){const c=map.getCenter(),p=[c.lng,c.lat],A={...((tsHome()||{}).anchor||{}),...((tzHome()||{}).anchor||{})};if(Object.values(A).some(h=>distKm(p,h)<2500)){const j=PLACE_BY.get(C.first);O[k+'At']=[j.lon,j.lat];O[k+'Place']=j.id}else O[k+'At']=[wrapLon(p[0]),Math.max(-80,Math.min(80,p[1]))]}
     if(!O[k]&&tsPicking===k)tsSetPick(null);saveO();sync();drawTS();if(O[k])tsFit(k)}}
 $('#tsHarper').onchange=e=>{O.tsHarper=e.target.checked;saveO();drawTS()};
 map.on('click',e=>{if(!tsPicking)return;const k=tsPicking;tsSetPick(null);tsMoveTo(k,[e.lngLat.lng,e.lngLat.lat])});
@@ -685,7 +727,7 @@ map.on('mouseenter','dl-line',()=>{if(!tsDrag)map.getCanvas().style.cursor='poin
 /* ---------- panel wiring ---------- */
 function seg(){$$('#base button').forEach(b=>b.classList.toggle('on',b.dataset.b===O.base));$$('#proj button').forEach(b=>b.classList.toggle('on',b.dataset.p===(O.proj==='mercator'?'mercator':'globe')));$$('#rgUnit button').forEach(b=>b.classList.toggle('on',b.dataset.u===O.unit))}
 function sync(){for(const k of ['grid','cities','labels','provnames','borders','roads','provfill'])$('#o-'+k).checked=!!O[k];
-  for(const k of ['fl','rg','mr','ts','th']){$('#t-'+k).checked=!!O[k];$('#s-'+k).classList.toggle('on',!!O[k])}$('#mrFrom').value=O.from;$('#tsHarper').checked=!!O.tsHarper;$('#tsSpin').value=O.tsSpin||0;$('#thSpin').value=O.thSpin||0;$('#o-dl').checked=!!O.dl;seg()}
+  for(const k of ['fl','rg','mr','ts','th','tz']){$('#t-'+k).checked=!!O[k];$('#s-'+k).classList.toggle('on',!!O[k])}$('#mrFrom').value=O.from;$('#tsHarper').checked=!!O.tsHarper;$('#tsSpin').value=O.tsSpin||0;$('#thSpin').value=O.thSpin||0;$('#tzSpin').value=O.tzSpin||0;$('#o-dl').checked=!!O.dl;seg()}
 function refreshVectors(){drawHubs();drawRings();drawArms();drawTS();if(window.forcesRefresh)forcesRefresh()}
 for(const k of ['cities','labels','provnames'])$('#o-'+k).onchange=e=>{O[k]=e.target.checked;saveO();applyVis()};
 $('#o-grid').onchange=e=>{O.grid=e.target.checked;saveO();drawGrid()};
@@ -698,7 +740,10 @@ function fitTo(pts,maxZoom=7){if(!pts.length)return;let r=pts[0][0],a=Infinity,b
 const GO={vennsa:()=>G?fitTo([[regionBox('main').lon0,regionBox('main').lat0],[regionBox('main').lon1,regionBox('main').lat1]]):map.flyTo({center:[179.9,33.3],zoom:5}),
   kalon:()=>map.flyTo({center:ll(kalon()),zoom:9,duration:1600}),
   harper:()=>G?fitTo([[regionBox('harper').lon0,regionBox('harper').lat0],[regionBox('harper').lon1,regionBox('harper').lat1]],9.5):map.flyTo({center:[143.88,23.48],zoom:8}),
-  pacific:()=>map.flyTo({center:[175,28],zoom:2.4,duration:1600})};
+  pacific:()=>map.flyTo({center:[175,28],zoom:2.4,duration:1600}),
+  zaraya:()=>ZAR.G&&(ZAR.HULL.main||[]).length?fitTo([[lBox(ZAR,'main').lon0,lBox(ZAR,'main').lat0],[lBox(ZAR,'main').lon1,lBox(ZAR,'main').lat1]]):map.flyTo({center:[78.25,-7.25],zoom:5.5,duration:1600}),
+  indian:()=>map.flyTo({center:[76,-6],zoom:2.4,duration:1600}),
+  both:()=>map.flyTo({center:[128,14],zoom:1.5,duration:1600})};
 $$('[data-go]').forEach(b=>b.onclick=()=>GO[b.dataset.go]());
 $('#ptog').onclick=()=>{const p=$('#panel'),c=p.classList.toggle('closed');$('#ptog').textContent=c?'Show':'Hide';$('#ptog').setAttribute('aria-expanded',String(!c))};
 sync();refreshVectors();drawGrid();drawDateLine();status();

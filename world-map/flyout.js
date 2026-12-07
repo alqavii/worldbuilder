@@ -96,10 +96,10 @@ function envelope(tr,ht,vt,vend){let rmax=0,nez=0;const ve=vt?atm(ht).a*1.1:0;
 /* ---------- which model a weapon uses ---------- */
 function kind(w,km){
   if(w.k==='aam'){if(w.mot==='ram')return'aamR';if(km>=280)return w.mot==='dp'?'aamLDP':'aamL';if(w.mot==='dp')return'aamDP';return km<60?'aamS':'aamM'}
-  if(w.k==='glide')return'glide';
+  if(w.k==='glide'||w.k==='bomb')return'glide';
   if(w.k==='arm'||w.mot==='srm')return'rkt';
   if(w.k==='lacm'||w.k==='asm')return(w.m||0)>=1.5||w.mot==='ram'?'ram':'tf';
-  if(w.k==='sam')return'sam';
+  if(w.k==='sam'||w.k==='laser')return'sam';
   return'fixed'}
 
 const REF={aam:{h:40000*FT,M:1.2},rkt:{h:35000*FT,M:.9},glide:{h:40000*FT,M:.9},tf:{h:33000*FT,M:.8},ram:{h:33000*FT,M:.9}};

@@ -7,10 +7,10 @@
 (()=>{
 const A=ARSENAL,W=A.weapons,PL=new Map(A.platforms.map(p=>[p.id,p])),CTY=new Map(A.countries.map(c=>[c.id,c]));
 const SIDES={blue:{n:'Blue',col:'#4da3ff'},red:{n:'Red',col:'#ff5a5a'},green:{n:'Green',col:'#5fd18b'},neutral:{n:'Neutral',col:'#d9c27a'}};
-const GROUP={icbm:'strat',bm:'bal',hgv:'bal',rkt:'bal',lacm:'cru',arm:'cru',glide:'cru',asm:'ash',sam:'ad',bmd:'ad',aam:'aam',torp:'tor'};
-const KCOL={icbm:'#ff2e63',bm:'#ff5d73',hgv:'#ff7ae0',rkt:'#ff8fa3',lacm:'#ff9f45',arm:'#ffb86b',glide:'#e9c46a',asm:'#4cc9f0',sam:'#80ed99',bmd:'#b8f2e6',aam:'#ffd166',torp:'#b197fc'};
+const GROUP={icbm:'strat',bm:'bal',hgv:'bal',rkt:'bal',lacm:'cru',arm:'cru',glide:'cru',bomb:'cru',asm:'ash',sam:'ad',bmd:'ad',laser:'ad',aam:'aam',torp:'tor'};
+const KCOL={icbm:'#ff2e63',bm:'#ff5d73',hgv:'#ff7ae0',rkt:'#ff8fa3',lacm:'#ff9f45',arm:'#ffb86b',glide:'#e9c46a',bomb:'#d4a373',asm:'#4cc9f0',sam:'#80ed99',bmd:'#b8f2e6',laser:'#c7f9cc',aam:'#ffd166',torp:'#b197fc'};
 const KLAB={icbm:'ICBM / SLBM',bm:'Ballistic missile',hgv:'Hypersonic missile',rkt:'Guided rocket',lacm:'Land-attack cruise missile',arm:'Anti-radiation missile',
-  glide:'Glide bomb',asm:'Anti-ship missile',sam:'Surface-to-air missile',bmd:'Missile-defence interceptor',aam:'Air-to-air missile',torp:'Torpedo'};
+  glide:'Glide bomb',bomb:'Gravity bomb',asm:'Anti-ship missile',sam:'Surface-to-air missile',bmd:'Missile-defence interceptor',laser:'Laser weapon',aam:'Air-to-air missile',torp:'Torpedo'};
 const RK=[['rad','Combat radius','#9fb0bc'],['fer','Ferry range','#9fb0bc'],['str','Strike reach','#ffb703'],['tnk','Tanker reach','#ffe066'],['wing','Carrier air wings','#9fb0bc'],
   ['sen','Radar coverage','#7bdff2'],['day','One day’s sailing','#ffffff'],['strat','ICBM / SLBM',KCOL.icbm],['bal','Ballistic & hypersonic',KCOL.bm],['cru','Cruise missiles',KCOL.lacm],
   ['ash','Anti-ship',KCOL.asm],['ad','Air & missile defence',KCOL.sam],['tor','Torpedoes',KCOL.torp]];
@@ -180,7 +180,7 @@ function reachOf(P,code,u){let b=null;const up=(km,via)=>{if(!b||km>b.km)b={km,v
   if(P.d==='air'){if(P.cat==='tanker'||!P.r)return null;for(const id of P.w||[]){const w=W[id];if(!w||w.k==='aam'||!w.vs.includes(code))continue;up(P.r+effKm(u,P,w),`${sn(P)} + ${wsn(w)}`)}}
   else{for(const id of P.w||[]){const w=W[id];if(w&&w.vs.includes(code))up(effKm(u,P,w),wsn(w))}for(const pid of P.wing||[]){const r=reachOf(PL.get(pid),code);if(r)up(r.km,'air wing: '+r.via)}}
   return b}
-function strikeW(P,u){let b=null,bk=0;for(const id of P.w||[]){const w=W[id];if(!w||['aam','sam','bmd','torp'].includes(w.k))continue;const k=effKm(u,P,w);if(!b||k>bk){b=w;bk=k}}return b&&{w:b,km:bk}}
+function strikeW(P,u){let b=null,bk=0;for(const id of P.w||[]){const w=W[id];if(!w||['aam','sam','bmd','laser','torp'].includes(w.k))continue;const k=effKm(u,P,w);if(!b||k>bk){b=w;bk=k}}return b&&{w:b,km:bk}}
 function analyse(u){const P=plat(u.t),code=targetCode(P),out={threats:[],targets:[],cover:[]};
   for(const v of units()){if(v.id===u.id)continue;const Q=plat(v.t);if(!Q)continue;const d=distKm(u.p,v.p);
     if(hostile(u.c,v.c)){const r=reachOf(Q,code,v);if(r&&d<=r.km)out.threats.push({u:v,Q,d,r});const t=reachOf(P,targetCode(Q),u);if(t&&d<=t.km)out.targets.push({u:v,Q,d,r:t})}
@@ -259,7 +259,7 @@ function card(){const el=card$(),u=sel&&byId(sel);if(!u||!O.fo){el.hidden=true;r
       cc+=sl('alt','Altitude',0,55000,500,alt,ftTxt(alt))+sl('mach','Speed',.3,2.5,.05,m,machTxt(m));
       if(ws.some(w=>w.k==='aam')){cc+=`<label class="lc-ck"><input type="checkbox" data-c="tsame" ${same?'checked':''}>Air targets at the same altitude</label>`;
         if(!same)cc+=sl('talt','Target alt.',0,55000,500,u.talt,ftTxt(u.talt))}}
-    else if(ws.some(w=>w.k==='sam')){const t=u.talt??DEF.salt;cc+=sl('talt','Target alt.',0,60000,250,t,ftTxt(t))}
+    else if(ws.some(w=>w.k==='sam'||w.k==='laser')){const t=u.talt??DEF.salt;cc+=sl('talt','Target alt.',0,60000,250,t,ftTxt(t))}
     if(ws.some(w=>w.pf==='hi'))cc+=`<label class="lc-ck"><input type="checkbox" data-c="lo" ${u.lo?'checked':''}>Anti-ship missiles fly low the whole way</label>`;
     if(cc)h+=`<h4>${shooter(P)?'Launch conditions':'Engagement conditions'}</h4><div class="lc">${cc}<p class="note">${shooter(P)
       ?'Tick a missile to draw its range from where this aircraft is. Solid ring: head-on range against a Mach 0.9 target. Dashed: no-escape zone, where a target that turns and runs can’t outrun it.'

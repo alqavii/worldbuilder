@@ -5,7 +5,7 @@
    from the lore (Refits, Upgrades and Indigenous Systems); where the lore gives no range, it borrows from the real
    aircraft or ship it is based on.
 
-   weapons:   id -> {n name, k kind, r range km (or nmi for lore weapons), m Mach / kn knots, vs targets (L land, S sea,
+   weapons:   id -> {n name, k kind (bomb: unpowered gravity bomb; laser: directed-energy air defence), r range km (or nmi for lore weapons), m Mach / kn knots, vs targets (L land, S sea,
               A air, B ballistic missiles, U submarines), nuc nuclear-capable, est estimated, note,
               mot motor (ram ramjet / ducted rocket, dp dual-pulse, srm solid rocket), pf:'hi' published range assumes a
               high cruise (shorter sea-skimming the whole way; lo = documented sea-skimming range), ap published range
@@ -46,6 +46,8 @@ const weapons={
   sm3a:{n:'SM-3 Block IIA',k:'bmd',r:2500,m:13,vs:'B',note:'Exo-atmospheric interceptor; can engage ICBM-class targets'},
   essm:{n:'ESSM Block 2',k:'sam',r:50,m:4,vs:'A'},
   aim120d:{n:'AIM-120D AMRAAM',k:'aam',r:160,m:4,vs:'A'},
+  aim120c:{n:'AIM-120C-7 AMRAAM',k:'aam',r:120,m:4,vs:'A',est:1,note:'Quoted at 105–120 km'},
+  mk54:{n:'Mk 54 lightweight torpedo',k:'torp',r:9,kn:40,vs:'U',note:'Dropped from aircraft or fired from ship torpedo tubes'},
   aim174:{n:'AIM-174B (air-launched SM-6)',k:'aam',r:400,m:3.5,vs:'A',est:1},
   aargm:{n:'AGM-88G AARGM-ER',k:'arm',r:300,m:3,vs:'L',est:1,note:'Anti-radiation: hunts air-defence radars'},
   sdb:{n:'GBU-39 Small Diameter Bomb',k:'glide',r:110,m:.8,vs:'L'},
@@ -172,6 +174,11 @@ const weapons={
   hwasal2:{n:'Hwasal-2',k:'lacm',r:2000,m:.7,vs:'L',nuc:1,est:1},
 
   /* ---- Vennsa (lore ranges, in nautical miles) ---- */
+  lanza2:{n:'Lanza II',k:'aam',nmi:22,m:2.5,vs:'A',note:'Short-range infrared missile (AIM-9X class)'},
+  pgm80:{n:'PGM-80 Anvil',k:'glide',nmi:13,m:.8,vs:'L',est:1,note:'Laser or GPS/INS kit on Mk-82/83/84 bombs; range assumed from similar kits'},
+  pgmer:{n:'PGM-ER Ballista',k:'glide',nmi:45,m:.9,vs:'L',note:'Anvil kit with a rocket collar and folding wings'},
+  b33:{n:'(AN)B-33 Keystone',k:'bomb',r:12,vs:'L',nuc:1,est:1,note:'Dial-a-yield thermonuclear gravity bomb (10–150 kt); range is a loft toss from altitude'},
+  helws:{n:'HELWS-1 Shield laser',k:'laser',r:5,vs:'A',est:1,note:'100 kW laser against drones; range assumed'},
   greatwhite:{n:'HGM-29 Great White',k:'hgv',nmi:540,m:8.4,vs:'SL',note:'Hypersonic glide vehicle, built for anti-ship strikes; Block I range'},
   tartarus:{n:'TBMN-50 Tartarus',k:'bm',nmi:1900,vs:'LS',nuc:1,note:'Optionally nuclear, MaRV; silo-based (service entry 2036)'},
   retribution:{n:'UGM-28 Retribution',k:'lacm',nmi:1100,m:.8,vs:'LS',nuc:1,note:'Submarine-launched; optional nuclear warhead from 2033'},
@@ -202,13 +209,13 @@ const platforms=[
   P('b1b','USA','air','bomber','B-1B Lancer','Supersonic bomber',{r:5543,f:11998,kmh:900,ar:'boom',w:['jassmer','lrasm'],sq:4}),
   P('b2a','USA','air','bomber','B-2A Spirit','Stealth bomber',{r:5550,f:11100,kmh:900,ar:'boom',w:['jassmer','sdb'],est:1,sq:2}),
   P('e3',['USA','FRA'],'air','aew','E-3 Sentry (AWACS)','Airborne early warning',{r:1600,f:7400,kmh:720,ar:'boom',sen:400,sq:2,note:'Radius allows about 8 hours on station'}),
-  P('e7a',['AUS','GBR','KOR'],'air','aew','E-7 Wedgetail / Peace Eye','Airborne early warning',{r:1850,f:6500,kmh:850,ar:'boom',sen:600,est:1,sq:2}),
-  P('e2d',['USA','JPN'],'air','aew','E-2D Advanced Hawkeye','Carrier airborne early warning',{r:1000,f:2700,kmh:500,ar:'probe',sen:550,est:1,sq:4}),
+  P('e7a',['AUS','GBR','KOR','VNS'],'air','aew','E-7 Wedgetail / Peace Eye','Airborne early warning',{r:1850,f:6500,kmh:850,ar:'boom',sen:600,est:1,sq:2}),
+  P('e2d',['USA','JPN','VNS'],'air','aew','E-2D Advanced Hawkeye','Carrier airborne early warning',{r:1000,f:2700,kmh:500,ar:'probe',sen:550,est:1,sq:4}),
   P('e2c',['FRA','TWN'],'air','aew','E-2C Hawkeye (E-2K in Taiwan)','Airborne early warning',{r:900,f:2500,kmh:480,sen:550,est:1,sq:2}),
   P('p8a',['USA','AUS','GBR','KOR','IND'],'air','mpa','P-8A Poseidon (P-8I)','Maritime patrol and anti-submarine',{r:2222,f:8300,kmh:815,ar:'boom',w:['harpoon'],sen:350,sq:6,note:'Radius allows 4 hours on station'}),
   P('mq9',['USA','GBR','IND','TWN'],'air','drone','MQ-9 Reaper / MQ-9B SeaGuardian','Armed long-endurance drone',{r:1850,f:11000,kmh:370,sen:300,est:1,sq:4}),
   P('mq4c',['USA','AUS'],'air','drone','MQ-4C Triton','High-altitude maritime surveillance drone',{r:3700,f:15200,kmh:575,sen:370,sq:2,note:'24 hours on station at 3,700 km'}),
-  P('rq4',['USA','JPN','KOR'],'air','drone','RQ-4B Global Hawk','High-altitude surveillance drone',{r:5000,f:22700,kmh:570,est:1,sq:2}),
+  P('rq4',['USA','JPN','KOR','VNS'],'air','drone','RQ-4B Global Hawk','High-altitude surveillance drone',{r:5000,f:22700,kmh:570,est:1,sq:2}),
   P('kc135','USA','air','tanker','KC-135R Stratotanker','Boom tanker (drogue adapter fitted)',{f:17700,kmh:850,tk:{t:'both',r:2400,off:40},est:1,sq:4}),
   P('kc46a',['USA','JPN'],'air','tanker','KC-46A Pegasus','Boom and drogue tanker',{f:12200,kmh:850,tk:{t:'both',r:2800,off:50},est:1,sq:4}),
   P('kc130j','USA','air','tanker','KC-130J Super Hercules','Drogue tanker (USMC)',{f:6000,kmh:600,tk:{t:'probe',r:1850,off:20},est:1,sq:4}),
@@ -261,16 +268,16 @@ const platforms=[
 
   P('f16v','TWN','air','fighter','F-16V (Block 70/72 standard)','Multirole fighter',{r:550,f:4220,kmh:850,ar:'boom',w:['aim120d','harpoon','slamer'],sq:20}),
 
-  P('v_f31a','VNS','air','fighter','F-31A Archon (GCAP)','Sixth-generation stealth fighter',{r:1800,f:4500,kmh:950,ar:'boom',w:['atlatl','lanza3','monsoon'],est:1,sq:12,note:'Range assumed from the GCAP programme goals'}),
-  P('v_f21a','VNS','air','fighter','F-21A Piercing Hawk','Multirole fighter (Vennsan–Korean)',{r:1000,f:2900,kmh:900,ar:'boom',w:['atlatl','lanza3','monsoon','thresher','hellstrike'],est:1,sq:18,note:'Range based on the KF-21'}),
-  P('v_f21c','VNS','air','fighter','F-21C Barracuda','Carrier fighter',{r:1000,f:2900,kmh:900,ar:'probe',w:['atlatl','lanza3','monsoon','thresher'],est:1,sq:12}),
-  P('v_ef21','VNS','air','fighter','EF-21 Thunder Hawk','Electronic attack',{r:1000,f:2900,kmh:900,ar:'boom',w:['lanza3'],est:1,sq:6}),
-  P('v_f29c','VNS','air','fighter','F-29C Huracán','Carrier multirole fighter (Rafale M derived)',{r:1850,f:3700,kmh:900,ar:'probe',w:['meteor','lanza3','storm','thresher','monsoon'],sq:12}),
-  P('v_f15va','VNS','air','fighter','F-15VA Soaring Eagle','Heavy air-superiority fighter',{r:1900,f:5000,kmh:900,ar:'boom',w:['atlatl','lanza3'],est:1,sq:18}),
+  P('v_f31a','VNS','air','fighter','F-31A Archon (GCAP)','Sixth-generation stealth fighter',{r:1800,f:4500,kmh:950,ar:'boom',w:['atlatl','lanza3','lanza2','monsoon','hellstrike','pgmer','b33'],est:1,sq:12,note:'Range assumed from the GCAP programme goals'}),
+  P('v_f21a','VNS','air','fighter','F-21A Piercing Hawk','Multirole fighter (Vennsan–Korean)',{r:1000,f:2900,kmh:900,ar:'boom',w:['atlatl','lanza3','lanza2','monsoon','thresher','hellstrike','pgmer','pgm80','b33'],est:1,sq:18,note:'Range based on the KF-21; B-33 in the Block III internal bays'}),
+  P('v_f21c','VNS','air','fighter','F-21C Barracuda','Carrier fighter',{r:1000,f:2900,kmh:900,ar:'probe',w:['atlatl','lanza3','lanza2','monsoon','thresher','hellstrike','pgmer'],est:1,sq:12}),
+  P('v_ef21','VNS','air','fighter','EF-21 Thunder Hawk','Electronic attack',{r:1000,f:2900,kmh:900,ar:'boom',w:['aargm','lanza3','lanza2'],est:1,sq:6,note:'AARGM-ER imported: Vennsa makes no anti-radiation missile'}),
+  P('v_f29c','VNS','air','fighter','F-29C Huracán','Carrier multirole fighter (Rafale M derived)',{r:1850,f:3700,kmh:900,ar:'probe',w:['lanza3','lanza2','monsoon','thresher','pgmer','pgm80'],sq:12,note:'Vennsan-built, carrying Vennsan weapons instead of Meteor, MICA and SCALP'}),
+  P('v_f15va','VNS','air','fighter','F-15VA Soaring Eagle','Heavy air-superiority fighter',{r:1900,f:5000,kmh:900,ar:'boom',w:['atlatl','lanza3','lanza2','aim120c'],est:1,sq:18,note:'Also carries AIM-120s from the stocks bought for the F-15C'}),
   P('v_fq1','VNS','air','drone','FQ-1A Vanguard','Loyal-wingman drone (CCA)',{r:1000,f:3000,kmh:850,est:1,sq:8}),
   P('v_aq80','VNS','air','drone','AQ-80 Funayūrei','Maritime surveillance drone',{r:2500,f:9000,kmh:350,sen:400,w:['thresher'],est:1,sq:4}),
-  P('v_e100','VNS','air','aew','E-100 GlobalEye','Airborne early warning',{r:1500,f:11000,kmh:800,sen:450,est:1,sq:2}),
-  P('v_p1a','VNS','air','mpa','P-1A Atlas','Maritime patrol (Kawasaki P-1)',{r:2500,f:8000,kmh:830,w:['thresher'],sen:350,est:1,sq:4}),
+  P('v_e100','VNS','air','aew','E-100 GlobalEye','Airborne early warning',{r:1500,f:11000,kmh:800,sen:550,est:1,sq:2,note:'Radar range is GlobalEye’s at 35,000 ft'}),
+  P('v_p1a','VNS','air','mpa','P-1A Atlas','Maritime patrol (Kawasaki P-1)',{r:2500,f:8000,kmh:830,w:['thresher','mk54'],sen:350,est:1,sq:4}),
   P('v_kc30e','VNS','air','tanker','KC-30E Voyager','Boom and drogue tanker (A330 MRTT)',{f:14800,kmh:860,tk:{t:'both',r:1850,off:50},sq:4}),
   P('v_kc12e','VNS','air','tanker','KC-12E Ranger','Drogue tanker (C-130 family)',{f:6000,kmh:600,tk:{t:'probe',r:1850,off:20},est:1,sq:4}),
 
@@ -331,12 +338,12 @@ const platforms=[
   P('tuochiang','TWN','sea','corvette','Tuo Chiang-class corvette','Fast missile corvette',{kt:20,rng:3600,w:['hf3'],sq:1}),
   P('rizal','PHL','sea','frigate','Jose Rizal-class frigate','Frigate',{kt:15,rng:8300,w:['hs1'],sq:1}),
 
-  P('v_horizon','VNS','sea','carrier','VS Horizon supercarrier','Supercarrier, 60+ aircraft (2035)',{kt:30,wing:['v_f21c','v_f29c','v_ef21'],w:['aspis'],sq:1}),
-  P('v_pacifica','VNS','sea','carrier','VS Pacifica-class carrier','Carrier, 40 aircraft (Charles de Gaulle derived)',{kt:25,rng:15000,wing:['v_f29c','v_f21c'],w:['aspis'],sq:1}),
-  P('v_unidad','VNS','sea','lhd','VS Unidad','Helicopter carrier (drone EMALS refit)',{kt:18,rng:13000,w:[],sq:1}),
-  P('v_destroyer','VNS','sea','destroyer','Vennsa-class destroyer','90-cell guided-missile destroyer',{kt:20,rng:9000,sen:350,w:['vendaval','hammerhead','thresher','aspis'],sq:1}),
-  P('v_independence','VNS','sea','destroyer','Independence-class destroyer','48-cell destroyer (retiring 2036)',{kt:20,rng:8000,w:['vendaval','thresher','aspis'],sq:1}),
-  P('v_sabre2','VNS','sea','corvette','Sabre II-class corvette','Corvette',{kt:16,rng:6000,w:['thresher'],sq:1}),
+  P('v_horizon','VNS','sea','carrier','VS Horizon supercarrier','Supercarrier, 60+ aircraft (2035)',{kt:30,wing:['v_f21c','v_f29c','v_ef21','e2d'],w:['aspis'],sq:1}),
+  P('v_pacifica','VNS','sea','carrier','VS Pacifica-class carrier','Carrier, 40 aircraft (Charles de Gaulle derived)',{kt:25,rng:15000,wing:['v_f29c','v_f21c','e2d'],w:['aspis'],sq:1}),
+  P('v_unidad','VNS','sea','lhd','VS Unidad','Helicopter carrier (drone EMALS refit)',{kt:18,rng:13000,w:['helws'],sq:1}),
+  P('v_destroyer','VNS','sea','destroyer','Vennsa-class destroyer','90-cell guided-missile destroyer',{kt:20,rng:9000,sen:350,w:['vendaval','hammerhead','thresher','sm6','aspis','mk54'],sq:1}),
+  P('v_independence','VNS','sea','destroyer','Independence-class destroyer','48-cell destroyer (retiring 2036)',{kt:20,rng:8000,w:['vendaval','thresher','sm6','aspis','mk54'],sq:1}),
+  P('v_sabre2','VNS','sea','corvette','Sabre II-class corvette','Corvette',{kt:16,rng:6000,w:['thresher','aspis','mk54'],sq:1}),
   P('v_katz','VNS','sea','lhd','Jean M. Katz-class LPD','Amphibious transport dock',{kt:16,rng:13000,w:[],sq:1}),
 
   /* ================= submarines ================= */
@@ -360,8 +367,8 @@ const platforms=[
   P('arihant','IND','sub','ssbn','Arihant-class SSBN','Ballistic-missile submarine',{kt:14,w:['k4'],sq:1}),
   P('kalvari','IND','sub','ssk','Kalvari-class (Scorpène)','Diesel-electric submarine',{kt:10,rng:12000,w:['sm39'],sq:1}),
   P('haikun','TWN','sub','ssk','Hai Kun-class','Diesel-electric submarine (trials)',{kt:10,rng:10000,w:['mk48','harpoon'],sq:1}),
-  P('v_kalon','VNS','sub','ssn','Kalon-class SSN','Nuclear attack submarine (Suffren inspired)',{kt:20,w:['vendaval','thresher','tigershark'],sq:1}),
-  P('v_sovereign','VNS','sub','ssk','Sovereign-class submarine','VLS attack submarine (Dosan Ahn Changho sub-class)',{kt:10,rng:18500,w:['retribution','thresher','tigershark'],sq:1}),
+  P('v_kalon','VNS','sub','ssn','Kalon-class SSN','Nuclear attack submarine (Suffren inspired)',{kt:20,w:['vendaval','retribution','thresher','tigershark'],sq:1}),
+  P('v_sovereign','VNS','sub','ssk','Sovereign-class submarine','VLS attack submarine (Dosan Ahn Changho sub-class)',{kt:10,rng:18500,w:['retribution','vendaval','thresher','tigershark'],sq:1}),
 
   /* ================= ground ================= */
   P('typhon','USA','land','cm','Typhon (Mid-Range Capability)','Ground launcher for Tomahawk and SM-6',{w:['tlam','sm6'],sq:1}),
@@ -421,7 +428,10 @@ const platforms=[
   P('v_greatwhite','VNS','land','bm','HGM-29 Great White battery','Hypersonic anti-ship glide missiles on 8x8 TELs',{w:['greatwhite'],sq:1}),
   P('v_tartarus','VNS','land','bm','Tartarus silo field','Optionally nuclear ballistic missiles (2036)',{w:['tartarus'],sq:1}),
   P('v_vendaval','VNS','land','cm','Vendaval battery','Ground-launched cruise missile',{w:['vendaval'],sq:1}),
-  P('v_lanzang','VNS','land','sam','Lanza-NG battery','Short to medium-range air defence',{w:['lanzang'],sq:1})
+  P('v_lanzang','VNS','land','sam','Lanza-NG battery','Short to medium-range air defence',{w:['lanzang'],sq:1}),
+  P('v_patriot','VNS','land','sam','Patriot battery (PAC-3 MSE)','Air and missile defence',{w:['pac3','gemt'],sen:150,sq:1}),
+  P('v_himars','VNS','land','mlrs','M142 HIMARS / M270A2','Rocket and missile launchers',{w:['prsm','gmlrs'],sq:1}),
+  P('v_helws','VNS','land','sam','HELWS-1 Shield','Counter-drone laser on 8x8 trucks',{w:['helws'],sq:1})
 ];
 
 const B=(n,lat,lon,k,c)=>({n,p:[lon,lat],k,c:Array.isArray(c)?c:[c]});
@@ -518,7 +528,8 @@ const presets=[
     ['v_ef21','VNS',{v:'base',i:1},6,'EF-21 squadron'],['v_kc30e','VNS',{v:'kalon'},6,'KC-30E Voyager'],['v_kc12e','VNS',{v:'veridia'},4,'KC-12E Ranger'],
     ['v_e100','VNS',{v:'base',i:0},3,'E-100 GlobalEye'],['v_p1a','VNS',{v:'veridia'},8,'P-1A Atlas'],['v_aq80','VNS',{v:'veridia'},4,'AQ-80 Funayūrei'],
     ['v_greatwhite','VNS',{v:'veridia'},1,'Great White battery, Harper Island'],['v_greatwhite','VNS',{v:'base',i:1},1,'Great White battery'],
-    ['v_tartarus','VNS',{v:'base',i:2},1,'Tartarus silo field'],['v_vendaval','VNS',{v:'veridia'},1,'Vendaval battery'],['v_lanzang','VNS',{v:'kalon'},1,'Lanza-NG, capital defence']]}
+    ['v_tartarus','VNS',{v:'base',i:2},1,'Tartarus silo field'],['v_patriot','VNS',{v:'kalon'},1,'Patriot, capital defence'],['v_himars','VNS',{v:'base',i:0},1,'12th Field Artillery Brigade'],
+    ['v_helws','VNS',{v:'kalon'},1,'HELWS-1, capital defence'],['e7a','VNS',{v:'base',i:0},2,'E-7A Wedgetail'],['rq4','VNS',{v:'veridia'},2,'RQ-4B Global Hawk'],['v_vendaval','VNS',{v:'veridia'},1,'Vendaval battery'],['v_lanzang','VNS',{v:'kalon'},1,'Lanza-NG, capital defence']]}
 ];
 
 return {countries,weapons,platforms,bases,presets};

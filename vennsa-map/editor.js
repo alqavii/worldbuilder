@@ -74,7 +74,7 @@
   let genOpts = {
     preset:BOOT.preset || 'pacific_volcanic', scope:'whole', usePeaks:true, topo:'volcanic_arc', seed:101, mScale:1.15, jag:1.05,
     minFlow:180, meander:0.35, wScale:1.0, preserveUrban:true,
-    cityTarget:'c1', cityPreset:'us_metro', cityStyle:'grid', citySize:'city', cityDetail:'full',
+    cityTarget:'c1', useNotes:true, profileFor:'', cityPreset:'us_metro', cityStyle:'grid', citySize:'city', cityDetail:'full',
     citySeed:101, autoCitySeed:true,
     paintCityTerr:false, includePiers:true, includeStation:true, includeMetro:true, includeAirport:false,
     irregularity:0.48, imperfection:0.52, density:0.78, sprawl:0.68, greenery:0.35, historic:0.20, industrial:0.40, sizeScale:1.05
@@ -2135,6 +2135,7 @@
       }
       h += `<div class="card"><b>4. Cities, Districts &amp; Infrastructure</b>
         <label class="f">Target city<select id="gCtgt">${S.cities.map(c=>`<option value="${c.id}" ${c.id===genOpts.cityTarget?'selected':''}>${esc(c.name)}</option>`).join('')}<option value="click" ${genOpts.cityTarget==='click'?'selected':''}>Click map to place new…</option></select></label>
+        ${(() => { const tc = S.cities.find(c => c.id === genOpts.cityTarget), pf = tc && VMStreets.cityProfile(tc.name); return pf ? `<div class="hint" style="background:#eef5ff;border:1px solid #c9dcf5;border-radius:8px;padding:8px;margin:6px 0;font-size:12px;line-height:1.4"><b>From your notes:</b> ${esc(pf.summary)}</div><label class="ck"><input type="checkbox" id="gNotes" ${genOpts.useNotes?'checked':''}> Build ${esc(tc.name)} as described in the Scrapbook</label>` : ''; })()}
         <label class="f">City preset<select id="gCpre">${Object.entries(VMStreets.CITY_PRESETS).map(([k,v])=>`<option value="${k}" ${k===genOpts.cityPreset?'selected':''}>${v.label}</option>`).join('')}</select></label>
         <div class="row2" style="margin:0;align-items:flex-end"><label class="f" style="flex:2">City seed<input type="number" id="gCseed" value="${genOpts.citySeed}"></label><button class="btn" id="gCseedRnd" type="button" style="flex:1;height:32px">🎲 Random</button></div>
         <label class="ck"><input type="checkbox" id="gAutoSeed" ${genOpts.autoCitySeed?'checked':''}> New random seed on each Generate</label>
@@ -2321,13 +2322,22 @@
       genOpts.citySeed = Math.floor(1 + Math.random() * 999999);
       const csEl = $('#gCseed'); if (csEl) csEl.value = genOpts.citySeed;
     }
+    /* a city described in the Scrapbook is built to its description (unless that is switched off) */
+    const prof = genOpts.useNotes ? VMStreets.cityProfile(name) : null;
+    if (prof && genOpts.profileFor !== cid) {
+      Object.assign(genOpts, prof.cfg); genOpts.profileFor = cid;
+      style = prof.cfg.cityStyle; size = prof.cfg.citySize;
+    }
+    /* Harper Island is drawn at a larger scale than the mainland: the same city needs more map cells there */
+    const hScale = inH(cx, cy) && KMH > 0 ? KMM / KMH : 1;
     if (targetCity) clearCityStreets(cid);
     const res = VMStreets.generateCity({
       cx, cy, cityId: cid, preset: genOpts.cityPreset, style, size, detail, seed: genOpts.citySeed, paintTerrain: paintTerr,
       includePiers: genOpts.includePiers, includePort: genOpts.includePiers,
       includeStation: genOpts.includeStation, includeMetro: genOpts.includeMetro, includeAirport: genOpts.includeAirport,
       irregularity: genOpts.irregularity, imperfection: genOpts.imperfection, density: genOpts.density,
-      sprawl: genOpts.sprawl, greenery: genOpts.greenery, historic: genOpts.historic, industrial: genOpts.industrial, sizeScale: genOpts.sizeScale,
+      sprawl: genOpts.sprawl, greenery: genOpts.greenery, historic: genOpts.historic, industrial: genOpts.industrial, sizeScale: genOpts.sizeScale * hScale,
+      features: prof ? prof.features : null,
       windDeg: (S.env && S.env.wind) ?? 270,
       land, sdfBil:sdfFine, elevL, EW, EH, W, H, rivers: S.lines, existingRoads: S.roads, cityName: name || 'City',
       otherCities: S.cities.filter(c => c.id !== cid)
@@ -2424,7 +2434,16 @@
     const gCtgt = $('#gCtgt'); if (gCtgt) gCtgt.onchange = e => {
       genOpts.cityTarget = e.target.value;
       const tgt = S.cities.find(c => c.id === genOpts.cityTarget);
-      if (tgt && tgt.cfg) { Object.assign(genOpts, tgt.cfg); panel(); }
+      const pf = tgt && genOpts.useNotes ? VMStreets.cityProfile(tgt.name) : null;
+      if (pf) { Object.assign(genOpts, pf.cfg); genOpts.profileFor = tgt.id; panel(); }
+      else if (tgt && tgt.cfg) { Object.assign(genOpts, tgt.cfg); panel(); }
+    };
+    const gNotes = $('#gNotes'); if (gNotes) gNotes.onchange = e => {
+      genOpts.useNotes = e.target.checked;
+      const tgt = S.cities.find(c => c.id === genOpts.cityTarget), pf = tgt && VMStreets.cityProfile(tgt.name);
+      if (pf && genOpts.useNotes) { Object.assign(genOpts, pf.cfg); genOpts.profileFor = tgt.id; }
+      else genOpts.profileFor = '';
+      panel();
     };
     const gCpre = $('#gCpre'); if (gCpre) gCpre.onchange = e => {
       genOpts.cityPreset = e.target.value;
@@ -2480,7 +2499,7 @@
       const sug = VMGen.suggestCities(elevL, moistL, land, sdfArr, S.lines, S.cities, W, H, EW, EH, {count:scopeFull ? 8 : 5, defaultStyle:P0.cityStyle || genOpts.cityStyle});
       for (const c of sug.filter(c => inScope(c.x, c.y)).slice(0, genOpts.scope === 'harper' ? 2 : 5)) S.cities.push({id:'c' + S.seq++, ...c});
       S.roads = S.roads.filter(r => !String(r.id || '').startsWith('net_h_'));
-      S.roads.push(...VMStreets.generateIntercityNetwork({cities:S.cities, roads:S.roads, mode:'highway', land, elevL, EW, EH, W, H, HX, HY, seed:genOpts.seed}));
+      S.roads.push(...VMStreets.generateIntercityNetwork({cities:S.cities, rivers:S.lines, roads:S.roads, mode:'highway', land, elevL, EW, EH, W, H, HX, HY, seed:genOpts.seed}));
       envDirty = true; relAll(); markRoads(); raster(); stats(); pushFullBuf(before);
       toast(`Built ${P0.label || 'island'} base`);
     };
@@ -2531,26 +2550,26 @@
       if (S.cities.length < 2) return toast('Place at least 2 cities first');
       const b = snap();
       S.roads = S.roads.filter(r => !String(r.id || '').startsWith('net_h_'));
-      const net = VMStreets.generateIntercityNetwork({cities:S.cities, roads:S.roads, mode:'highway', land, elevL, EW, EH, W, H, HX, HY, seed:genOpts.seed});
+      const net = VMStreets.generateIntercityNetwork({cities:S.cities, rivers:S.lines, roads:S.roads, mode:'highway', land, elevL, EW, EH, W, H, HX, HY, seed:genOpts.seed});
       S.roads.push(...net); markRoads(); pushJson(b); toast(`Connected ${net.length} highways`);
     };
     const gNetR = $('#gNetR'); if (gNetR) gNetR.onclick = () => {
       if (S.cities.length < 2) return toast('Place at least 2 cities first');
       const b = snap();
       S.roads = S.roads.filter(r => !String(r.id || '').startsWith('net_r_'));
-      const net = VMStreets.generateIntercityNetwork({cities:S.cities, infra:S.infra||[], roads:S.roads, mode:'rail', land, elevL, EW, EH, W, H, HX, HY, seed:genOpts.seed});
+      const net = VMStreets.generateIntercityNetwork({cities:S.cities, rivers:S.lines, infra:S.infra||[], roads:S.roads, mode:'rail', land, elevL, EW, EH, W, H, HX, HY, seed:genOpts.seed});
       S.roads.push(...net); markRoads(); pushJson(b); toast(`Connected ${net.length} mainline rail links`);
     };
     const gNetHsr = $('#gNetHsr'); if (gNetHsr) gNetHsr.onclick = () => {
       if (S.cities.length < 2) return toast('Place at least 2 cities first');
       const b = snap();
       S.roads = S.roads.filter(r => !String(r.id || '').startsWith('net_hsr_'));
-      const net = VMStreets.generateIntercityNetwork({cities:S.cities, infra:S.infra||[], roads:S.roads, mode:'hsr', land, elevL, EW, EH, W, H, HX, HY, seed:genOpts.seed});
+      const net = VMStreets.generateIntercityNetwork({cities:S.cities, rivers:S.lines, infra:S.infra||[], roads:S.roads, mode:'hsr', land, elevL, EW, EH, W, H, HX, HY, seed:genOpts.seed});
       S.roads.push(...net); markRoads(); pushJson(b); toast(`Connected ${net.length} high-speed rail lines`);
     };
     const gNetF = $('#gNetF'); if (gNetF) gNetF.onclick = () => {
       if (S.cities.length < 2) return toast('Place at least 2 cities first');
-      const b = snap(), net = VMStreets.generateIntercityNetwork({cities:S.cities, infra:S.infra||[], mode:'ferry', land, elevL, EW, EH, W, H, HX, HY, seed:genOpts.seed});
+      const b = snap(), net = VMStreets.generateIntercityNetwork({cities:S.cities, rivers:S.lines, infra:S.infra||[], mode:'ferry', land, elevL, EW, EH, W, H, HX, HY, seed:genOpts.seed});
       S.roads = S.roads.filter(r => !String(r.id || '').startsWith('net_f_'));
       S.roads.push(...net); markRoads(); pushJson(b); toast(`Connected ${net.length} ferry routes`);
     };

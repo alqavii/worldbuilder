@@ -2048,6 +2048,11 @@
       h += `<div class="card"><b>1. Topology &amp; Erosion</b><label class="f">Seed<input type="number" id="gSeed" value="${genOpts.seed}"></label><label class="f">Topology style<select id="gTopo">${TOPO_STYLES.map(([k,n])=>`<option value="${k}" ${k===genOpts.topo?'selected':''}>${n}</option>`).join('')}</select></label><label class="f">Mountain height: ${genOpts.mScale.toFixed(2)}<input type="range" id="gMsc" min="0.3" max="2" step="0.05" value="${genOpts.mScale}"></label><label class="f">Jaggedness: ${genOpts.jag.toFixed(2)}<input type="range" id="gJag" min="0.4" max="2" step="0.05" value="${genOpts.jag}"></label><div class="row2"><button class="btn pri" id="gRel">Generate Relief</button><button class="btn" id="gErode">Hydraulic Erosion</button><button class="btn" id="gTherm">Thermal Erosion</button></div></div>`;
       h += `<div class="card"><b>2. Wind, Climate, Temperature &amp; Snowfall</b><label class="f">Wind direction: <span id="gWindV">${E.wind}°</span><input type="range" id="gWind" min="0" max="360" step="5" value="${E.wind}"></label><label class="f">Raininess: <span id="gRainV">${E.rain.toFixed(2)}</span><input type="range" id="gRain" min="0.3" max="2" step="0.05" value="${E.rain}"></label><label class="f">Rain shadow: <span id="gShadV">${E.shadow.toFixed(2)}</span><input type="range" id="gShad" min="0.2" max="2" step="0.05" value="${E.shadow}"></label><label class="f">Base temperature: <span id="gTempV">${(E.baseTemp??11)}°C</span><input type="range" id="gTemp" min="-12" max="28" step="1" value="${E.baseTemp??11}"></label><label class="f">North–South gradient: <span id="gLatV">${(E.latGrad??14)}°C</span><input type="range" id="gLat" min="0" max="30" step="1" value="${E.latGrad??14}"></label><label class="f">Snowfall / Winter: <span id="gSnowV">${Math.round((E.snowSeason??0.35)*100)}%</span><input type="range" id="gSnow" min="0" max="1" step="0.05" value="${E.snowSeason??0.35}"></label><label class="ck"><input type="checkbox" id="gPresU" ${genOpts.preserveUrban?'checked':''}> Preserve existing cities</label><div class="row2"><button class="btn" id="gClim">Simulate Climate &amp; Snow</button><button class="btn pri" id="gBio">Auto-Paint Biomes</button></div></div>`;
       h += `<div class="card"><b>3. Hydrology Rivers</b><label class="f">Min watershed flow: ${genOpts.minFlow}<input type="range" id="gFlow" min="60" max="450" step="10" value="${genOpts.minFlow}"></label><label class="f">Meander: ${genOpts.meander.toFixed(2)}<input type="range" id="gMean" min="0" max="1" step="0.05" value="${genOpts.meander}"></label><div class="row2"><button class="btn pri" id="gRiv">Generate Rivers</button></div></div>`;
+      if (genOpts.cityTarget !== 'click' && !S.cities.some(c => c.id === genOpts.cityTarget)) {
+        genOpts.cityTarget = S.cities.length ? S.cities[0].id : 'click';
+        const tgt0 = S.cities[0];
+        if (tgt0 && tgt0.cfg) Object.assign(genOpts, tgt0.cfg);
+      }
       h += `<div class="card"><b>4. Cities, Districts &amp; Infrastructure</b>
         <label class="f">Target city<select id="gCtgt">${S.cities.map(c=>`<option value="${c.id}" ${c.id===genOpts.cityTarget?'selected':''}>${esc(c.name)}</option>`).join('')}<option value="click" ${genOpts.cityTarget==='click'?'selected':''}>Click map to place new…</option></select></label>
         <label class="f">City preset<select id="gCpre">${Object.entries(VMStreets.CITY_PRESETS).map(([k,v])=>`<option value="${k}" ${k===genOpts.cityPreset?'selected':''}>${v.label}</option>`).join('')}</select></label>
@@ -2076,7 +2081,12 @@
       if (it) {
         const [t, o] = it;
         h += `<div class="card"><b>${t==='city'?'Selected place':t==='label'?'Selected label':t==='road'?'Selected road':t==='park'?(VMStreets.BUILDING_TYPES[o.kind]?'Selected building':'Selected park/feature'):t==='district'?'Selected district':t==='infra'?'Selected infrastructure':'Selected river'}</b>`;
-        if (t === 'city') h += `<label class="f">Name<input id="sn" value="${esc(o.name)}"></label><label class="f">Type<select id="sk">${Object.entries(CK).map(([k,v])=>`<option value="${k}" ${k===o.kind?'selected':''}>${v[0]}</option>`).join('')}</select></label><label class="f">Urban style<select id="scsSel">${CITY_STYLES.map(([k,n])=>`<option value="${k}" ${k===(o.style||'grid')?'selected':''}>${n}</option>`).join('')}</select></label><label class="f">Notes<textarea id="so">${esc(o.notes)}</textarea></label><div class="note" style="margin:0">${geo(o.x, o.y)}</div><div class="row2"><button class="btn pri" id="growHere">Regenerate City</button><button class="btn" id="unlockBld">${o.bakedBuildings?'Re-lock Buildings':'Edit Buildings'}</button><button class="btn" id="addAir">+ Airport</button><button class="btn" id="addStn">+ Train Station</button><button class="btn" id="addPrt">+ Port</button><button class="btn warn" id="clrHere">Clear City</button></div>`;
+        if (t === 'city') {
+          genOpts.cityTarget = o.id;
+          const cPre = (o.cfg && o.cfg.cityPreset) || genOpts.cityPreset;
+          const cSiz = (o.cfg && o.cfg.citySize) || genOpts.citySize;
+          h += `<label class="f">Name<input id="sn" value="${esc(o.name)}"></label><label class="f">Type<select id="sk">${Object.entries(CK).map(([k,v])=>`<option value="${k}" ${k===o.kind?'selected':''}>${v[0]}</option>`).join('')}</select></label><label class="f">City preset<select id="cPreSel">${Object.entries(VMStreets.CITY_PRESETS).map(([k,v])=>`<option value="${k}" ${k===cPre?'selected':''}>${v.label}</option>`).join('')}</select></label><div class="row2" style="margin:0"><label class="f" style="flex:1">Urban style<select id="scsSel">${CITY_STYLES.map(([k,n])=>`<option value="${k}" ${k===(o.style||'grid')?'selected':''}>${n}</option>`).join('')}</select></label><label class="f" style="flex:1">Size<select id="cSizSel">${[['hamlet','Hamlet'],['town','Town'],['small','Small City'],['city','Major City'],['metro','Metropolis'],['megacity','Megacity']].map(([k,n])=>`<option value="${k}" ${k===cSiz?'selected':''}>${n}</option>`).join('')}</select></label></div><label class="f">Notes<textarea id="so">${esc(o.notes)}</textarea></label><div class="note" style="margin:0">${geo(o.x, o.y)}</div><div class="row2"><button class="btn pri" id="growHere">Regenerate City</button><button class="btn" id="tuneCity">Tune in Generator</button><button class="btn" id="unlockBld">${o.bakedBuildings?'Re-lock Buildings':'Edit Buildings'}</button><button class="btn" id="addAir">+ Airport</button><button class="btn" id="addStn">+ Train Station</button><button class="btn" id="addPrt">+ Port</button><button class="btn warn" id="clrHere">Clear City</button></div>`;
+        }
         if (t === 'infra') h += `<label class="f">Name<input id="sn" value="${esc(o.name)}"></label><label class="f">Type<select id="isk">${Object.entries(VMStreets.INFRA_TYPES).map(([k,v])=>`<option value="${k}" ${k===o.kind?'selected':''}>${v.label}</option>`).join('')}</select></label>${o.code!==undefined?`<label class="f">Code<input id="icd" value="${esc(o.code||'')}"></label>`:''}<div class="note" style="margin:0">${geo(o.x, o.y)}</div>`;
         if (t === 'label') h += `<label class="f">Text<input id="sn" value="${esc(o.text)}"></label><label class="f">Style<select id="sk">${Object.entries(LS).map(([k,v])=>`<option value="${k}" ${k===o.style?'selected':''}>${v}</option>`).join('')}</select></label><label class="f">Size<input id="sz" type="range" min="8" max="44" value="${o.size}"></label>`;
         if (t === 'line') h += `<label class="f">Name<input id="sn" value="${esc(o.name)}"></label><label class="f">Width at mouth: <span id="szv">${fmt(o.width * KMM * 1000)} m</span><input id="sz" type="range" min="0.15" max="4" step="0.05" value="${o.width}"></label><div class="note" style="margin:0">Length about ${fmt(lineKm(o))} km</div>${selVi>0&&selVi<o.pts.length-1?`<button class="btn" id="splitBtn">Split river at vertex #${selVi}</button>`:''}`;
@@ -2240,11 +2250,14 @@
     if (res.districts) { S.districts = S.districts || []; S.districts.push(...res.districts); }
     if (res.infra) { S.infra = S.infra || []; S.infra.push(...res.infra); }
     if (targetCity) {
+      genOpts.cityTarget = targetCity.id;
       targetCity.style = style; targetCity.radius = res.radius;
       targetCity.bakedBuildings = false;
       targetCity.subCenters = res.subCenters || [];
       targetCity.cfg = {
-        cityPreset: genOpts.cityPreset, cityStyle: style, citySize: size, cityDetail: detail,
+        cityPreset: genOpts.cityPreset, cityStyle: style, citySize: size, cityDetail: detail, citySeed: genOpts.citySeed,
+        paintCityTerr: paintTerr, includePiers: genOpts.includePiers, includeStation: genOpts.includeStation,
+        includeMetro: genOpts.includeMetro, includeAirport: genOpts.includeAirport,
         irregularity: genOpts.irregularity, imperfection: genOpts.imperfection, density: genOpts.density,
         sprawl: genOpts.sprawl, greenery: genOpts.greenery, historic: genOpts.historic, industrial: genOpts.industrial, sizeScale: genOpts.sizeScale
       };
@@ -2486,8 +2499,28 @@
       };
       const isk = $('#isk'); if (isk) isk.onchange = () => { o.kind = isk.value; pushJson(before); before = snap(); askO(); panel(); };
       const icd = $('#icd'); if (icd) { icd.oninput = () => { o.code = icd.value; askO(); }; icd.onchange = () => { pushJson(before); before = snap(); panel(); }; }
-      const scsSel = $('#scsSel'); if (scsSel) scsSel.onchange = () => { o.style = scsSel.value; relCity(o); markRoads(); pushJson(before); before = snap(); };
-      const growHere = $('#growHere'); if (growHere) growHere.onclick = () => runGrowCity(o.x, o.y, o.name, o.style || genOpts.cityStyle, genOpts.citySize, genOpts.cityDetail, genOpts.paintCityTerr, o);
+      const scsSel = $('#scsSel'); if (scsSel) scsSel.onchange = () => { o.style = scsSel.value; if (o.cfg) o.cfg.cityStyle = scsSel.value; relCity(o); markRoads(); pushJson(before); before = snap(); };
+      const cPreSel = $('#cPreSel'); if (cPreSel) cPreSel.onchange = () => {
+        const cp = VMStreets.CITY_PRESETS[cPreSel.value];
+        o.cfg = o.cfg || {}; o.cfg.cityPreset = cPreSel.value;
+        if (cp) {
+          Object.assign(o.cfg, { cityStyle: cp.style, irregularity: cp.irregularity, imperfection: cp.imperfection, density: cp.density, sprawl: cp.sprawl, greenery: cp.greenery, historic: cp.historic, industrial: cp.industrial, sizeScale: cp.sizeScale });
+          o.style = cp.style;
+          Object.assign(genOpts, o.cfg);
+        }
+        panel();
+      };
+      const cSizSel = $('#cSizSel'); if (cSizSel) cSizSel.onchange = () => { o.cfg = o.cfg || {}; o.cfg.citySize = cSizSel.value; genOpts.citySize = cSizSel.value; };
+      const tuneCity = $('#tuneCity'); if (tuneCity) tuneCity.onclick = () => {
+        genOpts.cityTarget = o.id;
+        if (o.cfg) Object.assign(genOpts, o.cfg);
+        setTab('gen');
+      };
+      const growHere = $('#growHere'); if (growHere) growHere.onclick = () => {
+        if (o.cfg) Object.assign(genOpts, o.cfg);
+        runGrowCity(o.x, o.y, o.name, o.style || genOpts.cityStyle, (o.cfg && o.cfg.citySize) || genOpts.citySize, genOpts.cityDetail, genOpts.paintCityTerr, o);
+        panel();
+      };
       const clrHere = $('#clrHere'); if (clrHere) clrHere.onclick = () => { const b = snap(); clearCityStreets(o.id); markRoads(); pushJson(b); panel(); toast(`Cleared ${o.name}’s streets & infra`); };
       const addAir = $('#addAir'); if (addAir) addAir.onclick = () => { const b = snap(), ap = VMStreets.generateAirport({cx:o.x, cy:o.y, radius:o.radius||5, cityId:o.id, cityName:o.name, tier:'intl', windDeg:(S.env&&S.env.wind)??270, land, sdfBil:sdfFine, elevL, EW, EH, W, H, seed:genOpts.seed, findSite:true}); if (!ap.parks.length) return toast('No flat land for an airport nearby'); S.parks.push(...ap.parks); S.roads.push(...ap.roads); S.districts.push(...ap.districts); (S.infra=S.infra||[]).push(...ap.infra); relCity(o, (o.radius||5)*2.5); markRoads(); pushJson(b); panel(); toast(`Added airport near ${o.name}`); };
       const addStn = $('#addStn'); if (addStn) addStn.onclick = () => { const b = snap(), st = VMStreets.generateTrainStation({cx:o.x + 0.5, cy:o.y + 0.3, cityId:o.id, cityName:o.name, tier:'main', seed:genOpts.seed}); S.parks.push(...st.parks); S.roads.push(...st.roads); (S.infra=S.infra||[]).push(...st.infra); markRoads(); pushJson(b); panel(); toast(`Added train station in ${o.name}`); };
@@ -2726,8 +2759,8 @@
       if (!inside) return;
       const b = snap(), id = 'c' + S.seq++, nm = pending ? pending[0] : 'New place', kd = pending ? pending[1] : cityKind;
       const nc = {id, name:nm, kind:kd, x:+mxp.toFixed(1), y:+myp.toFixed(1), style:cityStyle, notes:''};
-      S.cities.push(nc); pending = null; sel = {t:'city', id};
-      if (cityMode === 'grow') { runGrowCity(nc.x, nc.y, nc.name, cityStyle, citySize, 'full', true, nc); panel(); return; }
+      S.cities.push(nc); pending = null; sel = {t:'city', id}; genOpts.cityTarget = id;
+      if (cityMode === 'grow') { runGrowCity(nc.x, nc.y, nc.name, cityStyle, citySize, genOpts.cityDetail, genOpts.paintCityTerr, nc); panel(); return; }
       pushJson(b); panel(); opts(); ask(); if (nm === 'New place') focusName(); return;
     }
     if (tool === 'label') { if (!inside) return; const b = snap(), id = 't' + S.seq++; S.labels.push({id, text:'New label', style:labelStyle, size:labelStyle === 'region' ? 16 : 14, x:+mxp.toFixed(1), y:+myp.toFixed(1)}); sel = {t:'label', id}; pushJson(b); panel(); ask(); focusName(); return; }

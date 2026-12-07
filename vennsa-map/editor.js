@@ -74,7 +74,7 @@
   let genOpts = {
     preset:BOOT.preset || 'pacific_volcanic', scope:'whole', usePeaks:true, topo:'volcanic_arc', seed:101, mScale:1.15, jag:1.05,
     minFlow:180, meander:0.35, wScale:1.0, preserveUrban:true,
-    cityTarget:'c1', useNotes:true, profileFor:'', cityPreset:'us_metro', cityStyle:'grid', citySize:'city', cityDetail:'full',
+    cityTarget:'c1', useNotes:true, keepAnchors:true, profileFor:'', cityPreset:'us_metro', cityStyle:'grid', citySize:'city', cityDetail:'full',
     citySeed:101, autoCitySeed:true,
     paintCityTerr:false, includePiers:true, includeStation:true, includeMetro:true, includeAirport:false,
     irregularity:0.48, imperfection:0.52, density:0.78, sprawl:0.68, greenery:0.35, historic:0.20, industrial:0.40, sizeScale:1.05
@@ -2154,6 +2154,7 @@
         <label class="ck"><input type="checkbox" id="gMetr" ${genOpts.includeMetro?'checked':''}> Urban metro / light rail</label>
         <label class="ck"><input type="checkbox" id="gPiers" ${genOpts.includePiers?'checked':''}> Port / marina (if coastal)</label>
         <label class="ck"><input type="checkbox" id="gAir" ${genOpts.includeAirport?'checked':''}> Airport complex</label>
+        <label class="ck"><input type="checkbox" id="gKeepA" ${genOpts.keepAnchors?'checked':''}> Keep stations, ports &amp; landmarks where they are (drag them to move)</label>
         <div class="row2"><button class="btn pri" id="gCityGo">Generate / Regenerate City</button><button class="btn warn" id="gCityClr">Clear City</button></div>
         <div class="row2"><button class="btn" id="gNetH">Highways</button><button class="btn" id="gNetR">Mainline Rail</button><button class="btn" id="gNetHsr">High-Speed Rail</button><button class="btn" id="gNetF">Ferry Routes</button></div>
         <div class="row2"><button class="btn" id="gSug">Suggest Settlements</button></div></div>`;
@@ -2249,7 +2250,7 @@
     if (districts && districts.length) {
       for (const D of districts) {
         if (D.zone === 'airport') continue;
-        const tid = (D.zone === 'cbd' || D.zone === 'historic') ? idDown : (D.zone === 'residential' || D.zone === 'civic') ? idSub : idUrb;
+        const tid = (D.zone === 'cbd' || D.zone === 'historic' || D.zone === 'financial' || D.zone === 'highrise') ? idDown : (D.zone === 'residential' || D.zone === 'civic') ? idSub : idUrb;
         fillZone(D.pts, tid, false);
       }
       /* urban fringe: the district ground's outer ring builds it along the fringe streets themselves (see
@@ -2330,8 +2331,23 @@
     }
     /* Harper Island is drawn at a larger scale than the mainland: the same city needs more map cells there */
     const hScale = inH(cx, cy) && KMH > 0 ? KMM / KMH : 1;
+    /* stations, ports and big landmarks already in the city (kept from the last build, or moved by hand) stay
+       where they are, and the new layout is built around and connected to them */
+    const anchors = {};
+    if (targetCity && genOpts.keepAnchors) {
+      for (const f of S.infra || []) {
+        if (f.cityId !== cid || !f.group) continue;
+        const a = {x:f.x, y:f.y, ang:f.ang};
+        if (f.group.includes(':station:') && (f.kind === 'station_main' || !anchors.station)) anchors.station = a;
+        else if (f.group.includes(':port:') && /port_major|ferry_term|marina/.test(f.kind)) anchors.port = anchors.port || a;
+        else if (f.kind === 'ind_park') anchors.ind_park = a;
+        else if (f.kind === 'stadium') anchors.stadium = a;
+        else if (f.kind === 'mall') (anchors.mall = anchors.mall || []).push(a);
+      }
+    }
     if (targetCity) clearCityStreets(cid);
     const res = VMStreets.generateCity({
+      anchors,
       cx, cy, cityId: cid, preset: genOpts.cityPreset, style, size, detail, seed: genOpts.citySeed, paintTerrain: paintTerr,
       includePiers: genOpts.includePiers, includePort: genOpts.includePiers,
       includeStation: genOpts.includeStation, includeMetro: genOpts.includeMetro, includeAirport: genOpts.includeAirport,
@@ -2438,6 +2454,7 @@
       if (pf) { Object.assign(genOpts, pf.cfg); genOpts.profileFor = tgt.id; panel(); }
       else if (tgt && tgt.cfg) { Object.assign(genOpts, tgt.cfg); panel(); }
     };
+    const gKeepA = $('#gKeepA'); if (gKeepA) gKeepA.onchange = e => { genOpts.keepAnchors = e.target.checked; };
     const gNotes = $('#gNotes'); if (gNotes) gNotes.onchange = e => {
       genOpts.useNotes = e.target.checked;
       const tgt = S.cities.find(c => c.id === genOpts.cityTarget), pf = tgt && VMStreets.cityProfile(tgt.name);
@@ -2906,7 +2923,14 @@
       }
       if (e.button === 2) { mode = 'pan'; last2 = p; stage.style.cursor = 'grabbing'; return; }
       const h = hit(...p); sel = h; selVi = -1; panel(); ask();
-      if (h && (h.t === 'city' || h.t === 'label' || h.t === 'infra')) { const o = findSel()[1]; drag = {o, b:snap(), dx:mxp - o.x, dy:myp - o.y, ox:o.x, oy:o.y, city:h.t === 'city', moved:false}; mode = 'drag'; }
+      if (h && (h.t === 'city' || h.t === 'label' || h.t === 'infra')) {
+        const o = findSel()[1]; drag = {o, b:snap(), dx:mxp - o.x, dy:myp - o.y, ox:o.x, oy:o.y, city:h.t === 'city', moved:false}; mode = 'drag';
+        /* a station, port or landmark moves with everything that belongs to it (platforms, tracks, quays, labels) */
+        if (h.t === 'infra' && o.group) {
+          const g = o.group;
+          drag.group = {parks:S.parks.filter(p => p.group === g), roads:S.roads.filter(r => r.group === g), districts:(S.districts || []).filter(d => d.group === g), infra:(S.infra || []).filter(f => f.group === g && f !== o)};
+        }
+      }
       else if (!h) { mode = 'pan'; last2 = p; }
     }
   });
@@ -2931,7 +2955,19 @@
     if (mode === 'lasso') { const l = lasso[lasso.length - 1]; if (Math.hypot(mxp - l[0], myp - l[1]) * k > 3) lasso.push([mxp, myp]); askC(); return; }
     if (mode === 'line') { const l = drawing.pts[drawing.pts.length - 1]; if (Math.hypot(mxp - l[0], myp - l[1]) * k > 3) drawing.pts.push([mxp, myp]); askC(); return; }
     if (mode === 'roadFree' && roadDraw) { const l = roadDraw.pts[roadDraw.pts.length - 1]; if (Math.hypot(mxp - l[0], myp - l[1]) * k > 4) roadDraw.pts.push([mxp, myp]); askC(); return; }
-    if (mode === 'drag') { drag.o.x = +(mxp - drag.dx).toFixed(1); drag.o.y = +(myp - drag.dy).toFixed(1); drag.moved = true; askO(); return; }
+    if (mode === 'drag') {
+      const nx = +(mxp - drag.dx).toFixed(drag.group ? 3 : 1), ny = +(myp - drag.dy).toFixed(drag.group ? 3 : 1), ddx = nx - drag.o.x, ddy = ny - drag.o.y;
+      drag.o.x = nx; drag.o.y = ny; drag.moved = true;
+      if (drag.group && (ddx || ddy)) {
+        const mv = pts => pts.map(p => [+(p[0] + ddx).toFixed(4), +(p[1] + ddy).toFixed(4)]);
+        for (const P of drag.group.parks) P.pts = mv(P.pts);
+        for (const R of drag.group.roads) R.pts = mv(R.pts);
+        for (const D of drag.group.districts) { relPoly(D.pts); D.pts = mv(D.pts); relPoly(D.pts); }
+        for (const F of drag.group.infra) { F.x = +(F.x + ddx).toFixed(3); F.y = +(F.y + ddy).toFixed(3); }
+        markRoads();
+      }
+      askO(); return;
+    }
     if (mode === 'dragPt') {
       if (drag.st === 'district') relPoly(drag.obj.pts);
       drag.obj.pts[drag.vi] = [+mxp.toFixed(2), +myp.toFixed(2)]; drag.moved = true;

@@ -1219,7 +1219,7 @@ const vec3 BOX_C[6]=vec3[6](vec3(.74,.22,.18),vec3(.18,.38,.62),vec3(.16,.48,.46
 vec3 zoneMap(int z){
   if(z==0)return vec3(.80,.78,.76);if(z==1)return vec3(.90,.84,.78);if(z==2)return vec3(.87,.85,.81);if(z==3)return vec3(.91,.87,.82);
   if(z==4)return vec3(.85,.85,.87);if(z==5)return vec3(.92,.91,.86);if(z==6)return vec3(.86,.84,.87);if(z==7)return vec3(.83,.85,.88);
-  if(z==8)return vec3(.86,.90,.82);if(z==9)return vec3(.85,.83,.80);return vec3(.88,.91,.85);
+  if(z==8)return vec3(.86,.90,.82);if(z==9)return vec3(.85,.83,.80);if(z==12)return vec3(.80,.82,.86);return vec3(.88,.91,.85);
 }
 vec3 zoneGround(int z,vec2 p,float pc){
   return cityZoneTex(z,p,pc,.55,vec2(-.7,-.7));
@@ -1241,9 +1241,9 @@ vec4 zoneLot(int z){
   if(z==0)return vec4(9.,3.,34.,.04);if(z==11)return vec4(8.,5.,40.,.14);if(z==1)return vec4(30.,1.5,13.,0.);
   if(z==2)return vec4(16.,3.,20.,.04);if(z==3)return vec4(6.,24.,34.,.16);if(z==4)return vec4(26.,1.5,15.,.07);
   if(z==5)return vec4(22.,7.5,11.,.30);if(z==6)return vec4(5.,12.,46.,.18);if(z==7)return vec4(4.,10.,40.,.16);
-  if(z==8)return vec4(5.,14.,30.,.30);if(z==9)return vec4(7.,6.,30.,.10);return vec4(3.,30.,40.,.30);
+  if(z==8)return vec4(5.,14.,30.,.30);if(z==9)return vec4(7.,6.,30.,.10);if(z==12)return vec4(6.,14.,28.,.46);return vec4(3.,30.,40.,.30);
 }
-float zoneShadowM(int z){return z==11?50.:z==0?28.:z==2?12.:z==4?10.:z==1?7.:z==6?7.:z==8?7.:z==9?7.:z==7?6.:z==3?6.:4.5;}
+float zoneShadowM(int z){return z==12?75.:z==11?50.:z==0?28.:z==2?12.:z==4?10.:z==1?7.:z==6?7.:z==8?7.:z==9?7.:z==7?6.:z==3?6.:4.5;}
 bool denseZone(int z){return z==0||z==11||z==1||z==2||z==4;}
 struct Lot{float lw,lx,h,h2,sb,bd,dk;bool front;};
 Lot lotOf(Fld f,int z,float Pm){
@@ -1299,6 +1299,7 @@ vec3 zoneRoof(int z,float h){
   if(z==6||z==9)return mix(vec3(.64,.66,.68),vec3(.78,.77,.75),h);
   if(z==7)return h<.6?CONT_C[int(fract(h*7.)*6.)%6]:vec3(.62,.63,.65);
   if(z==8)return mix(vec3(.74,.71,.66),vec3(.64,.36,.28),step(.55,h));
+  if(z==12)return mix(RF_FIN[int(h*6.)%6],vec3(.78,.80,.82),.25*fract(h*7.))*(.92+.16*fract(h*29.));
   return vec3(.7);
 }
 vec3 zoneYard(int z,vec2 P,float pxm,bool front,float v,float sb){
@@ -1310,15 +1311,16 @@ vec3 zoneYard(int z,vec2 P,float pxm,bool front,float v,float sb){
   if(z==6||z==9)return vec3(.50,.49,.46)*(.92+.12*vn(P*.12));
   if(z==7)return vec3(.55,.55,.53)*(.95+.08*vn(P*.2));
   if(z==1)return vec3(.56,.53,.48)*(.94+.1*vn(P*.4));
+  if(z==12)return front?vec3(.66,.65,.62):mix(vec3(.32,.40,.22),vec3(.60,.59,.56),step(.5,vn(P*.04)));
   if(z==11||z==0)return front?vec3(.60,.59,.57):vec3(.40,.41,.42);
   return front?vec3(.58,.57,.54):vec3(.44,.44,.43);
 }
 /* the city's ground from the street field: lots, yards and buildings that front the real streets */
-vec3 fieldCity(int z,vec2 p,float pc,bool roofs,out float lotHash,out bool okOut){
+vec3 fieldCity(int z,vec2 p,float pc,bool roofs,float e,out float lotHash,out bool okOut,out float bMask){
   float ws=max(.5,uWorldScale),M=713.*ws,pxm=pc*M,Pm=uFieldP*M;
   vec2 P=p*M;
   ivec2 fc=ivec2(gl_FragCoord.xy);
-  Fld f=fld(fc,M);okOut=f.ok;lotHash=0.;
+  Fld f=fld(fc,M);okOut=f.ok;lotHash=0.;bMask=0.;
   vec4 L=zoneLot(z);
   if(!f.ok){
     /* far from any street: block interiors and leftover land */
@@ -1326,8 +1328,15 @@ vec3 fieldCity(int z,vec2 p,float pc,bool roofs,out float lotHash,out bool okOut
     return zoneYard(z,P,pxm,false,99.,0.)*(.92+.1*vn(P*.02));
   }
   Lot l=lotOf(f,z,Pm);lotHash=l.h;
+  /* intensity falls off from the centre to the edge: emptier, smaller plots outward, lower towers */
+  float out1=smoothstep(.55,1.25,e);
+  if(z==5||z==8)l.h=l.h<.06+.3*out1?0.:l.h; /* more gaps between houses near the edge */
+  /* inner suburbs, close to the centre, are tighter: shallower front gardens, fewer big trees */
+  float in1=1.-smoothstep(.3,.75,e);
+  if(z==5)l.sb*=mix(1.,.55,in1);
+  l.bd*=mix(1.08,.82,out1);
   if(roofs&&pxm<6.&&f.v>l.sb-1.&&f.v<l.sb+l.bd*1.9+12.)l.dk=backDepth(fc,f,l,M,pc,denseZone(z));
-  float dB=roofs?bldD(f,z,l):1e3,inB=cv(dB,pxm);
+  float dB=roofs?bldD(f,z,l):1e3,inB=cv(dB,pxm);bMask=inB;
   bool front=f.v<l.sb;
   vec3 col=zoneYard(z,P,pxm,front,f.v,l.sb);
   /* kerbside: pavement, and for houses a verge and a driveway */
@@ -1342,8 +1351,8 @@ vec3 fieldCity(int z,vec2 p,float pc,bool roofs,out float lotHash,out bool okOut
   if(z==7&&f.v>l.sb+2.){vec2 cp=vec2(l.lx,f.v-l.sb);float cr=floor(cp.x/14.),rw=floor(cp.y/3.2);vec2 cl=cp-vec2(cr,rw)*vec2(14.,3.2);
     float cc=cv(boxD(cl,vec2(7.,1.6),vec2(6.,1.2)),pxm)*step(.25,h21(ivec2(int(cr),int(rw))+ivec2(int(l.h*99.),3)));col=mix(col,CONT_C[int(h21(ivec2(int(cr),int(rw)+9))*6.)%6],cc*.9);}
   /* trees: street trees in the verge, and gardens behind houses */
-  if(z==5||z==8||z==2||z==1){
-    float dens=z==5?(f.v<l.sb?.35:.5):z==8?.4:.18;
+  if(z==5||z==8||z==2||z==1||z==12){
+    float dens=z==5?(f.v<l.sb?.35:.5)*(1.-.45*in1):z==8?.4:z==12?.32:.18;
     if(z!=5&&f.v>swW&&f.v<swW+3.)dens=.5;
     vec2 tc=crowns(P,dens,pxm);col=mix(col,vec3(.16,.27,.12)*tc.y*(.9+.2*vn(P*.3)),tc.x*.9*(1.-inB));
   }
@@ -1354,11 +1363,16 @@ vec3 fieldCity(int z,vec2 p,float pc,bool roofs,out float lotHash,out bool okOut
     if(diff>.5&&pxm<1.2)col=mix(col,z==5?vec3(.20,.30,.14):vec3(.36,.36,.35),.65);
   }
   /* shadows cast onto the ground by the buildings of this and neighbouring lots */
-  float shM=zoneShadowM(z),shPx=min(shM/max(pxm,.05),48.);
+  float shM=zoneShadowM(z)*mix(1.25,.55,clamp(e,0.,1.)),shPx=min(shM/max(pxm,.05),64.);
   if(roofs&&shPx>.7&&inB<.99){
     vec2 off=vec2(-.72,.69)*shPx;
     Fld fs=fld(fc+ivec2(off),M);
     if(fs.ok){Lot ls=lotOf(fs,z,Pm);if(fs.v>ls.sb-1.&&fs.v<ls.sb+ls.bd*1.9+12.)ls.dk=backDepth(fc+ivec2(off),fs,ls,M,pc,denseZone(z));float ds=bldD(fs,z,ls);col*=1.-.42*cv(ds,pxm)*(1.-inB);}
+  }
+  /* high-rise: each tower stands on a wider, low podium */
+  if(z==12&&roofs&&l.h>=.03){
+    float pd=cv(boxD(vec2(l.lx,f.v),vec2(l.lw*.5,l.sb+l.bd*.55),vec2(l.lw*.44,l.bd*.72)),pxm);
+    col=mix(col,vec3(.58,.58,.57)*(.95+.08*fract(l.h*41.)),pd*(1.-inB));bMask=max(bMask,pd);
   }
   /* roofs */
   vec3 rf=zoneRoof(z,l.h);
@@ -1384,7 +1398,7 @@ vec3 fieldCity(int z,vec2 p,float pc,bool roofs,out float lotHash,out bool okOut
   return mix(col,avg,smoothstep(2.5,8.,pxm));
 }
 vec3 zoneMacro(int z,vec2 p){
-  vec3 m=(z==0||z==11)?vec3(.36,.38,.42):z==1?vec3(.55,.42,.35):z==2?vec3(.50,.49,.47):z==3?vec3(.44,.45,.47):z==4?vec3(.48,.49,.50):z==5?vec3(.38,.43,.30):z==6?vec3(.52,.52,.50):z==7?vec3(.54,.54,.53):z==8?vec3(.44,.48,.38):vec3(.46,.45,.43);
+  vec3 m=(z==0||z==11||z==12)?vec3(.36,.38,.42):z==1?vec3(.55,.42,.35):z==2?vec3(.50,.49,.47):z==3?vec3(.44,.45,.47):z==4?vec3(.48,.49,.50):z==5?vec3(.38,.43,.30):z==6?vec3(.52,.52,.50):z==7?vec3(.54,.54,.53):z==8?vec3(.44,.48,.38):vec3(.46,.45,.43);
   return m*(.92+.12*vn(p*2.8)+.05*vn(p*11.));
 }
 void main(){
@@ -1400,35 +1414,40 @@ void main(){
     if(landS(vUV,pc,uCoastRough)<0.)discard;
     if(uViewMode>3.5)discard;
     int z=k-40;
+    float e=vCol.b,typ=vCol.a,rr=vCol.r;
+    bool ring=typ<.4,band=typ>.4&&typ<.75;
+    /* how much of the ground still shows: full in the city, fading into the countryside across the fringe */
+    float gA=1.-smoothstep(.8,1.55,e);
     if(sat&&uFieldOn>.5&&z!=10){
       /* built from the real streets: lots, yards and buildings face the roads that are actually there */
-      float lh;bool ok;
-      if(vCol.r>0.){
-        /* the urban fringe past the city's edge: development only along the streets that reach out there,
-           and fewer of those lots the further out; open country everywhere else */
-        float ws=max(.5,uWorldScale),M=713.*ws;
-        Fld f=fld(ivec2(gl_FragCoord.xy),M);
-        if(!f.ok||f.id<.5||f.cap>.5)discard;
-        vec4 L=zoneLot(z==5||z==8?5:z==6||z==7||z==9?6:5);
-        if(f.v>L.y+L.z*1.15+10.)discard;
-        Lot l=lotOf(f,z==5||z==8?5:z==6||z==7||z==9?6:5,uFieldP*M);
-        float n=.6*l.h+.4*vn(vUV*4.5+float(k)*3.1);
-        if(n<vCol.r*.85)discard;
-        vec3 col=fieldCity(z==5||z==8?5:z==6||z==7||z==9?6:5,vUV,pc,vCol.g<.5,lh,ok);
-        o=vec4(col,1.);return;
+      float ws=max(.5,uWorldScale),M=713.*ws;
+      Fld f=fld(ivec2(gl_FragCoord.xy),M);
+      /* parcels (~60 m of street frontage) decide where one zone gives way to another, whatever the zones' lot sizes */
+      float hp=f.ok?h21(ivec2(int(floor(f.u/60.))+int(f.id)*173,int(f.side)*59+int(floor(f.v/45.))*7)):.5;
+      if(band){
+        /* this district's lots reaching into its neighbour: half of them at the border, none by the band's far side */
+        if(!f.ok||hp>.5*(1.-rr))discard;
       }
-      vec3 col=fieldCity(z,vUV,pc,vCol.g<.5,lh,ok);
-      o=vec4(col,1.);return;
+      bool built=vCol.g<.5;
+      if(ring&&(!f.ok||f.id<.5||f.cap>.5))discard;
+      /* towards the edge and out across the fringe: fewer buildings and fainter yards, until only countryside */
+      if(hp>1.-smoothstep(.85,1.7,e))built=false;
+      float lh,bm;bool ok;
+      int zz=ring?(z==6||z==7||z==9?6:5):z;
+      vec3 col=fieldCity(zz,vUV,pc,built,e,lh,ok,bm);
+      float a=max(gA,bm);
+      if(a<.01)discard;
+      o=vec4(col*a,a);return;
     }
-    /* fringe ring, zoomed out: thinning patches, mostly near the edge */
-    if(vCol.r>0.){
-      vec2 P=vUV*713.*max(.5,uWorldScale);
-      float n=.5*h21(ivec2(floor(P/26.))+ivec2(k*31,11))+.5*vn(vUV*6.5+float(k)*3.1);
-      if(n<sqrt(vCol.r))discard;
-    }
-    /* no street field (zoomed far out, or the curved-earth views): plain district colour, no made-up streets */
+    /* zoomed out (no street field): thinning patches at borders and across the fringe */
+    vec2 P=vUV*713.*max(.5,uWorldScale);
+    float n=.5*h21(ivec2(floor(P/60.))+ivec2(k*31,11))+.5*vn(vUV*6.5+float(k)*3.1);
+    if(band&&n>.5*(1.-rr))discard;
+    if(ring&&n>gA*1.1)discard;
     vec3 col=sat?(z==10?zoneGround(z,vUV,pc):zoneMacro(z,vUV)):zoneMap(z);
-    o=vec4(col,1.);return;
+    float a=clamp(gA*1.4,0.,1.);
+    if(a<.01)discard;
+    o=vec4(col*a,a);return;
   }
   if(k==0){
     /* park polygon: realistic top-down lawn with randomized tree-canopy clusters */

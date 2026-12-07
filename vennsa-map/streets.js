@@ -451,6 +451,7 @@
   function deriveBuildingsAndParks(roads, parks, cities, districts, land, W, H) {
     const parkOut = [];
     const polyBoxes = [];
+    const bakedCity = new Set(); for (const c of cities || []) if (c && c.bakedBuildings) bakedCity.add(c.id);
     /* 0. Generated district ground: one opaque, non-overlapping surface per district (no cross-faded textures) */
     if (districts && districts.length) {
       const fringeById = new Map();
@@ -460,10 +461,11 @@
         const zi = ZONE_INDEX[D.zone || D.style];
         if (zi == null) continue;
         const kind = 40 + zi;
+        const bk = bakedCity.has(D.cityId) ? 1 : 0;
         const { pts, tris } = triangulate(D.pts);
         for (let t = 0; t < tris.length; t++) {
           const p = pts[tris[t]];
-          parkOut.push(p[0], p[1], 0, 0, 0, 1, kind, p[0], p[1]);
+          parkOut.push(p[0], p[1], 0, bk, 0, 1, kind, p[0], p[1]);
         }
         /* Feather ring just outside the border (r = 0 at the border → 1 at the outer edge). The shader keeps or drops
            whole lot-sized patches of it, so neighbouring districts interleave block by block — every pixel still
@@ -473,19 +475,22 @@
         const sgn = area2 >= 0 ? 1 : -1; /* CCW: outward normal of edge (dx,dy) is (dy,-dx) */
         /* on the city's outer edge the ring widens, so the built-up ground breaks up into the countryside */
         const fr = fringeById.get(D.cityId);
+        /* Inside the city, districts meet edge to edge along the street that divides them: no ring there, so
+           neighbouring districts never blend. Only the city's outer edge gets the ring that breaks up into countryside. */
+        const outer = pts.map(p => !!fr && fringeE(fr, p[0], p[1]) > 0.985);
         const out = pts.map((p, i) => {
           const a = pts[(i - 1 + n) % n], b = pts[(i + 1) % n];
           let ex = b[0] - a[0], ey = b[1] - a[1]; const l = Math.hypot(ex, ey) || 1; ex /= l; ey /= l;
-          let f = F;
-          if (fr && fringeE(fr, p[0], p[1]) > 0.985) {
-            f = Math.max(F, Math.min(2.2, fringeRadiusAt(fr, Math.atan2(p[1] - fr.y, p[0] - fr.x)) * 0.32));
-          }
+          let f = fr ? 0 : F;
+          /* the ring spans the whole urban fringe; the shader keeps only lots that front a street there */
+          if (outer[i]) f = Math.max(F, Math.min(6, fringeRadiusAt(fr, Math.atan2(p[1] - fr.y, p[0] - fr.x)) * (FRINGE_OUT - 1) * 0.95));
           return [p[0] + ey * sgn * f, p[1] - ex * sgn * f];
         });
         for (let i = 0; i < n; i++) {
           const j = (i + 1) % n, a = pts[i], b = pts[j], A = out[i], B = out[j];
-          parkOut.push(a[0], a[1], 0, 0, 0, 1, kind, a[0], a[1], b[0], b[1], 0, 0, 0, 1, kind, b[0], b[1], B[0], B[1], 1, 0, 0, 1, kind, B[0], B[1]);
-          parkOut.push(a[0], a[1], 0, 0, 0, 1, kind, a[0], a[1], B[0], B[1], 1, 0, 0, 1, kind, B[0], B[1], A[0], A[1], 1, 0, 0, 1, kind, A[0], A[1]);
+          if (fr && !outer[i] && !outer[j]) continue;
+          parkOut.push(a[0], a[1], 0, bk, 0, 1, kind, a[0], a[1], b[0], b[1], 0, bk, 0, 1, kind, b[0], b[1], B[0], B[1], 1, bk, 0, 1, kind, B[0], B[1]);
+          parkOut.push(a[0], a[1], 0, bk, 0, 1, kind, a[0], a[1], B[0], B[1], 1, bk, 0, 1, kind, B[0], B[1], A[0], A[1], 1, bk, 0, 1, kind, A[0], A[1]);
         }
       }
     }
@@ -534,7 +539,7 @@
         if (!D.pts || D.pts.length < 3) continue;
         let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
         for (const p of D.pts) { if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; }
-        distBoxes.push({ x0, y0, x1, y1, pts: D.pts, zone: D.zone || D.style || 'midrise' });
+        distBoxes.push({ x0, y0, x1, y1, pts: D.pts, zone: D.zone || D.style || 'midrise', ground: !!D.ground, cityId: D.cityId });
       }
     }
 
@@ -555,8 +560,17 @@
           x3, y3, r, g, b, a, kind, 0, 1
         );
       };
+      const groundBoxes = distBoxes.filter(d => d.ground && !bakedCity.has(d.cityId));
+      const groundFringe = new Map();
+      for (const c of cities || []) if (c && validFringe(c.fringe) && !bakedCity.has(c.id) && groundBoxes.some(d => d.cityId === c.id)) groundFringe.set(c.id, c.fringe);
       runProceduralBuildings(roads, polyBoxes, distBoxes, cities, land, W, H, {
         skipBaked: true,
+        skipGround: groundBoxes.length ? (x, y, R) => {
+          /* a generated city's own streets: the ground covers its districts and the ragged ring around them */
+          const fr = R.cityId && groundFringe.get(R.cityId);
+          if (fr) return fringeE(fr, x, y) < 1.3;
+          return groundBoxes.some(d => x >= d.x0 && x <= d.x1 && y >= d.y0 && y <= d.y1 && pointInPoly(x, y, d.pts));
+        } : null,
         onEmit: (cx, cy, ux, uy, nx, ny, hw, hh, shOff, r, g, b, kind) => {
           if (shOff > 0) pushQuad(cx + shOff, cy + shOff, ux, uy, nx, ny, hw, hh, 0, 0, 0, 1, 1);
           pushQuad(cx, cy, ux, uy, nx, ny, hw, hh, r, g, b, 0.96, kind);
@@ -616,7 +630,7 @@
   }
 
   function runProceduralBuildings(roads, polyBoxes, distBoxes, cities, land, W, H, opts) {
-    const { skipBaked = false, onlyCityId = null, nearCity = null, maxDist = 1e9, maxCount = 95000, onEmit } = opts;
+    const { skipBaked = false, onlyCityId = null, nearCity = null, maxDist = 1e9, maxCount = 95000, onEmit, skipGround = null } = opts;
     const bakedIds = new Set();
     if (skipBaked && cities) for (const c of cities) if (c.bakedBuildings) bakedIds.add(c.id);
 
@@ -732,6 +746,8 @@
         if (nearCity && Math.hypot((ax + bx) * 0.5 - nearCity.x, (ay + by) * 0.5 - nearCity.y) > maxDist) continue;
         const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy);
         if (len < 0.020) continue;
+        /* inside a generated district the ground shader builds the lots and buildings from the street field */
+        if (skipGround && skipGround((ax + bx) * 0.5, (ay + by) * 0.5, R)) continue;
         const ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
         const step = R.kind === 'local' ? 0.015 : 0.022;
         const nSteps = Math.max(1, Math.floor(len / step));
@@ -916,6 +932,39 @@
         }
       }
     }
+  }
+
+  /* Street field geometry (see shaders.js VS_FIELD): one quad per road segment, wide enough to cover every pixel
+     within FIELD_E of the road's edge. Per vertex: x, y, segment start (ax, ay), segment vector (abx, aby),
+     distance along the road at the start, half-width, and the road's id (1-63; 0 = no frontage: motorways, railways)
+     plus 256 / 512 when the segment starts / ends the road. */
+  const FIELD_P = 0.5, FIELD_E = 0.3;
+  function buildStreetFieldMesh(roads) {
+    const out = [];
+    let n = 0;
+    for (const R of roads || []) {
+      if (!R || !R.pts || R.pts.length < 2) continue;
+      if (R.kind === 'ferry' || R.kind === 'metro' || R.kind === 'canal') continue;
+      const rc = ROAD_CLASSES[R.kind] || ROAD_CLASSES.local;
+      const hw = R.width ? R.width * 0.5 : rc.width * 0.5;
+      const front = R.kind === 'local' || R.kind === 'collector' || R.kind === 'arterial' || !R.kind;
+      const id = front ? 1 + (n++ % 63) : 0;
+      const ext = hw + FIELD_E;
+      let s0 = 0;
+      const last = R.pts.length - 1;
+      for (let i = 1; i < R.pts.length; i++) {
+        /* road ends (junctions, dead ends) are flagged so the shader can hand corners to the cross street */
+        const flags = (i === 1 ? 256 : 0) + (i === last ? 512 : 0);
+        const ax = R.pts[i - 1][0], ay = R.pts[i - 1][1], bx = R.pts[i][0], by = R.pts[i][1];
+        const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy);
+        if (L < 1e-6) continue;
+        const ux = dx / L * ext, uy = dy / L * ext, nx = -uy, ny = ux;
+        const c = [[ax - ux + nx, ay - uy + ny], [bx + ux + nx, by + uy + ny], [bx + ux - nx, by + uy - ny], [ax - ux - nx, ay - uy - ny]];
+        for (const k of [0, 1, 2, 0, 2, 3]) out.push(c[k][0], c[k][1], ax, ay, dx, dy, s0 % 4096, hw, id + flags);
+        s0 += L;
+      }
+    }
+    return new Float32Array(out);
   }
 
   function buildRoadLabels(roads) {
@@ -2070,7 +2119,7 @@
       industrial = preset.industrial ?? 0.40,
       sizeScale = preset.sizeScale ?? 1.0,
       windDeg = 270,
-      land, sdfBil, elevL, EW, EH, W, H, rivers = [], existingRoads = [], cityName = 'City'
+      land, sdfBil, elevL, EW, EH, W, H, rivers = [], existingRoads = [], cityName = 'City', otherCities = []
     } = opts;
     void density;
 
@@ -2162,6 +2211,30 @@
     const portAng = port ? Math.atan2(port.landPt[1] - cy, port.landPt[0] - cx) : 0;
     const portDist = port ? Math.hypot(port.landPt[0] - cx, port.landPt[1] - cy) : 0;
 
+    /* Neighbouring towns: this city's built-up edge (and so its fringe, which scales with it) stops short of
+       the line it shares with each neighbour, weighted by size, leaving open country between them */
+    const nbrs = [];
+    for (const O of otherCities || []) {
+      if (!O || !isFinite(O.x) || !isFinite(O.y) || (O.id != null && O.id === cityId)) continue;
+      const d = Math.hypot(O.x - cx, O.y - cy);
+      if (d < 0.5 || d > radius * FRINGE_OUT * 3 + 40) continue;
+      const oR = Math.max(0.8, O.radius || (O.kind === 'capital' ? 4 : O.kind === 'city' ? 2.5 : 1.4));
+      nbrs.push({ x: O.x, y: O.y, d, oR, reach: Math.max(oR, O.fringe ? cityReach(O) / FRINGE_OUT : oR) });
+    }
+    const neighbourLimit = th => {
+      let lim = 1e9;
+      const ux = Math.cos(th), uy = Math.sin(th);
+      for (const n of nbrs) {
+        const along = ((n.x - cx) * ux + (n.y - cy) * uy) / n.d;
+        if (along <= 0.05) continue;
+        /* share of the gap this city gets, by size; the fringe (FRINGE_OUT × the edge) must fit inside it */
+        const share = radius / (radius + n.oR);
+        const free = Math.max(0.4, n.d - n.reach * 0.35 - 1.2);
+        const r = free * share / Math.max(along, 0.35) / (0.5 + 0.5 * FRINGE_OUT);
+        if (r < lim) lim = r;
+      }
+      return Math.max(0.6, lim);
+    };
     const NF = 72, footprintPts = [], fpR = [];
     for (let k = 0; k < NF; k++) {
       const th = (k / NF) * Math.PI * 2;
@@ -2178,6 +2251,7 @@
           if (isLand(cx + Math.cos(th) * r * f, cy + Math.sin(th) * r * f)) { r *= f; break; }
         }
       }
+      r = Math.min(r, neighbourLimit(th));
       fpR.push(r);
       footprintPts.push([+(cx + Math.cos(th) * r).toFixed(4), +(cy + Math.sin(th) * r).toFixed(4)]);
     }
@@ -2279,7 +2353,7 @@
     const nMid = size === 'hamlet' || size === 'town' ? 1 : size === 'small' ? 2 : size === 'city' ? 4 : 6;
     for (let i = 0; i < nMid; i++) {
       const ma = ang0 + (i / nMid) * Math.PI * 2 + 0.35 + (rng() - 0.5) * 0.3;
-      const dAng = style === 'grid' && rng() > imperfection ? ang0 : ang0 + (rng() - 0.5) * imperfection * 0.95;
+      const dAng = style === 'grid' && rng() > imperfection ? ang0 : ang0 + (rng() - 0.5) * imperfection * (style === 'grid' ? 0.25 : 0.7);
       const z = (i % 3 === 1 && style !== 'asian') ? 'commercial' : (style === 'asian' ? 'asian' : 'midrise');
       const md = radius * (0.36 + rng() * 0.18);
       addSeed(cx + Math.cos(ma) * md, cy + Math.sin(ma) * md, z, midNames[i % midNames.length], dAng, 1.0);
@@ -2289,7 +2363,7 @@
     for (let i = 0; i < nRes; i++) {
       const ra = (i / nRes) * Math.PI * 2 + (rng() - 0.5) * 0.4;
       const rDist = Math.min(fpRadiusAt(ra) * 0.82, radius * (0.62 + sprawl * 0.2 + (rng() - 0.5) * 0.1));
-      addSeed(cx + Math.cos(ra) * rDist, cy + Math.sin(ra) * rDist, 'residential', resNames[i % resNames.length], ang0 + (rng() - 0.5) * 1.25, 1.05);
+      addSeed(cx + Math.cos(ra) * rDist, cy + Math.sin(ra) * rDist, 'residential', resNames[i % resNames.length], ang0 + (rng() - 0.5) * (style === 'grid' ? 0.3 : 0.9) * (0.4 + imperfection), 1.05);
     }
 
     /* ---------- Exact, non-overlapping partition: power diagram clipped to the footprint ----------
@@ -2396,25 +2470,62 @@
       }
     };
 
-    const rootNode = graph.findOrAddNode(cx, cy, 0.03).ni;
-    const rootNodes = [rootNode];
+    const rootNodes = [];
 
-    /* Backbone geometry first (also used to keep landmarks off the main roads) */
+    /* Backbone geometry first (also used to keep landmarks off the main roads).
+       Real towns aren't wheels of spokes meeting at one point: the main roads are a loose lattice of through routes
+       (a high street through the centre, cross routes a block or two off it), bent by terrain and history, with the
+       old country roads coming in from outside and ending where they meet that lattice or a ring road. */
     const backbone = [];
-    const nRad = size === 'hamlet' ? 4 : size === 'town' ? 5 : 7;
-    const radAngles = [];
-    for (let i = 0; i < nRad; i++) radAngles.push(ang0 + (i / nRad) * Math.PI * 2 + (rng() - 0.5) * 0.22);
-    for (const sc of subCenters) radAngles.push(Math.atan2(sc[1] - cy, sc[0] - cx));
-    radAngles.forEach((th, rIdx) => {
-      /* 12 steps to the footprint edge, then on out through the fringe as a road into the countryside */
-      const maxR = fpRadiusAt(th) * 0.98, pts = [[cx, cy]];
-      for (let s = 1; s / 12 * 0.98 <= FRINGE_OUT * 1.06; s++) {
-        const f = s / 12, curve = Math.sin(f * Math.PI + rIdx) * 0.08 * irregularity;
-        pts.push([cx + Math.cos(th + curve) * maxR * f, cy + Math.sin(th + curve) * maxR * f]);
+    const artSp = size === 'hamlet' ? radius * 0.9 : size === 'town' ? Math.max(0.55, radius * 0.48) : Math.max(0.75, radius * (big ? 0.30 : 0.38));
+    const latticeSkew = style === 'grid' ? (rng() - 0.5) * 0.08 : (rng() - 0.5) * (0.35 + irregularity * 0.55);
+    const famAngs = [ang0 + (rng() - 0.5) * 0.06, ang0 + Math.PI / 2 + latticeSkew];
+    /* phase: the high street runs close to the centre; the cross routes don't all meet it at the same spot */
+    const famPhase = [(rng() - 0.5) * 0.25, 0.5 + (rng() - 0.5) * 0.3];
+    const latticeEdge = 1.18; /* through routes stop a little past the built-up edge (approach roads carry on) */
+    const bendAmp = artSp * (style === 'grid' ? 0.05 : 0.10 + irregularity * 0.16);
+    famAngs.forEach((fa, fi) => {
+      const ux = Math.cos(fa), uy = Math.sin(fa), nx = -uy, ny = ux;
+      const reachR = fpMax * latticeEdge + artSp;
+      const nL = Math.ceil(reachR / artSp) + 1;
+      for (let i = -nL; i <= nL; i++) {
+        const off = (i + famPhase[fi]) * artSp;
+        if (Math.abs(off) > reachR) continue;
+        /* long, gentle bends (a few kilometres), not a wiggle every block */
+        const ph = rng() * 6.283, ph2 = rng() * 6.283, fq = 0.22 + rng() * 0.18;
+        /* where along its length this route starts and stops: not every one crosses the whole town */
+        const cut0 = rng() < 0.3 * irregularity ? (rng() * 0.45) * reachR : 0, cut1 = rng() < 0.3 * irregularity ? (rng() * 0.45) * reachR : 0;
+        const pts = [];
+        for (let t = -reachR + cut0; t <= reachR - cut1 + 1e-6; t += 0.18) {
+          const b = bendAmp * (Math.sin(t / artSp * fq * 2.1 + ph) * 0.7 + Math.sin(t / artSp * fq * 4.7 + ph2) * 0.3);
+          const x = cx + nx * (off + b) + ux * t, y = cy + ny * (off + b) + uy * t;
+          pts.push([x, y]);
+        }
+        if (pts.length < 2) continue;
+        const main = fi === 0 && i === 0;
+        backbone.push({ pts, kind: 'arterial', name: main ? (style === 'european' ? 'Grand Rue' : style === 'asian' ? 'Chuo-dori' : 'Main Street') : mkName('arterial', fi * 100 + i + 50), shield: '', lattice: true });
       }
-      backbone.push({ pts, kind: 'arterial', name: mkName('arterial', rIdx), shield: '' });
     });
-    const ringFracs = size === 'hamlet' ? [] : size === 'town' ? [0.55] : size === 'small' ? [0.38, 0.78] : [0.30, 0.58, 0.86];
+    /* approach roads: the old routes in from the countryside, aimed at the town but ending on the outermost ring
+       or lattice road they reach, never all at the same point */
+    const nApp = size === 'hamlet' ? 2 : size === 'town' ? 3 : big ? 6 : 4;
+    const appAngles = [];
+    for (let i = 0; i < nApp; i++) appAngles.push(armAngles[i % armAngles.length] + (i >= armAngles.length ? Math.PI / nApp : 0) + (rng() - 0.5) * 0.3);
+    appAngles.forEach((th, aIdx) => {
+      const R0 = fpRadiusAt(th), pts = [];
+      /* from far out to about half way in; the street lattice takes over from there */
+      const aim = (rng() - 0.5) * artSp * 1.2; /* lateral miss: it heads for the town, not its exact centre */
+      const tx = cx - Math.sin(th) * aim, ty = cy + Math.cos(th) * aim;
+      const ox = cx + Math.cos(th) * R0 * FRINGE_OUT * 1.05, oy = cy + Math.sin(th) * R0 * FRINGE_OUT * 1.05;
+      const ph = rng() * 6.283, L = Math.hypot(tx - ox, ty - oy), stop = 0.45 + rng() * 0.15;
+      for (let k = 0; k <= 24; k++) {
+        const f = (k / 24) * stop, wob = Math.sin(f * Math.PI * 2.2 + ph) * L * 0.035 * (0.5 + irregularity);
+        const x = ox + (tx - ox) * f, y = oy + (ty - oy) * f, nx = -(ty - oy) / L, ny = (tx - ox) / L;
+        pts.push([x + nx * wob, y + ny * wob]);
+      }
+      backbone.push({ pts, kind: 'arterial', name: mkName('arterial', 300 + aIdx), shield: '', approach: true });
+    });
+    const ringFracs = size === 'hamlet' || size === 'town' || size === 'small' ? [] : size === 'city' ? [0.34, 0.88] : [0.30, 0.60, 0.88];
     ringFracs.forEach((frac, rf) => {
       const isBeltway = rf === ringFracs.length - 1 && big;
       const rPts = fpR.map((r, k) => { const th = (k / NF) * Math.PI * 2; return [cx + Math.cos(th) * r * frac, cy + Math.sin(th) * r * frac]; });
@@ -2634,7 +2745,23 @@
     }
 
     /* ---------- Streets: backbone → seams → landmark rings → district grids → connectors ---------- */
-    for (const b of backbone) addClipped(b.pts, b.kind, b.name, null, predMajor, b.shield);
+    /* lattice routes stay in and just past the built-up area */
+    for (const b of backbone) {
+      if (b.lattice) addClipped(b.pts, b.kind, b.name, null, (x, y) => predMajor(x, y) && fpE(x, y) < latticeEdge, b.shield);
+      else if (!b.approach) addClipped(b.pts, b.kind, b.name, null, predMajor, b.shield);
+    }
+    /* approach roads run in from the countryside and end at the first road they meet once inside the town */
+    for (const b of backbone) {
+      if (!b.approach) continue;
+      for (let k = 1; k < b.pts.length; k++) {
+        const [x0, y0] = b.pts[k - 1], [x1, y1] = b.pts[k];
+        if (!predMajor(x0, y0) || !predMajor(x1, y1)) continue;
+        const inside = fpE(x0, y0) < 1.0;
+        const n = graph.addSegment(x0, y0, x1, y1, b.kind, b.name, b.shield, { stopAtFirstHit: inside });
+        if (inside && n != null) { const N0 = graph.nodes[n]; if (Math.hypot(N0.x - x1, N0.y - y1) > 0.012) break; }
+      }
+    }
+    rootNodes.push(graph.findOrAddNode(cx, cy, artSp * 0.75).ni);
     for (const br of bridges) {
       addClipped(br.pts, br.kind, br.name, null, predMajor);
       rootNodes.push(graph.findOrAddNode(br.pts[0][0], br.pts[0][1], 0.04).ni);
@@ -2683,23 +2810,21 @@
         const rb = [];
         for (let k = 0; k <= 12; k++) { const th = (k / 12) * Math.PI * 2; rb.push([dcx + Math.cos(th) * 0.16, dcy + Math.sin(th) * 0.16]); }
         lay(rb, 'collector', `${D.name} Sq`, true);
-        const nL = detail === 'major' ? 4 : Math.max(6, Math.round(dRad * 7));
-        const rStep = (dRad * 1.1 - 0.16) / 6;
-        for (let l = 0; l < nL; l++) {
-          const th = (l / nL) * Math.PI * 2 + (rng() - 0.5) * 0.35, bend = (rng() - 0.5) * 0.5;
-          const lane = [];
-          for (let s = 0; s <= 60; s++) {
-            const r = 0.16 + rStep * s;
-            lane.push([dcx + Math.cos(th + bend * s / 6) * r, dcy + Math.sin(th + bend * s / 6) * r]);
-            if (s >= 6 && r >= ext) break;
-          }
-          lay(lane, l % 2 === 0 ? 'collector' : 'local', null);
-        }
-        if (detail === 'full') {
-          for (let ring = 1; ring <= 2; ring++) {
-            const rr = 0.16 + dRad * 0.32 * ring, lp = [];
-            for (let k = 0; k <= 20; k++) { const th = (k / 20) * Math.PI * 2; lp.push([dcx + Math.cos(th) * rr * (1 + 0.1 * Math.sin(th * 3 + seed)), dcy + Math.sin(th) * rr * (1 + 0.1 * Math.cos(th * 2 + seed))]); }
-            lay(lp, 'local', null, true);
+        /* old town: crooked lanes in two loose directions, each one bending on its own and some stopping short,
+           so blocks are irregular and no lane runs into the square from every side */
+        const sp = detail === 'major' ? 0.34 : 0.125, nL = Math.ceil(ext / sp) + 1;
+        for (let fam = 0; fam < 2; fam++) {
+          const fa = (D.ang || 0) + fam * (Math.PI / 2 + (rng() - 0.5) * 0.6);
+          const ux = Math.cos(fa), uy = Math.sin(fa), nx = -uy, ny = ux;
+          for (let i = -nL; i <= nL; i++) {
+            if (Math.abs(i) < 1 && fam === 1) continue; /* the square interrupts one of the middle lanes */
+            const off = (i + (fam ? 0.5 : 0) + (rng() - 0.5) * 0.35) * sp, a1 = (rng() - 0.5) * 0.9, a2 = (rng() - 0.5) * 0.9, ph = rng() * 6.28;
+            const t0 = -ext * (0.55 + rng() * 0.6), t1 = ext * (0.55 + rng() * 0.6), lane = [];
+            for (let t = t0; t <= t1 + 1e-6; t += 0.035) {
+              const f = t / ext, b = (a1 * f * f + a2 * Math.sin(f * 2.4 + ph) * 0.5) * sp;
+              lane.push([dcx + nx * (off + b) + ux * t, dcy + ny * (off + b) + uy * t]);
+            }
+            lay(lane, Math.abs(i) % 3 === 0 ? 'collector' : 'local', null);
           }
         }
       } else if (D.zone === 'residential') {
@@ -2709,8 +2834,9 @@
           loopPts.push([dcx + Math.cos(th) * lr * wob, dcy + Math.sin(th) * lr * wob]);
         }
         lay(loopPts, 'collector', `${D.name} Loop`, true);
-        const toC = Math.atan2(cy - dcy, cx - dcx);
-        lay([[dcx, dcy], [dcx + Math.cos(toC) * dRad * 2, dcy + Math.sin(toC) * dRad * 2]], 'collector', `${D.name} Ave`, true);
+        const toC = Math.atan2(cy - dcy, cx - dcx), da = D.ang || 0;
+        const axis = Math.abs(Math.cos(toC - da)) >= Math.abs(Math.sin(toC - da)) ? da : da + Math.PI / 2;
+        lay([[dcx - Math.cos(axis) * dRad * 1.3, dcy - Math.sin(axis) * dRad * 1.3], [dcx + Math.cos(axis) * dRad * 1.3, dcy + Math.sin(axis) * dRad * 1.3]], 'collector', `${D.name} Ave`, true);
         if (detail === 'full') {
           const sp = 0.21, nL = Math.max(2, Math.floor(dRad / sp)), nLx = Math.max(nL, Math.floor(ext / sp));
           for (let i = -nLx; i <= nLx; i++) {
@@ -2791,6 +2917,7 @@
       const maxSearch = radius * 2.2;
       /* 1. For existing roads passing through/near the city, tie them into our radial/ring graph */
       for (const R of extRoads) {
+        let lastTie = null; /* an outside road is tied in at junctions a couple of kilometres apart, not at every vertex */
         for (let k = 1; k < R.pts.length; k++) {
           const [ax, ay] = R.pts[k - 1], [bx, by] = R.pts[k];
           if (Math.hypot((ax + bx) * 0.5 - cx, (ay + by) * 0.5 - cy) > maxSearch) continue;
@@ -2801,10 +2928,17 @@
             const dC = Math.hypot(px - cx, py - cy);
             if (dC < radius * 1.45) {
               /* Link existing road point into the city graph if a city street is within 0.45 cells */
+              if (lastTie && Math.hypot(px - lastTie[0], py - lastTie[1]) < 2.2) continue;
               const snap = graph.findOrAddNode(px, py, 0.04);
-              rootNodes.push(snap.ni);
+              rootNodes.push(snap.ni); lastTie = [px, py];
               if (!snap.snapped) {
-                graph.addSegment(px, py, cx, cy, R.kind === 'highway' ? 'arterial' : 'collector', `${cityName} Connector`, '', { stopAtFirstHit: true });
+                /* tie in to the nearest street junction, not the city centre */
+                let bn = -1, bd = 1.2;
+                for (let ni = 0; ni < graph.nodes.length; ni++) {
+                  const N0 = graph.nodes[ni]; if (ni === snap.ni || !N0.edges.some(ei => !graph.edges[ei].dead)) continue;
+                  const d = Math.hypot(N0.x - px, N0.y - py); if (d < bd) { bd = d; bn = ni; }
+                }
+                if (bn >= 0) graph.addSegment(px, py, graph.nodes[bn].x, graph.nodes[bn].y, R.kind === 'highway' ? 'arterial' : 'collector', `${cityName} Connector`, '', { stopAtFirstHit: true });
               }
             }
           }
@@ -2812,8 +2946,8 @@
       }
       /* 2. Extend each radial arterial tip to meet any nearby outgoing road/highway */
       for (const b of backbone) {
-        if (b.ring) continue;
-        const tip = b.pts[b.pts.length - 1];
+        if (!b.approach) continue;
+        const tip = b.pts[0];
         const snapExt = snapToRoads(tip[0], tip[1], extRoads, radius * 0.75);
         if (snapExt && snapExt.dist > 0.02 && isLand(snapExt.x, snapExt.y)) {
           const midX = (tip[0] + snapExt.x) * 0.5, midY = (tip[1] + snapExt.y) * 0.5;
@@ -2943,44 +3077,74 @@
       return 1 + sl * (isRail ? 0.85 : 0.45) + Math.max(0, e - 140) * (isRail ? 0.14 : 0.08);
     };
 
-    const routeAStar = (a, b) => {
+    /* the cost grid is 4 map cells (~2.9 km) a step; 16 headings so long runs aren't stuck at 45° steps */
+    const routeAStar = (a, b, mult) => {
       const sx = Math.max(0, Math.min(CW - 1, Math.floor(a.x / 4))), sy = Math.max(0, Math.min(CH - 1, Math.floor(a.y / 4)));
       const tx = Math.max(0, Math.min(CW - 1, Math.floor(b.x / 4))), ty = Math.max(0, Math.min(CH - 1, Math.floor(b.y / 4)));
       const start = sy * CW + sx, goal = ty * CW + tx;
       const gScore = new Float32Array(CW * CH).fill(1e9), parent = new Int32Array(CW * CH).fill(-1), closed = new Uint8Array(CW * CH);
       gScore[start] = 0;
-      const heap = [[Math.hypot(tx - sx, ty - sy), start]];
+      const heap = [[Math.hypot(tx - sx, ty - sy) * 0.4, start]];
       const push = (f, idx) => { heap.push([f, idx]); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; const t = heap[p]; heap[p] = heap[i]; heap[i] = t; i = p; } };
       const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; while (true) { let l = i * 2 + 1, r = l + 1, m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; const t = heap[i]; heap[i] = heap[m]; heap[m] = t; i = m; } } return top[1]; };
-      const dirs = [[-1,0,1],[1,0,1],[0,-1,1],[0,1,1],[-1,-1,1.414],[1,-1,1.414],[-1,1,1.414],[1,1,1.414]];
+      const dirs = [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1],[2,1],[1,2],[-1,2],[-2,1],[-2,-1],[-1,-2],[1,-2],[2,-1]].map(([dx, dy]) => [dx, dy, Math.hypot(dx, dy)]);
+      const cellCost = (x, y) => costAt(x, y) * (mult ? mult(x, y) : 1);
       let iter = 0;
-      while (heap.length && iter++ < 48000) {
+      while (heap.length && iter++ < 160000) {
         const cur = pop(); if (cur === goal) break; if (closed[cur]) continue; closed[cur] = 1;
         const cx = cur % CW, cy = (cur / CW) | 0;
         for (const [dx, dy, d] of dirs) {
           const nx = cx + dx, ny = cy + dy; if (nx < 0 || ny < 0 || nx >= CW || ny >= CH) continue;
           const ni = ny * CW + nx; if (closed[ni]) continue;
-          const ng = gScore[cur] + d * costAt(nx, ny);
-          if (ng < gScore[ni]) { gScore[ni] = ng; parent[ni] = cur; push(ng + Math.hypot(tx - nx, ty - ny), ni); }
+          /* a knight's move crosses two cells: pay for both */
+          let c = cellCost(nx, ny);
+          if (Math.abs(dx) + Math.abs(dy) === 3) c = (c + cellCost(cx + Math.sign(dx) * (Math.abs(dx) > 1 ? 1 : 0), cy + Math.sign(dy) * (Math.abs(dy) > 1 ? 1 : 0))) * 0.5;
+          const ng = gScore[cur] + d * c;
+          if (ng < gScore[ni]) { gScore[ni] = ng; parent[ni] = cur; push(ng + Math.hypot(tx - nx, ty - ny) * 0.4, ni); }
         }
       }
-      if (parent[goal] < 0 && start !== goal) return [[a.x, a.y], [b.x, b.y]];
-      const path = []; let cur = goal;
-      while (cur >= 0) { path.push([(cur % CW) * 4 + 2, ((cur / CW) | 0) * 4 + 2]); if (cur === start) break; cur = parent[cur]; }
-      path.reverse(); path[0] = [a.x, a.y]; path[path.length - 1] = [b.x, b.y];
-      let sm = path;
-      for (let p = 0; p < 2 && sm.length > 2; p++) {
+      if (parent[goal] < 0 && start !== goal) return null;
+      const cells = []; let cur = goal;
+      while (cur >= 0) { cells.push(cur); if (cur === start) break; cur = parent[cur]; }
+      return cells.reverse();
+    };
+    const cellPt = c => [(c % CW) * 4 + 2, ((c / CW) | 0) * 4 + 2];
+    const onLand = (x, y) => { const xi = Math.max(0, Math.min(W - 1, Math.round(x))), yi = Math.max(0, Math.min(H - 1, Math.round(y))); return !!land[yi * W + xi]; };
+    /* Ramer–Douglas–Peucker, then corner-cutting: long straights joined by wide curves, as engineers lay them */
+    const rdp = (pts, eps) => {
+      if (pts.length < 3) return pts.slice();
+      const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
+      const st = [[0, pts.length - 1]];
+      while (st.length) {
+        const [i0, i1] = st.pop(); let md = 0, mi = -1;
+        for (let i = i0 + 1; i < i1; i++) { const d = Math.sqrt(segDistSq(pts[i][0], pts[i][1], pts[i0][0], pts[i0][1], pts[i1][0], pts[i1][1])); if (d > md) { md = d; mi = i; } }
+        if (mi >= 0 && md > eps) { keep[mi] = 1; st.push([i0, mi], [mi, i1]); }
+      }
+      return pts.filter((_, i) => keep[i]);
+    };
+    const chaikin = (pts, passes) => {
+      let sm = pts;
+      for (let p = 0; p < passes && sm.length > 2; p++) {
         const q = [sm[0]];
         for (let i = 0; i < sm.length - 1; i++) { q.push([0.75 * sm[i][0] + 0.25 * sm[i + 1][0], 0.75 * sm[i][1] + 0.25 * sm[i + 1][1]]); q.push([0.25 * sm[i][0] + 0.75 * sm[i + 1][0], 0.25 * sm[i][1] + 0.75 * sm[i + 1][1]]); }
         q.push(sm[sm.length - 1]); sm = q;
       }
-      return sm.map(([x, y]) => [+x.toFixed(4), +y.toFixed(4)]);
+      return sm;
+    };
+    const wetShare = pts => { let w = 0, n = 0; for (let i = 1; i < pts.length; i++) for (let t = 0; t < 1; t += 0.25) { n++; if (!onLand(pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t)) w++; } return n ? w / n : 0; };
+    const smoothRoute = (raw, eps) => {
+      const base = wetShare(raw);
+      for (const [e, ps] of [[eps, 3], [eps * 0.5, 3], [eps * 0.25, 2]]) {
+        const sm = chaikin(rdp(raw, e), ps);
+        if (isFerry || wetShare(sm) <= base + 0.01) return sm;
+      }
+      return chaikin(raw, 2);
     };
 
     const stationFor = (c, other) => {
       const st = infra.find(f => f.cityId === c.id && (f.kind === 'station_main' || f.kind === 'station_local'));
       if (!st) return c;
-      const stTracks = roads.filter(r => r.cityId === c.id && r.kind === 'rail' && r.pts && r.pts.length >= 2);
+      const stTracks = roads.filter(r => r.cityId === c.id && r.kind === 'rail' && r.pts && r.pts.length >= 2 && !/Port Rail Spur/i.test(r.name || ''));
       if (stTracks.length && other) {
         let bestPt = null, bestD = 1e9;
         for (const r of stTracks) {
@@ -3011,7 +3175,10 @@
         if (ba >= 0) { inMst[bb] = 1; edges.push([ba, bb]); }
       }
       for (const [ia, ib] of edges) {
-        const pts = routeAStar(portFor(list[ia]), portFor(list[ib]));
+        const pa = portFor(list[ia]), pb = portFor(list[ib]), cells = routeAStar(pa, pb);
+        const raw = cells ? cells.map(cellPt) : [[pa.x, pa.y], [pb.x, pb.y]];
+        raw[0] = [pa.x, pa.y]; raw[raw.length - 1] = [pb.x, pb.y];
+        const pts = smoothRoute(raw, 2).map(([x, y]) => [+x.toFixed(4), +y.toFixed(4)]);
         out.push({ id: `net_f_${seed}_${num}`, kind: 'ferry', name: `${list[ia].name}–${list[ib].name} Ferry`, shield: '', pts });
         num++;
       }
@@ -3022,6 +3189,43 @@
     const useCities = baseCities.length >= 2 ? baseCities : cities;
     const groups = [useCities.filter(c => !inH(c.x, c.y)), useCities.filter(c => inH(c.x, c.y))];
 
+    /* the existing network of this kind and each city's own streets */
+    const sameKind = r => r && r.pts && r.pts.length >= 2 && (isHsr ? r.kind === 'hsr' : isRail ? r.kind === 'rail' : r.kind === 'highway');
+    const cityMajor = c => roads.filter(r => r && r.cityId === c.id && r.pts && r.pts.length >= 2 && (isRail ? r.kind === 'rail' : (r.kind === 'highway' || r.kind === 'arterial')));
+    const fr = c => validFringe(c.fringe) ? c.fringe : null;
+    /* where a route meets a town: a generated city is met on its outer ring (the beltway) or the arterial nearest it,
+       not at its centre point; rail goes to the station; a town with no streets yet is met at its marker */
+    const gateway = (c, other) => {
+      if (isRail) return stationFor(c, other);
+      const f = fr(c);
+      if (!f) return { x: c.x, y: c.y, name: c.name };
+      const th = Math.atan2(other.y - c.y, other.x - c.x), R = fringeRadiusAt(f, th);
+      const gx = c.x + Math.cos(th) * R * 0.9, gy = c.y + Math.sin(th) * R * 0.9;
+      const sn = snapToRoads(gx, gy, cityMajor(c), Math.max(1.2, R * 0.35));
+      return sn ? { x: sn.x, y: sn.y, name: c.name } : { x: gx, y: gy, name: c.name };
+    };
+    /* towns that are not this route's ends are bypassed: their built-up area is expensive to cross */
+    const urban = useCities.map(c => ({ c, r: fr(c) ? Math.max(...fr(c).r) * 1.05 : Math.max(0.8, (c.radius || 1.2) * 0.8) }));
+    const occ = new Uint8Array(CW * CH); /* 2 = on an already-built route of this kind, 1 = right beside one */
+    const mark = pts => {
+      for (let i = 1; i < pts.length; i++) {
+        const n = Math.ceil(Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]) / 1.5) + 1;
+        for (let k = 0; k <= n; k++) {
+          const x = pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * k / n, y = pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * k / n;
+          const gx = Math.floor(x / 4), gy = Math.floor(y / 4);
+          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+            const X = gx + dx, Y = gy + dy; if (X < 0 || Y < 0 || X >= CW || Y >= CH) continue;
+            const ci = Y * CW + X; if (dx === 0 && dy === 0) occ[ci] = 2; else if (!occ[ci]) occ[ci] = 1;
+          }
+        }
+      }
+    };
+    const built = roads.filter(sameKind).map(r => r.pts);
+    for (const p of built) mark(p);
+    const emitted = [];
+    const snapNet = (x, y, rad) => snapToRoads(x, y, built.concat(emitted.map(e => e.pts)).map(pts => ({ pts })), rad);
+    const eps = isHsr ? 3.2 : isRail ? 2.4 : 1.6;
+
     for (const grp of groups) {
       if (grp.length < 2) continue;
       const n = grp.length, inMst = new Uint8Array(n); inMst[0] = 1; const edges = [];
@@ -3030,18 +3234,50 @@
         for (let i = 0; i < n; i++) if (inMst[i]) for (let j = 0; j < n; j++) if (!inMst[j]) { const d = Math.hypot(grp[i].x - grp[j].x, grp[i].y - grp[j].y); if (d < bd) { bd = d; ba = i; bb = j; } }
         if (ba >= 0) { inMst[bb] = 1; edges.push([ba, bb]); }
       }
+      const extra = [];
       for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
         if (edges.some(([a, b]) => (a === i && b === j) || (a === j && b === i))) continue;
-        if (Math.hypot(grp[i].x - grp[j].x, grp[i].y - grp[j].y) < 160) edges.push([i, j]);
+        if (Math.hypot(grp[i].x - grp[j].x, grp[i].y - grp[j].y) < 160) extra.push([i, j]);
       }
-      for (const [ia, ib] of edges) {
-        const aNode = isRail ? stationFor(grp[ia], grp[ib]) : grp[ia];
-        const bNode = isRail ? stationFor(grp[ib], grp[ia]) : grp[ib];
-        const pts = routeAStar(aNode, bNode);
-        if (mode === 'highway' || mode === 'both') out.push({ id: `net_h_${seed}_${num}`, kind: 'highway', name: `${grp[ia].name}–${grp[ib].name} Hwy`, shield: `V-${num}`, pts });
-        if (mode === 'rail' || mode === 'both') out.push({ id: `net_r_${seed}_${num}`, kind: 'rail', name: `${grp[ia].name}–${grp[ib].name} Rail`, shield: '', pts });
-        if (mode === 'hsr') out.push({ id: `net_hsr_${seed}_${num}`, kind: 'hsr', name: `${grp[ia].name}–${grp[ib].name} HSR`, shield: `HSR-${num}`, pts });
-        num++;
+      const len = ([a, b]) => Math.hypot(grp[a].x - grp[b].x, grp[a].y - grp[b].y);
+      edges.sort((p, q) => len(p) - len(q)); extra.sort((p, q) => len(p) - len(q));
+
+      for (const [ia, ib] of edges.concat(extra)) {
+        const A = grp[ia], B = grp[ib];
+        const aNode = gateway(A, B), bNode = gateway(B, A);
+        const mult = (x, y) => {
+          const ci = y * CW + x; let m = occ[ci] === 2 ? 0.42 : occ[ci] === 1 ? 1.6 : 1;
+          const px = x * 4 + 2, py = y * 4 + 2;
+          for (const u of urban) if (u.c !== A && u.c !== B && Math.hypot(px - u.c.x, py - u.c.y) < u.r + 2) { m *= isRail ? 2.5 : 4; break; }
+          return m;
+        };
+        const cells = routeAStar(aNode, bNode, mult);
+        if (!cells) continue;
+        /* keep only the parts that aren't already served: where the route runs along an existing one, it joins it */
+        const runs = []; let cur = null;
+        cells.forEach((c, k) => {
+          const shared = occ[c] === 2 && k > 0 && k < cells.length - 1;
+          if (!shared) { if (!cur) { cur = { k0: k, pts: [] }; runs.push(cur); } cur.pts.push(cellPt(c)); cur.k1 = k; }
+          else cur = null;
+        });
+        for (const run of runs) {
+          const pts = run.pts.slice();
+          /* ends: the gateway, or a junction on the route it joins */
+          if (run.k0 === 0) pts[0] = [aNode.x, aNode.y];
+          else { const j = cellPt(cells[run.k0 - 1]), sn = snapNet(j[0], j[1], 8); pts.unshift(sn ? [sn.x, sn.y] : j); }
+          if (run.k1 === cells.length - 1) pts[pts.length - 1] = [bNode.x, bNode.y];
+          else { const j = cellPt(cells[run.k1 + 1]), sn = snapNet(j[0], j[1], 8); pts.push(sn ? [sn.x, sn.y] : j); }
+          if (pts.length < 2) continue;
+          let L = 0; for (let i = 1; i < pts.length; i++) L += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+          if (L < (run.k0 === 0 || run.k1 === cells.length - 1 ? 1.5 : 6)) continue;
+          const sm = smoothRoute(pts, eps).map(([x, y]) => [+x.toFixed(4), +y.toFixed(4)]);
+          emitted.push({ pts: sm }); mark(sm);
+          const nm = `${A.name}–${B.name}`;
+          if (mode === 'highway' || mode === 'both') out.push({ id: `net_h_${seed}_${num}`, kind: 'highway', name: `${nm} Hwy`, shield: `V-${num}`, pts: sm });
+          if (mode === 'rail' || mode === 'both') out.push({ id: `net_r_${seed}_${num}`, kind: 'rail', name: `${nm} Rail`, shield: '', pts: sm });
+          if (mode === 'hsr') out.push({ id: `net_hsr_${seed}_${num}`, kind: 'hsr', name: `${nm} HSR`, shield: `HSR-${num}`, pts: sm });
+          num++;
+        }
       }
     }
     return out;
@@ -3058,6 +3294,9 @@
     snapToRoads,
     splitPolylineAt,
     buildRoadMesh,
+    buildStreetFieldMesh,
+    FIELD_P,
+    FIELD_E,
     deriveBuildingsAndParks,
     extractCityBuildings,
     buildRoadLabels,

@@ -140,6 +140,7 @@
 
   const SH = VMShaders.build(HX, HY);
   const glc = $('#gl'), gl = glc.getContext('webgl2', {antialias:false, alpha:false, powerPreference:'high-performance'});
+  let PField=null, UF={}, fieldBuf=null, fieldCount=0, fieldFB=null, fieldTex=null, fieldTex2=null, fieldDepth=null, fieldW=0, fieldH=0, fieldBad=false;
   let PT=null, PR=null, PRoad=null, PPoly=null, U={}, UR={}, URd={}, UP={}, tTerr, tProv, tSdf, tRelA, tRelB, tPal, tBlend, tEnv, tEnv2, rbuf, roadBuf, parkBuf, bldBuf, vao, vaoRoad, vaoPoly, glErr='';
   let roadCount=0, parkCount=0, bldCount=0, roadDirty=true, polyDirty=true, envDirty=true, roadLabelsCache=null;
 
@@ -256,11 +257,12 @@
   function initGL() {
     const gen = ++glGen, t0 = performance.now();
     PT = PR = PRoad = PPoly = PPass = IT = null; U = {}; UR = {}; URd = {}; UP = {}; UPs = []; glErr = '';
+    PField = null; UF = {}; fieldFB = fieldTex = fieldDepth = null; fieldW = fieldH = 0; fieldBad = false;
     try {
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
       const pext = gl.getExtension('KHR_parallel_shader_compile');
       const terr = floatTargetsOk() ? SH.TERRAIN_PASSES.map(fs => startProg(SH.VS_FULL, fs)) : [startProg(SH.VS_FULL, SH.FS_TERRAIN)];
-      const jobs = [...terr, startProg(SH.VS_RIVER, SH.FS_RIVER), startProg(SH.VS_ROAD, SH.FS_ROAD), startProg(SH.VS_POLY, SH.FS_POLY)];
+      const jobs = [...terr, startProg(SH.VS_RIVER, SH.FS_RIVER), startProg(SH.VS_ROAD, SH.FS_ROAD), startProg(SH.VS_POLY, SH.FS_POLY), startProg(SH.VS_FIELD, SH.FS_FIELD)];
       glPending = true;
       const finish = () => {
         glPending = false;
@@ -287,7 +289,7 @@
       tEnv = mkTex(gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, EW, EH, gl.LINEAR, null);
       tEnv2 = mkTex(gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, EW, EH, gl.LINEAR, null);
       vao = gl.createVertexArray(); vaoRoad = gl.createVertexArray(); vaoPoly = gl.createVertexArray();
-      rbuf = gl.createBuffer(); roadBuf = gl.createBuffer(); parkBuf = gl.createBuffer(); bldBuf = gl.createBuffer();
+      rbuf = gl.createBuffer(); roadBuf = gl.createBuffer(); parkBuf = gl.createBuffer(); bldBuf = gl.createBuffer(); fieldBuf = gl.createBuffer();
     } catch (e) { glPending = false; glErr = String(e && e.message || e); }
   }
   if (gl) {
@@ -318,8 +320,9 @@
   /* texture units 9+ of each pass program: the intermediate results it reads */
   const PASS_IN = [[], ['uIH'], ['uIR','uIM'], ['uIH','uIS','uIR','uIM','uIC']];
   function setupPrograms(ps) {
-    const nT = ps.length - 3;
-    [PR, PRoad, PPoly] = ps.slice(nT);
+    const nT = ps.length - 4;
+    [PR, PRoad, PPoly, PField] = ps.slice(nT);
+    for (const n of ['uRes','uOrigin','uView','uScale','uFieldP','uFieldE']) UF[n] = gl.getUniformLocation(PField, n);
     if (nT === 4) {
       PPass = ps.slice(0, 4); PT = PPass[3];
       UPs = PPass.map((P, i) => {
@@ -334,7 +337,7 @@
     }
       for (const n of ['uRes','uOrigin','uView','uScale','uWorldScale','uMap','uSdf','uSeed','uPart','uViewMode','uCoastRough','uGeo','uGeoBox','uGeoRef','uGeoKm']) UR[n] = gl.getUniformLocation(PR, n);
       for (const n of ['uRes','uOrigin','uView','uScale','uWorldScale','uMap','uSdf','uViewMode','uPass','uCoastRough','uGeo','uGeoBox','uGeoRef','uGeoKm']) URd[n] = gl.getUniformLocation(PRoad, n);
-      for (const n of ['uRes','uOrigin','uView','uScale','uWorldScale','uMap','uSdf','uCoastRough','uViewMode','uGeo','uGeoBox','uGeoRef','uGeoKm']) UP[n] = gl.getUniformLocation(PPoly, n);
+      for (const n of ['uRes','uOrigin','uView','uScale','uWorldScale','uMap','uSdf','uCoastRough','uViewMode','uGeo','uGeoBox','uGeoRef','uGeoKm','uField','uField2','uFieldOn','uFieldP','uFieldE']) UP[n] = gl.getUniformLocation(PPoly, n);
   }
   /* once the shaders exist, upload everything that changed meanwhile and draw */
   function glReady() {
@@ -407,6 +410,9 @@
       const data = VMStreets.buildRoadMesh(S.roads, land, S.lines, W, H, { showRoads: V.roads, showRail: V.rail });
       roadCount = data.length / 9;
       gl.bindBuffer(gl.ARRAY_BUFFER, roadBuf); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+      const fd = VMStreets.buildStreetFieldMesh(S.roads);
+      fieldCount = fd.length / 9;
+      gl.bindBuffer(gl.ARRAY_BUFFER, fieldBuf); gl.bufferData(gl.ARRAY_BUFFER, fd, gl.STATIC_DRAW);
     }
     /* building footprints are the slowest thing to rebuild: while a road is being dragged, at most every 150 ms */
     if (polyDirty) {
@@ -734,6 +740,42 @@
   function geoUni(u, g) { gl.uniform4f(u.uGeo, g ? 1 : 0, g ? g.region : 0, g ? g.pc : 0, 0); if (g) { gl.uniform4f(u.uGeoBox, ...g.box); gl.uniform4f(u.uGeoRef, ...g.ref); gl.uniform1f(u.uGeoKm, g.km); } }
   const viewModeNum = () => V.mode === 'map' ? 1 : V.mode === 'hybrid' ? 2 : V.mode === 'topo' ? 3 : V.mode === 'pol' ? 4 : 0;
 
+  /* the street field (see VS_FIELD in shaders.js), drawn at the size of the picture being made, into its own
+     colour + depth target; only when zoomed in far enough for lots to show, and only on the flat map */
+  let fieldOn = false;
+  function drawField(w, h, vx, vy, vk, sc, geo, fb, clip, ox, oy) {
+    fieldOn = false;
+    if (!PField || !fieldCount || geo || fieldBad || !S.districts || !S.districts.length) return;
+    const pxm = 713 * ((S.env && S.env.worldScale) || 1) / (vk * sc);
+    if (pxm > 60) return;
+    if (fieldW !== w || fieldH !== h || !fieldFB) {
+      if (fieldFB) { gl.deleteFramebuffer(fieldFB); gl.deleteTexture(fieldTex); gl.deleteTexture(fieldTex2); gl.deleteRenderbuffer(fieldDepth); }
+      fieldTex = mkTex(gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, w, h, gl.NEAREST, null);
+      fieldTex2 = mkTex(gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, w, h, gl.NEAREST, null);
+      fieldDepth = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, fieldDepth); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+      fieldFB = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fieldFB);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, fieldTex, 0);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, fieldTex2, 0);
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, fieldDepth);
+      fieldW = w; fieldH = h;
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) { fieldBad = true; gl.bindFramebuffer(gl.FRAMEBUFFER, fb); return; }
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fieldFB); gl.viewport(0, 0, w, h);
+    gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true);
+    gl.clearBufferfv(gl.COLOR, 0, [0, 0, 1, 1]); gl.clearBufferfv(gl.COLOR, 1, [0, 0, 0, 0]); gl.clearBufferfv(gl.DEPTH, 0, [1]);
+    gl.useProgram(PField); gl.bindVertexArray(vaoPoly); gl.bindBuffer(gl.ARRAY_BUFFER, fieldBuf);
+    const lP = gl.getAttribLocation(PField, 'aPos'), lA = gl.getAttribLocation(PField, 'aA'), lS = gl.getAttribLocation(PField, 'aSeg'), lI = gl.getAttribLocation(PField, 'aId');
+    [lP, lA, lS, lI].forEach(l => gl.enableVertexAttribArray(l));
+    gl.vertexAttribPointer(lP, 2, gl.FLOAT, false, 36, 0); gl.vertexAttribPointer(lA, 2, gl.FLOAT, false, 36, 8); gl.vertexAttribPointer(lS, 4, gl.FLOAT, false, 36, 16); gl.vertexAttribPointer(lI, 1, gl.FLOAT, false, 36, 32);
+    gl.uniform2f(UF.uRes, w, h); gl.uniform2f(UF.uOrigin, ox, oy); gl.uniform3f(UF.uView, vx, vy, vk); gl.uniform1f(UF.uScale, sc);
+    gl.uniform1f(UF.uFieldP, VMStreets.FIELD_P); gl.uniform1f(UF.uFieldE, VMStreets.FIELD_E);
+    gl.drawArrays(gl.TRIANGLES, 0, fieldCount);
+    [lP, lA, lS, lI].forEach(l => gl.disableVertexAttribArray(l));
+    gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, w, h);
+    fieldOn = true;
+  }
   function drawPolyPass(buf, count, w, h, vx, vy, vk, sc, geo, vm, ox, oy) {
     if (!PPoly || !count) return;
     gl.useProgram(PPoly); gl.bindVertexArray(vaoPoly); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
@@ -744,7 +786,11 @@
     const E = S.env || defaultEnv();
     gl.uniform1f(UP.uWorldScale, E.worldScale || 1.0); gl.uniform2f(UP.uMap, W, H); gl.uniform1f(UP.uCoastRough, E.coastRough);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tSdf); gl.uniform1i(UP.uSdf, 0);
+    gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D, fieldOn ? fieldTex : null); gl.uniform1i(UP.uField, 10);
+    gl.activeTexture(gl.TEXTURE11); gl.bindTexture(gl.TEXTURE_2D, fieldOn ? fieldTex2 : null); gl.uniform1i(UP.uField2, 11);
+    gl.uniform1f(UP.uFieldOn, fieldOn ? 1 : 0); gl.uniform1f(UP.uFieldP, VMStreets.FIELD_P); gl.uniform1f(UP.uFieldE, VMStreets.FIELD_E);
     gl.drawArrays(gl.TRIANGLES, 0, count);
+    gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE11); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0);
     gl.disableVertexAttribArray(lPos); gl.disableVertexAttribArray(lCol); gl.disableVertexAttribArray(lKind); gl.disableVertexAttribArray(lUV);
   }
 
@@ -833,7 +879,7 @@
     else { gl.useProgram(PT); setU(U); TERR_TEX.forEach((n, k) => gl.uniform1i(U[n], k)); gl.drawArrays(gl.TRIANGLES, 0, 3); }
 
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    if ((V.roads || V.rail) && parkCount) drawPolyPass(parkBuf, parkCount, w, h, vx, vy, vk, sc, geo, vm, ox, oy);
+    if ((V.roads || V.rail) && parkCount) { drawField(w, h, vx, vy, vk, sc, geo, fb, clip, ox, oy); drawPolyPass(parkBuf, parkCount, w, h, vx, vy, vk, sc, geo, vm, ox, oy); fieldOn = false; }
     if (V.lines && S.lines.length) {
       gl.useProgram(PR); gl.uniform2f(UR.uRes, w, h); gl.uniform2f(UR.uOrigin, ox, oy); gl.uniform3f(UR.uView, vx, vy, vk); gl.uniform1f(UR.uScale, sc); gl.uniform1f(UR.uWorldScale, ws); gl.uniform2f(UR.uMap, W, H);
       gl.uniform1f(UR.uViewMode, vm); gl.uniform1f(UR.uCoastRough, E.coastRough); bind(UR.uSdf, tSdf, 0); geoUni(UR, geo);
@@ -2198,16 +2244,8 @@
         const tid = (D.zone === 'cbd' || D.zone === 'historic') ? idDown : (D.zone === 'residential' || D.zone === 'civic') ? idSub : idUrb;
         fillZone(D.pts, tid, false);
       }
-      /* urban fringe: scattered, feathered patches of suburb past the edge, where the fringe streets survive */
-      if (hasFringe && idSub) {
-        const uIds = urbanTerrIds();
-        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-          const i = y * W + x; if (!land[i] || uIds.has(terr[i])) continue;
-          const px = x + .5, py = y + .5, e = VMStreets.fringeE(fringe, px, py);
-          if (e <= 1 || !VMStreets.fringeKeep(px, py, e, fringe.s, 1.05)) continue;
-          terr[i] = idSub; blendL[i] = Math.max(blendL[i], 165);
-        }
-      }
+      /* urban fringe: the district ground's outer ring builds it along the fringe streets themselves (see
+         deriveBuildingsAndParks), so the terrain there stays countryside rather than a made-up street pattern */
     } else {
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
         const i = y * W + x; if (!land[i]) continue;
@@ -2284,7 +2322,8 @@
       irregularity: genOpts.irregularity, imperfection: genOpts.imperfection, density: genOpts.density,
       sprawl: genOpts.sprawl, greenery: genOpts.greenery, historic: genOpts.historic, industrial: genOpts.industrial, sizeScale: genOpts.sizeScale,
       windDeg: (S.env && S.env.wind) ?? 270,
-      land, sdfBil:sdfFine, elevL, EW, EH, W, H, rivers: S.lines, existingRoads: S.roads, cityName: name || 'City'
+      land, sdfBil:sdfFine, elevL, EW, EH, W, H, rivers: S.lines, existingRoads: S.roads, cityName: name || 'City',
+      otherCities: S.cities.filter(c => c.id !== cid)
     });
     S.roads.push(...res.roads); S.parks.push(...res.parks);
     if (res.districts) { S.districts = S.districts || []; S.districts.push(...res.districts); }
@@ -2431,7 +2470,7 @@
       const sug = VMGen.suggestCities(elevL, moistL, land, sdfArr, S.lines, S.cities, W, H, EW, EH, {count:5, defaultStyle:P0.cityStyle || genOpts.cityStyle});
       for (const c of sug) S.cities.push({id:'c' + S.seq++, ...c});
       S.roads = S.roads.filter(r => !String(r.id || '').startsWith('net_h_'));
-      S.roads.push(...VMStreets.generateIntercityNetwork({cities:S.cities, mode:'highway', land, elevL, EW, EH, W, H, HX, HY, seed:genOpts.seed}));
+      S.roads.push(...VMStreets.generateIntercityNetwork({cities:S.cities, roads:S.roads, mode:'highway', land, elevL, EW, EH, W, H, HX, HY, seed:genOpts.seed}));
       envDirty = true; relAll(); markRoads(); raster(); stats(); pushFullBuf(before);
       toast(`Built ${P0.label || 'island'} base`);
     };
@@ -2480,20 +2519,23 @@
     };
     const gNetH = $('#gNetH'); if (gNetH) gNetH.onclick = () => {
       if (S.cities.length < 2) return toast('Place at least 2 cities first');
-      const b = snap(), net = VMStreets.generateIntercityNetwork({cities:S.cities, mode:'highway', land, elevL, EW, EH, W, H, HX, HY, seed:genOpts.seed});
+      const b = snap();
       S.roads = S.roads.filter(r => !String(r.id || '').startsWith('net_h_'));
+      const net = VMStreets.generateIntercityNetwork({cities:S.cities, roads:S.roads, mode:'highway', land, elevL, EW, EH, W, H, HX, HY, seed:genOpts.seed});
       S.roads.push(...net); markRoads(); pushJson(b); toast(`Connected ${net.length} highways`);
     };
     const gNetR = $('#gNetR'); if (gNetR) gNetR.onclick = () => {
       if (S.cities.length < 2) return toast('Place at least 2 cities first');
-      const b = snap(), net = VMStreets.generateIntercityNetwork({cities:S.cities, infra:S.infra||[], roads:S.roads, mode:'rail', land, elevL, EW, EH, W, H, HX, HY, seed:genOpts.seed});
+      const b = snap();
       S.roads = S.roads.filter(r => !String(r.id || '').startsWith('net_r_'));
+      const net = VMStreets.generateIntercityNetwork({cities:S.cities, infra:S.infra||[], roads:S.roads, mode:'rail', land, elevL, EW, EH, W, H, HX, HY, seed:genOpts.seed});
       S.roads.push(...net); markRoads(); pushJson(b); toast(`Connected ${net.length} mainline rail links`);
     };
     const gNetHsr = $('#gNetHsr'); if (gNetHsr) gNetHsr.onclick = () => {
       if (S.cities.length < 2) return toast('Place at least 2 cities first');
-      const b = snap(), net = VMStreets.generateIntercityNetwork({cities:S.cities, infra:S.infra||[], roads:S.roads, mode:'hsr', land, elevL, EW, EH, W, H, HX, HY, seed:genOpts.seed});
+      const b = snap();
       S.roads = S.roads.filter(r => !String(r.id || '').startsWith('net_hsr_'));
+      const net = VMStreets.generateIntercityNetwork({cities:S.cities, infra:S.infra||[], roads:S.roads, mode:'hsr', land, elevL, EW, EH, W, H, HX, HY, seed:genOpts.seed});
       S.roads.push(...net); markRoads(); pushJson(b); toast(`Connected ${net.length} high-speed rail lines`);
     };
     const gNetF = $('#gNetF'); if (gNetF) gNetF.onclick = () => {

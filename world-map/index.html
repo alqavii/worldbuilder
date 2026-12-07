@@ -236,7 +236,7 @@ details{margin-top:12px}summary{cursor:pointer;font:600 12px/1.2 Barlow,sans-ser
     <section id="s-ts">
       <label class="sw"><input type="checkbox" id="t-ts"> True size: Vennsa</label>
       <div class="sub">
-        <p class="note" style="margin-top:0">A gold copy of the mainland at its real size (291,705 km²). Drag it anywhere to compare it with other places; it keeps its true shape and area wherever it goes.</p>
+        <p class="note" style="margin-top:0">A gold copy of the mainland at its real size (291,705 km²). Drag it anywhere to compare it with other places: it keeps its true area, so on the flat map it grows as you drag it away from the equator, just like the countries it passes over.</p>
         <select class="f" id="tsGo" aria-label="Move Vennsa over a place"></select>
         <div class="row" style="margin-top:8px"><button class="btn" id="tsPick">Click to place</button><button class="btn" id="tsFit">Zoom to it</button><button class="btn" id="tsHome">Back home</button></div>
         <label class="rng">Turn <input type="range" id="tsSpin" min="-180" max="180" step="5" aria-label="Turn the copy"><b id="tsSpinV">0°</b></label>
@@ -257,7 +257,7 @@ details{margin-top:12px}summary{cursor:pointer;font:600 12px/1.2 Barlow,sans-ser
     <section id="s-tz">
       <label class="sw"><input type="checkbox" id="t-tz"> True size: Zaraya</label>
       <div class="sub">
-        <p class="note" style="margin-top:0">A rose copy of Zaraya at its real size<span id="tzKm"></span>, all its islands together. Drag it anywhere; it keeps its true shape and area wherever it goes.</p>
+        <p class="note" style="margin-top:0">A rose copy of Zaraya at its real size<span id="tzKm"></span>, all its islands together. Drag it anywhere: it keeps its true area, so on the flat map it grows as you drag it away from the equator, just like the land it passes over.</p>
         <select class="f" id="tzGo" aria-label="Move Zaraya over a place"></select>
         <div class="row" style="margin-top:8px"><button class="btn" id="tzPick">Click to place</button><button class="btn" id="tzFit">Zoom to it</button><button class="btn" id="tzHome">Back home</button></div>
         <label class="rng">Turn <input type="range" id="tzSpin" min="-180" max="180" step="5" aria-label="Turn the copy"><b id="tzSpinV">0°</b></label>
@@ -379,7 +379,7 @@ const zoomFor=(lat,kmpx)=>Math.log2(40075*Math.cos(rad(lat))/(512*kmpx*dprNow())
 /* ---------- settings (kept in this browser) ---------- */
 const SKEY='vennsa-world-map-v1';
 const O=Object.assign({base:'satellite',grid:false,cities:true,labels:true,provnames:true,borders:true,roads:true,provfill:false,fl:false,rg:false,mr:false,
-  hubs:HUBS.map(h=>h.id),unit:'km',centre:null,from:'all',arms:ARMS.filter(a=>a.on).map(a=>a.id),proj:'globe',ts:false,tsAt:null,tsSpin:0,tsHarper:false,tsPlace:null,th:false,thAt:null,thSpin:0,thPlace:null,tz:false,tzAt:null,tzSpin:0,tzPlace:null,dl:true},(()=>{try{return JSON.parse(localStorage.getItem(SKEY))||{}}catch(e){return{}}})());
+  hubs:HUBS.map(h=>h.id),unit:'km',centre:null,from:'all',arms:ARMS.filter(a=>a.on).map(a=>a.id),proj:'globe',ts:false,tsAt:null,tsSpin:0,tsHarper:false,tsPlace:null,th:false,thAt:null,thSpin:0,thPlace:null,tz:false,tzAt:null,tzSpin:0,tzPlace:null,tsPrevProj:null,dl:true},(()=>{try{return JSON.parse(localStorage.getItem(SKEY))||{}}catch(e){return{}}})());
 const saveO=()=>{try{localStorage.setItem(SKEY,JSON.stringify(O))}catch(e){}};
 
 /* ---------- geometry ---------- */
@@ -672,25 +672,30 @@ function drawTS(){const f=[];
     const H=homeOf(k),home=distKm(H.anchor[k],S.t)<C.home,pl=pv&&PLACE_BY.get(pv),notes=[],spin=O[k+'Spin']||0;
     notes.push(home?`Sitting on ${C.name}’s real position (${fmtLL(H.anchor[k])}).`:`Centred on ${fmtLL(S.t)}${spin?`, turned ${Math.abs(spin)}° ${spin>0?'clockwise':'anticlockwise'}`:''}.`);
     if(pl&&pl.km2&&distKm([pl.lon,pl.lat],S.t)<(k==='th'?300:1500))notes.push(cmpArea(k==='ts'&&O.tsHarper?'Vennsa with Harper Island':C.name,C.km2(),pl));
-    if(!home){const m=(Math.cos(rad(H.anchor[k][1]))/Math.cos(rad(S.t[1])))**2,flat=O.proj==='mercator';
-      if(Math.abs(m-1)>.05)notes.push(`On a flat map it ${flat?'is':'would be'} drawn ${m>1?(m<10?m.toFixed(1):fmt(m))+'× as big here as at home':'at '+Math.round(m*100)+'% of its size at home'}, though the land is the same size: the usual web map (Mercator) stretches areas more the further they are from the equator.${flat?'':' Switch Basemap to Flat map to see it.'}`)}
+    if(!home){const m=(Math.cos(rad(H.anchor[k][1]))/Math.cos(rad(S.t[1])))**2;
+      if(O.proj!=='mercator')notes.push('On the globe nothing is stretched, so it stays the same size wherever you drag it. Switch Basemap to Flat map to watch it grow and shrink like it would on a normal web map.');
+      else if(Math.abs(m-1)>.05)notes.push(`Drawn ${m>1?(m<10?m.toFixed(1):fmt(m))+'× as big here as at home':'at '+Math.round(m*100)+'% of its size at home'}, though the land is the same size: this flat map (Mercator, like most web maps) stretches everything more the further it is from the equator, the places underneath included.`)}
     note.textContent=notes.join(' ')}
   setData('ts',f.length?{type:'FeatureCollection',features:f}:EMPTY)}
 function tsFit(k){const S=tsShape(k);if(S)fitTo(S.polys.flatMap(r=>r[0]),TSC[k].zoom)}
-function tsMoveTo(k,p,place){O[k+'At']=[wrapLon(p[0]),Math.max(-84,Math.min(84,p[1]))];O[k+'Place']=place||null;if(!O[k]){O[k]=true;sync()}saveO();drawTS()}
+function tsMoveTo(k,p,place){O[k+'At']=[wrapLon(p[0]),Math.max(-84,Math.min(84,p[1]))];O[k+'Place']=place||null;if(!O[k]){O[k]=true;tsFlat();sync()}saveO();drawTS()}
 let tsPicking=null;
 const tsSetPick=k=>{tsPicking=k;$('#map').classList.toggle('ts-picking',!!k);drawTS()};
+/* a globe is true to scale everywhere, so a copy dragged across it never changes size; the flat map is where the
+   true-size comparison shows, so switch to it while a copy is out and go back to the globe when they're all put away */
+function setProj(p){if(O.proj===p)return;O.proj=p;seg();try{map.setProjection({type:p})}catch(e){}}
+function tsFlat(){const on=Object.keys(TSC).some(k=>O[k]);if(on&&O.proj!=='mercator'){O.tsPrevProj=O.proj||'globe';setProj('mercator')}else if(!on&&O.tsPrevProj){setProj(O.tsPrevProj);O.tsPrevProj=null}}
 for(const k in TSC){const C=TSC[k];
   $('#'+k+'Go').innerHTML=`<option value="">Move it over a place…</option>`+C.places.map(([g,l])=>`<optgroup label="${esc(g)}">${l.map(([id,n])=>`<option value="${id}">${esc(n)}</option>`).join('')}</optgroup>`).join('');
   $('#'+k+'Go').onchange=e=>{const p=PLACE_BY.get(e.target.value);if(!p)return;tsMoveTo(k,[p.lon,p.lat],p.id);tsFit(k)};
   $('#'+k+'Pick').onclick=()=>tsSetPick(tsPicking===k?null:k);
-  $('#'+k+'Fit').onclick=()=>{if(!O[k]){O[k]=true;saveO();sync();drawTS()}tsFit(k)};
+  $('#'+k+'Fit').onclick=()=>{if(!O[k]){O[k]=true;tsFlat();saveO();sync();drawTS()}tsFit(k)};
   $('#'+k+'Home').onclick=()=>{O[k+'At']=null;O[k+'Place']=null;O[k+'Spin']=0;saveO();sync();drawTS();if(O[k])tsFit(k)};
   $('#'+k+'Spin').oninput=e=>{O[k+'Spin']=+e.target.value;saveO();drawTS()};
   $('#t-'+k).onchange=e=>{O[k]=e.target.checked;
     /* first time on: drop it in the middle of the view, unless that's its own home, then over a place to compare */
     if(O[k]&&!O[k+'At']&&homeOf(k)){const c=map.getCenter(),p=[c.lng,c.lat],A={...((tsHome()||{}).anchor||{}),...((tzHome()||{}).anchor||{})};if(Object.values(A).some(h=>distKm(p,h)<2500)){const j=PLACE_BY.get(C.first);O[k+'At']=[j.lon,j.lat];O[k+'Place']=j.id}else O[k+'At']=[wrapLon(p[0]),Math.max(-80,Math.min(80,p[1]))]}
-    if(!O[k]&&tsPicking===k)tsSetPick(null);saveO();sync();drawTS();if(O[k])tsFit(k)}}
+    if(!O[k]&&tsPicking===k)tsSetPick(null);tsFlat();saveO();sync();drawTS();if(O[k])tsFit(k)}}
 $('#tsHarper').onchange=e=>{O.tsHarper=e.target.checked;saveO();drawTS()};
 map.on('click',e=>{if(!tsPicking)return;const k=tsPicking;tsSetPick(null);tsMoveTo(k,[e.lngLat.lng,e.lngLat.lat])});
 /* dragging a copy: it moves by as many degrees as the pointer does */
@@ -704,7 +709,7 @@ function tsUp(){if(!tsDrag)return;const k=tsDrag.k;tsDrag=null;map.off('mousemov
   map.getCanvas().style.cursor='';const pl=O[k+'Place']&&PLACE_BY.get(O[k+'Place']);if(pl&&distKm([pl.lon,pl.lat],O[k+'At'])>(k==='th'?300:1500))O[k+'Place']=null;saveO();drawTS()}
 map.on('mousedown','ts-fill',tsDown);map.on('touchstart','ts-fill',tsDown);
 map.on('mouseenter','ts-fill',()=>{if(!tsDrag&&!tsPicking)map.getCanvas().style.cursor='grab'});map.on('mouseleave','ts-fill',()=>{if(!tsDrag)map.getCanvas().style.cursor=''});
-$('#proj').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;O.proj=b.dataset.p;saveO();seg();try{map.setProjection({type:O.proj})}catch(err){}drawTS()});
+$('#proj').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;O.proj=b.dataset.p;O.tsPrevProj=null;saveO();seg();try{map.setProjection({type:O.proj})}catch(err){}drawTS()});
 
 /* ---------- International Date Line (Natural Earth), bent east around Vennsa: Vennsa keeps Vennsa Standard Time, UTC+11,
    so all of it stays on the Asian side of the line, on the same calendar day as Japan and Australia ---------- */

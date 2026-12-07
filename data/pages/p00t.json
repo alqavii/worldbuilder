@@ -43,7 +43,7 @@
   {
    "id": "b8",
    "type": "text",
-   "html": "<p><strong>Atlatl (2030-Present)</strong></p>\n<ul>\n<li>A long range missile developed to counter enemy combatant AWACS and support aircraft, specifically in the Pacific</li>\n<li>Boasts a maximum range of over 200nmi and a dual pulse rocket motor propulsion engine</li>\n<li>Capable of being fitted into stealth weapons bays</li>\n</ul>\n<hr>\n<p><strong>Air to Surface Munitions:</strong></p>"
+   "html": "<p><strong>Atlatl (2029-Present)</strong></p>\n<ul>\n<li>A long range missile developed to counter enemy combatant AWACS and support aircraft, specifically in the Pacific</li>\n<li>Boasts a maximum range of over 200nmi and a dual pulse rocket motor propulsion engine</li>\n<li>Capable of being fitted into stealth weapons bays</li>\n</ul>\n<hr>\n<p><strong>Air to Surface Munitions:</strong></p>"
   },
   {
    "id": "b9",
@@ -143,7 +143,7 @@
   {
    "id": "b28",
    "type": "text",
-   "html": "<p><strong>TBMN-50 Tartarus (2036 Service Entry)</strong></p>\n<ul>\n<li>Originally derived from the V-SLBM, UGM-28, The TBMN is Vennsas first optionally nuclear armed Ballistic missile</li>\n<li>MaRV entry vehicle installed</li>\n<li>IOC fell behind schedule as the first ballistic missile silos were being constructed</li>\n<li>Boasts a maximum range of over 1,900nmi</li>\n</ul>\n<hr>\n<p><strong>Maritime Strike Munitions:</strong></p>"
+   "html": "<p><strong>TBMN-50 Tartarus (2036 Service Entry)</strong></p>\n<ul>\n<li>Originally derived from the UGM-28 program, The TBMN is Vennsas first optionally nuclear armed Ballistic missile</li>\n<li>MaRV entry vehicle installed</li>\n<li>IOC fell behind schedule as the first ballistic missile silos were being constructed</li>\n<li>Boasts a maximum range of over 1,900nmi</li>\n</ul>\n<hr>\n<p><strong>Maritime Strike Munitions:</strong></p>"
   },
   {
    "id": "b29",
@@ -173,7 +173,7 @@
   {
    "id": "b34",
    "type": "text",
-   "html": "<p><strong>MSM-30 Hammerhead (2034-Present)</strong></p>\n<ul>\n<li>Heavy supersonic anti-ship missile for super carriers and heavy surface fleets</li>\n<li>Solid rocket motor booster giving the missile speeds of up to mach 3.8</li>\n<li>Active AESA radar seeker installed</li>\n<li>Boasts a maximum range of 240nmi</li>\n</ul>\n<hr>\n<p><strong>Subsurface to Surface Munitions:</strong></p>"
+   "html": "<p><strong>MSM-30 Hammerhead (2031</strong><strong>-Present)</strong></p>\n<ul>\n<li>Heavy supersonic anti-ship missile for super carriers and heavy surface fleets</li>\n<li>Solid rocket motor booster giving the missile speeds of up to mach 3.8</li>\n<li>Active AESA radar seeker installed</li>\n<li>Boasts a maximum range of 240nmi</li>\n</ul><p><br></p><p><b>HGM-29&nbsp;</b></p><ul><li><br></li></ul>\n<hr>\n<p><strong>Subsurface to Surface Munitions:</strong></p>"
   },
   {
    "id": "b35",
@@ -203,7 +203,7 @@
   {
    "id": "b40",
    "type": "text",
-   "html": "<p><strong>UGM-28 Retribution (2028-Present)</strong></p>\n<ul>\n<li>Originally nicknamed &quot;Moray&quot; during development, the UGM-28 was renamed to the retribution following the fall of Taiwan</li>\n<li>The Retribution was originally made as a sub launched conventional missile, but was later adopted as vennsas first optionally nuclear armed ballistic missile</li>\n<li>Indigenous turbofan engine and satellite link suite installed</li>\n<li>Maximum range of over 1,100nmi</li>\n<li>Post 2033 Block missiles have optional nuclear warhead capabilities</li>\n</ul>\n<hr>\n<p><strong>Anti Submarine Warfare Munitions:</strong></p>"
+   "html": "<p><strong>UGM-28 Retribution (2028-Present)</strong></p>\n<ul>\n<li>Originally nicknamed &quot;Moray&quot; during development, the UGM-28 was renamed to the retribution following the fall of Taiwan</li>\n<li>The Retribution was originally made as a sub launched conventional missile, but was later adopted as vennsas first optionally nuclear armed cruise missile</li>\n<li>Indigenous turbofan engine and satellite link suite installed</li>\n<li>Maximum range of over 1,100nmi</li>\n<li>Post 2033 Block missiles have optional nuclear warhead capabilities</li>\n</ul>\n<hr>\n<p><strong>Anti Submarine Warfare Munitions:</strong></p>"
   },
   {
    "id": "b41",
@@ -403,7 +403,7 @@
   {
    "id": "b80",
    "type": "text",
-   "html": "<p><em><strong>KC-30E Voyager (2009-Present)</strong></em></p>\n<ul>\n<li>Locally produced Vennsan designation for an A330 MRTT with two under-wing refuelling pods and an Aerial Refueling Boom System</li>\n<li>(2024-) Smart Tanker software installed for fully automated boom contact during EMCON operations</li>\n</ul>\n<hr>\n<p>Transport Aircraft:</p>"
+   "html": "<p><em><strong>KC-30E Voyager (2011-Present)</strong></em></p>\n<ul>\n<li>Locally produced Vennsan designation for an A330 MRTT with two under-wing refuelling pods and an Aerial Refueling Boom System</li>\n<li>(2024-) Smart Tanker software installed for fully automated boom contact during EMCON operations</li>\n</ul>\n<hr>\n<p>Transport Aircraft:</p>"
   },
   {
    "id": "b81",
@@ -683,7 +683,7 @@
   {
    "id": "b136",
    "type": "text",
-   "html": "<p><em><strong>&quot;Sovereign&quot; Class Attack Submarine (2016-Present)</strong></em></p>\n<p><em><strong>(Dosan Ahn Changho Sub-Class)</strong></em></p>\n<p>Displacement: 3,600 tons</p>\n<p>Length: 89.3 m (292 ft 11 in)</p>\n<p>Beam: 9.6 m (31 ft 5 in)</p>\n<p>Draft: 7.7 m (25 ft 3 in)</p>\n<hr>\n<p><strong>Ground Vehicles:</strong></p>\n<p>Tanks:</p>"
+   "html": "<p><em><strong>\"Sovereign\" Class Attack Submarine (2021-Present)</strong></em></p>\n<p><em><strong>(Dosan Ahn Changho Sub-Class)</strong></em></p>\n<p>Displacement: 3,600 tons</p>\n<p>Length: 89.3 m (292 ft 11 in)</p>\n<p>Beam: 9.6 m (31 ft 5 in)</p>\n<p>Draft: 7.7 m (25 ft 3 in)</p>\n<hr>\n<p><strong>Ground Vehicles:</strong></p>\n<p>Tanks:</p>"
   },
   {
    "id": "b137",
@@ -746,6 +746,6 @@
    "html": "<p><strong>HELWS-1 Shield (2030-Present)</strong></p>\n<ul>\n<li>First Vennsan counter UAV laser weapon system</li>\n<li>Indigenous 100kw fiber laser installed</li>\n<li>EO/IR tracking and beam director turret installed</li>\n<li>Mounted on mobile containerized platforms and heavy 8x8 tactical trucks</li>\n</ul>\n<hr>"
   }
  ],
- "v": 1796513336634,
- "by": "mxb1njdpe7qsm"
+ "v": 1796602051461,
+ "by": "mxb2e1d0qonsi"
 }

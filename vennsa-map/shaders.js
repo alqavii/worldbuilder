@@ -132,50 +132,50 @@ const vec3 CONT_C[6]=vec3[6](vec3(.74,.20,.18),vec3(.16,.38,.62),vec3(.14,.48,.4
 
 /* Mid-zoom urban mosaic (keeps street grids & rooftop blocks visible when zoomed out past individual-building LOD) */
 vec3 midZoomCityTex(int z,vec2 q,vec2 p,float pxm,float D){
-  vec2 bp=(z==0||z==11)?vec2(78.,92.):z==1?vec2(68.,82.):z==2?vec2(94.,114.):z==3?vec2(126.,98.):z==4?vec2(114.,122.):(z==6||z==7)?vec2(146.,108.):z==8?vec2(132.,112.):z==5?vec2(180.,90.):vec2(118.,94.);
+  vec2 bp=(z==0||z==11)?vec2(78.,92.):z==1?vec2(68.,82.):z==2?vec2(94.,114.):z==3?vec2(126.,98.):z==4?vec2(114.,122.):(z==6||z==7)?vec2(146.,108.):z==8?vec2(132.,112.):z==5?vec2(160.,84.):vec2(118.,94.);
   vec2 bi=floor(q/bp),bl=q-bi*bp;
   float stD=min(min(bl.x,bp.x-bl.x),min(bl.y,bp.y-bl.y));
-  float gridFade=1.-smoothstep(220.,620.,pxm);
-  float rdW=z==1?7.:z==5?8.:12.;
+  float gridFade=1.-smoothstep(240.,660.,pxm);
+  float rdW=z==1?5.5:z==5?6.5:8.5;
   float rd=cv(stD-rdW*.5,max(pxm*.45,1.))*gridFade;
-  vec2 lotSz=z==5?vec2(26.,24.):(z==6||z==7)?vec2(48.,36.):(z==0||z==11)?vec2(32.,32.):vec2(30.,28.);
+  vec2 lotSz=z==5?vec2(20.,19.):(z==6||z==7)?vec2(42.,32.):(z==0||z==11)?vec2(26.,26.):vec2(24.,22.);
   ivec2 lid=ivec2(floor(q/lotSz))+ivec2(z*23,7);
   float lh=h21(lid),lh2=h21(lid+ivec2(13,29));
   vec2 lf=fract(q/lotSz)-.5;
-  float bld=step(abs(lf.x),.36)*step(abs(lf.y),.36);
   vec3 ground,roof;
+  float bld;
   if(z==0||z==11){
     ground=vec3(.24,.26,.30);
     roof=z==11?RF_FIN[int(lh*6.)%6]:RF_CBD[int(lh*6.)%6];
-    bld=step(abs(lf.x),.40)*step(abs(lf.y),.40)*step(.12,lh);
+    bld=step(abs(lf.x),.44)*step(abs(lf.y),.44)*step(.04,lh);
   }else if(z==1){
     ground=vec3(.44,.41,.38);
     roof=RF_HIS[int(lh*5.)%5];
-    bld=step(abs(lf.x),.42)*step(abs(lf.y),.42)*step(.08,lh);
+    bld=step(abs(lf.x),.45)*step(abs(lf.y),.45)*step(.04,lh);
   }else if(z==3){
     ground=vec3(.26,.27,.29);
-    roof=mix(vec3(.72,.71,.69),vec3(.58,.64,.70),lh2);
-    bld=step(abs(lf.x),.38)*step(abs(lf.y),.30)*step(.48,lh);
+    roof=mix(vec3(.74,.73,.70),vec3(.56,.64,.70),lh2);
+    bld=step(abs(lf.x),.43)*step(abs(lf.y),.38)*step(.18,lh);
   }else if(z==5){
     ground=mix(vec3(.27,.35,.19),vec3(.35,.38,.22),vn(p*2.5));
     roof=sroof(lh,.5);
-    bld=step(abs(lf.x),.28)*step(abs(lf.y),.26)*step(.24,lh)*clamp(D*1.1+.25,0.,1.);
+    bld=step(abs(lf.x),.36)*step(abs(lf.y),.34)*step(.10,lh)*clamp(D*1.1+.35,0.,1.);
   }else if(z==6||z==9){
     ground=vec3(.45,.44,.42);
-    roof=mix(vec3(.65,.66,.68),vec3(.78,.77,.75),lh);
-    bld=step(abs(lf.x),.40)*step(abs(lf.y),.38)*step(.22,lh);
+    roof=mix(vec3(.62,.64,.66),vec3(.78,.77,.75),lh);
+    bld=step(abs(lf.x),.44)*step(abs(lf.y),.42)*step(.10,lh);
   }else if(z==7){
     ground=vec3(.52,.52,.50);
     roof=lh<.70?CONT_C[int(lh2*6.)%6]:vec3(.62,.63,.65);
-    bld=step(abs(lf.x),.38)*step(abs(lf.y),.34)*step(.20,lh);
+    bld=step(abs(lf.x),.42)*step(abs(lf.y),.38)*step(.10,lh);
   }else if(z==8){
     ground=mix(vec3(.30,.39,.22),vec3(.56,.54,.50),step(.55,lh2));
-    roof=mix(vec3(.74,.71,.66),vec3(.64,.36,.28),step(.55,lh));
-    bld=step(abs(lf.x),.34)*step(abs(lf.y),.30)*step(.45,lh);
+    roof=mix(vec3(.76,.73,.68),vec3(.66,.40,.32),step(.50,lh));
+    bld=step(abs(lf.x),.42)*step(abs(lf.y),.38)*step(.18,lh);
   }else{
     ground=vec3(.38,.38,.36);
     roof=z==4?mix(vec3(.62,.65,.68),vec3(.44,.47,.50),lh):sroof(lh,.5);
-    bld=step(abs(lf.x),.36)*step(abs(lf.y),.34)*step(.16,lh);
+    bld=step(abs(lf.x),.43)*step(abs(lf.y),.41)*step(.06,lh);
   }
   vec3 mosaic=mix(ground,roof*(.90+.18*lh2),bld*gridFade);
   mosaic=mix(mosaic,vec3(.27,.28,.30),rd*.82);
@@ -210,10 +210,10 @@ vec3 cityZoneTex(int z,vec2 p,float pc,float D,vec2 sunXY){
 
   /* Residential / Suburbs (z==5): full cute classic suburbDetail + strip malls + boulevards */
   if(z==5){
-    float era=nbB,can=clamp(mix(.08,.48,nbA)*(1.2-D*.6),0.,.58),vac=mix(.06,.16,1.-D);
+    float era=nbB,can=clamp(mix(.08,.42,nbA)*(1.2-D*.6),0.,.52),vac=mix(.02,.06,1.-D);
     vec3 lawn=mix(vec3(.30,.37,.20),vec3(.41,.41,.27),smoothstep(.45,.95,nbC));
     ivec2 nid=ivec2(floor(qa/900.));bool sw=h21(nid+ivec2(7,7))>.5;
-    vec2 spitch=vec2(mix(165.,290.,h21(nid+ivec2(2,9))),mix(80.,96.,h21(nid+ivec2(6,1))));
+    vec2 spitch=vec2(mix(135.,210.,h21(nid+ivec2(2,9))),mix(66.,80.,h21(nid+ivec2(6,1))));
     vec2 ql=sw?q.yx:q,Ll=sw?Lq.yx:Lq;
     vec3 avg=midZoomCityTex(5,q,p,pxm,D);
     float wD=1.-smoothstep(52.,118.,pxm);vec3 c=avg;
@@ -239,7 +239,7 @@ vec3 cityZoneTex(int z,vec2 p,float pc,float D,vec2 sunXY){
   if(wD<=.005)return avgCol;
 
   vec2 bp=(z==0||z==11)?vec2(78.,92.):z==1?vec2(68.,82.):z==2?vec2(94.,114.):z==3?vec2(126.,98.):z==4?vec2(114.,122.):(z==6||z==7)?vec2(146.,108.):z==8?vec2(132.,112.):vec2(118.,94.);
-  float sw=(z==0||z==11)?14.5:z==1?9.:z==2?12.5:z==3?14.:z==4?13.5:15.;
+  float sw=(z==0||z==11)?10.5:z==1?7.:z==2?9.5:z==3?11.:z==4?10.:11.5;
   vec2 bi=floor(q/bp),bl=q-bi*bp;
   float stD=min(min(bl.x,bp.x-bl.x),min(bl.y,bp.y-bl.y));
   float stC=cv(stD-sw*.5,pxm),swkC=cv(stD-(sw*.5+2.1),pxm)*(1.-stC);
@@ -291,16 +291,17 @@ vec3 cityZoneTex(int z,vec2 p,float pc,float D,vec2 sunXY){
       blkGround=mix(conc,vec3(.60,.61,.63),cv(boxD(inner,L*.5,L*.36),pxm));
     }
   }else if(z==3){
-    /* Commercial / Retail: striped parking lots + bright retail pads */
+    /* Commercial / Retail: dense retail strips + outparcel pads + striped parking */
     vec3 lot=vec3(.28,.29,.31)*(.94+.08*vn(P*.3));
     float stall=step(.72,fract(inner.x/5.5))*step(.15,fract(inner.y/12.))*step(fract(inner.y/12.),.85)*(1.-smoothstep(1.,3.5,pxm));
     lot=mix(lot,vec3(.74,.74,.72),stall*.35);
-    vec2 rCtr=vec2(L.x*.5,L.y*(bh<.5?.34:.66)),rHs=vec2(L.x*.38,L.y*.22);
-    float rc=cv(stD<sw*.5?1e3:boxD(inner,rCtr,rHs),pxm);
+    vec2 rCtr=vec2(L.x*.5,L.y*(bh<.5?.28:.72)),rHs=vec2(L.x*.44,L.y*.22);
+    vec2 r2Ctr=vec2(L.x*(bh<.5?.28:.72),L.y*(bh<.5?.76:.24)),r2Hs=vec2(L.x*.20,L.y*.16);
+    float rc=max(cv(stD<sw*.5?1e3:boxD(inner,rCtr,rHs),pxm),cv(stD<sw*.5?1e3:boxD(inner,r2Ctr,r2Hs),pxm));
     lot*=1.-.38*cv(boxD(inner-Lq*4.5,rCtr,rHs),pxm)*(1.-rc);
     vec3 rCol=mix(vec3(.75,.74,.72),vec3(.63,.65,.67),fract(bh*17.));
     rCol=mix(rCol,vec3(.52,.64,.74),step(.84,fract((inner.x-rCtr.x)/12.))*(1.-smoothstep(1.,3.5,pxm))*.4);
-    blkGround=mix(lot,rCol,rc);crD=.12*(1.-rc);
+    blkGround=mix(lot,rCol,rc);crD=.10*(1.-rc);
   }else if(z==8){
     /* Civic / Campus: paved quads, manicured greens & multi-wing institutional halls */
     vec3 quad=mix(vec3(.32,.40,.23),vec3(.58,.56,.52),step(.78,fract(inner.x/18.))*.6);
@@ -316,11 +317,11 @@ vec3 cityZoneTex(int z,vec2 p,float pc,float D,vec2 sunXY){
     if(bh<(z==11?.02:z==0?.04:.09)){
       blkGround=vec3(.29,.38,.21)*(.92+.12*vn(P*.2));crD=.42;
     }else{
-      float nx=z==11?3.:z==4?3.:z==0?2.:3.,ny=z==11?3.:z==4?3.:2.;
+      float nx=z==11?3.:z==4?3.:z==0?3.:3.,ny=z==11?3.:z==4?3.:3.;
       vec2 ls=vec2(L.x/nx,L.y/ny),li=floor(clamp(inner,vec2(0.),L-.01)/ls),lp=inner-li*ls;
       ivec2 lid=bid*ivec2(4,4)+ivec2(li);
       float lh=h21(lid+ivec2(13,71)),lh2=h21(lid+ivec2(5,9));
-      float mar=z==11?1.0:z==0?1.3:2.4;vec2 bHs=max(vec2(3.5),ls*.5-mar);
+      float mar=z==11?0.7:z==0?0.8:1.2;vec2 bHs=max(vec2(3.5),ls*.5-mar);
       float dB=stD<sw*.5?1e3:boxD(lp,ls*.5,bHs),rc=cv(dB,pxm);
       float shLen=z==11?(14.+lh*26.):z==0?(10.+lh*20.):(3.+lh*6.);
       vec3 lot=mix(vec3(.38,.39,.40),vec3(.48,.48,.46),fract(lh*7.))*(1.-.46*cv(boxD(lp-Lq*shLen,ls*.5,bHs),pxm)*(1.-rc));
@@ -1492,7 +1493,7 @@ void main(){
   }
   if(k==12){
     /* Pitched / gabled roof house & rowhouse (randomized ridge orientation & shingle weathering) */
-    float lod=1.-smoothstep(.10,.24,pc);
+    float lod=1.-smoothstep(.20,.48,pc);
     if(lod<.02)discard;
     if(uViewMode>.5){vec3 col=vec3(.87,.85,.82);float a=vCol.a*lod;o=vec4(col*a,a);return;}
     float ax=pSeed>.5?vUV.x:vUV.y;
@@ -1801,7 +1802,7 @@ void main(){
   }
   if(k==64){
     /* Rowhouse / Townhouse / Brownstone strip */
-    float lod=1.-smoothstep(.12,.28,pc);
+    float lod=1.-smoothstep(.24,.55,pc);
     if(lod<.02)discard;
     if(uViewMode>.5){vec3 col=vec3(.87,.84,.80);o=vec4(col*lod,lod);return;}
     float nU=3.+floor(pSeed*3.);
@@ -1844,7 +1845,7 @@ void main(){
     float a=vCol.a*lod*.92;o=vec4(col*a,a);return;
   }
   /* building shadow (1) or mid-rise apartment/office building (2) */
-  float lod=1.-smoothstep(.16,.42,pc);
+  float lod=1.-smoothstep(.28,.65,pc);
   if(lod<.02)discard;
   if(k==1){
     if(uViewMode>.5&&uViewMode<1.5||uViewMode>2.5)discard;

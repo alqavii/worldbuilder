@@ -557,7 +557,7 @@
   }
 
   function runProceduralBuildings(roads, polyBoxes, distBoxes, cities, land, W, H, opts) {
-    const { skipBaked = false, onlyCityId = null, nearCity = null, maxDist = 1e9, maxCount = 60000, onEmit } = opts;
+    const { skipBaked = false, onlyCityId = null, nearCity = null, maxDist = 1e9, maxCount = 95000, onEmit } = opts;
     const bakedIds = new Set();
     if (skipBaked && cities) for (const c of cities) if (c.bakedBuildings) bakedIds.add(c.id);
 
@@ -674,7 +674,7 @@
         const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy);
         if (len < 0.020) continue;
         const ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
-        const step = R.kind === 'local' ? 0.022 : 0.030;
+        const step = R.kind === 'local' ? 0.015 : 0.022;
         const nSteps = Math.max(1, Math.floor(len / step));
         for (let s = 0; s < nSteps && count < maxCount; s++) {
           const t = (s + 0.5) / nSteps, px = ax + dx * t, py = ay + dy * t;
@@ -703,8 +703,8 @@
             const zone = zoneAt(px + nx * side * 0.03 + (h4 - 0.5) * 0.42, py + ny * side * 0.03 + (h3 - 0.5) * 0.42, fallbackZone);
             if (zone === 'airport') continue;
 
-            if (zone === 'residential' && h1 < (frontArt ? 0.25 : 0.14)) continue;
-            if (zone !== 'residential' && h1 < 0.06) continue;
+            if (zone === 'residential' && h1 < (frontArt ? 0.14 : 0.07)) continue;
+            if (zone !== 'residential' && h1 < 0.02) continue;
 
             const railZone = zone === 'midrise' || zone === 'commercial' || zone === 'industrial' || zone === 'transit' || zone === 'port';
             const isInd = zone === 'industrial' || zone === 'transit' || zone === 'port' || (nearRail && h2 < 0.45 && railZone);
@@ -721,13 +721,13 @@
               return !isOcc(cx, cy, rad) && clearOfRoadsAndPolys(cx, cy, rad);
             };
 
-            if (isCBD && h2 > 0.22) {
+            if (isCBD && h2 > 0.10) {
               /* 1. Downtown Mix: Skyscraper, Modern Stepped Office, Hotel, or Parking Garage */
-              const pw = 0.011 + h1 * 0.010, ph = 0.010 + h3 * 0.009;
-              const off = rhw + ph + 0.004;
+              const pw = 0.012 + h1 * 0.011, ph = 0.011 + h3 * 0.010;
+              const off = rhw + ph + 0.003;
               const cx = px + nx * side * off, cy = py + ny * side * off;
-              if (!chk(cx, cy, Math.min(pw, ph) * 0.85)) continue;
-              markOcc(cx, cy, Math.max(pw, ph) * 0.72);
+              if (!chk(cx, cy, Math.min(pw, ph) * 0.72)) continue;
+              markOcc(cx, cy, Math.max(pw, ph) * 0.54);
               const rr = 0.28 + h3 * 0.24;
               if (h4 < 0.12) {
                 onEmit(cx, cy, ux, uy, nx, ny, pw * 0.95, ph * 0.95, 0.005, 0.56, 0.56, 0.54, 62); /* parking_garage */
@@ -746,11 +746,11 @@
               }
             } else if (isInd) {
               /* 2. Industrial Mix: Warehouse, Sawtooth Factory, Power Plant, or Silo Cluster */
-              const wh = 0.012 + h1 * 0.012, ww = 0.018 + h3 * 0.018;
-              const off = rhw + wh + 0.005;
+              const wh = 0.013 + h1 * 0.012, ww = 0.019 + h3 * 0.018;
+              const off = rhw + wh + 0.004;
               const cx = px + nx * side * off, cy = py + ny * side * off;
-              if (!chk(cx, cy, Math.min(ww, wh) * 0.85)) continue;
-              markOcc(cx, cy, Math.max(ww, wh) * 0.72);
+              if (!chk(cx, cy, Math.min(ww, wh) * 0.72)) continue;
+              markOcc(cx, cy, Math.max(ww, wh) * 0.56);
               if (h2 > 0.80) {
                 for (let sk = -1; sk <= 1; sk += 2) {
                   onEmit(cx + ux * sk * 0.008, cy + uy * sk * 0.008, ux, uy, nx, ny, 0.006, 0.006, 0.004, 0.80, 0.81, 0.82, 18);
@@ -768,26 +768,26 @@
                 onEmit(cx, cy, ux, uy, nx, ny, ww, wh, 0.005, g, g + 0.01, g + 0.02, 14);
                 count++;
               }
-            } else if (isComm && h3 > 0.42) {
+            } else if (isComm && h3 > 0.16) {
               /* 3. Commercial Retail / Supermarket / Mall behind Surface Parking */
-              const rw = 0.014 + h1 * 0.012, rh = 0.008 + h2 * 0.005;
-              const parkOff = rhw + 0.006 + 0.003;
-              const bldOff = rhw + 0.012 + rh + 0.004;
+              const rw = 0.015 + h1 * 0.012, rh = 0.009 + h2 * 0.006;
+              const parkOff = rhw + 0.005 + 0.002;
+              const bldOff = rhw + 0.011 + rh + 0.003;
               const pcx = px + nx * side * parkOff, pcy = py + ny * side * parkOff;
               const cx = px + nx * side * bldOff, cy = py + ny * side * bldOff;
-              if (!chk(cx, cy, Math.min(rw, rh) * 0.8)) continue;
-              markOcc(cx, cy, Math.max(rw, rh) * 0.68);
+              if (!chk(cx, cy, Math.min(rw, rh) * 0.70)) continue;
+              markOcc(cx, cy, Math.max(rw, rh) * 0.55);
               onEmit(pcx, pcy, ux, uy, nx, ny, rw * 0.95, 0.0055, 0, 0.26, 0.27, 0.29, 16);
               const kind = h4 > 0.5 ? 63 : 15; /* supermarket or mall */
               onEmit(cx, cy, ux, uy, nx, ny, rw, rh, 0.004, 0.72 + h1 * 0.1, 0.71 + h1 * 0.1, 0.69 + h1 * 0.1, kind);
               count += 2;
-            } else if ((isHis || zone === 'midrise' || isAsian || (zone === 'residential' && urbanPeak > 0.25 && h2 > 0.62)) && h2 > 0.30) {
+            } else if ((isHis || zone === 'midrise' || isAsian || (zone === 'residential' && urbanPeak > 0.25 && h2 > 0.55)) && h2 > 0.14) {
               /* 4. Courtyard Block / Cathedral / Midrise Slab */
-              const bw = 0.009 + h1 * 0.008, bh = 0.008 + h3 * 0.007;
-              const off = rhw + bh + 0.004;
+              const bw = 0.010 + h1 * 0.009, bh = 0.009 + h3 * 0.008;
+              const off = rhw + bh + 0.003;
               const cx = px + nx * side * off, cy = py + ny * side * off;
-              if (!chk(cx, cy, Math.min(bw, bh) * 0.85)) continue;
-              markOcc(cx, cy, Math.max(bw, bh) * 0.72);
+              if (!chk(cx, cy, Math.min(bw, bh) * 0.72)) continue;
+              markOcc(cx, cy, Math.max(bw, bh) * 0.56);
               const rCol = isHis ? [0.67, 0.36, 0.27] : isAsian ? [0.64, 0.67, 0.70] : [0.54 + h3 * 0.16, 0.51 + h3 * 0.14, 0.47 + h3 * 0.12];
               if (isHis && h4 < 0.08) {
                 onEmit(cx, cy, ux, uy, nx, ny, bw * 1.1, bh * 0.9, 0.007, 0.68, 0.64, 0.58, 58); /* church */
@@ -801,11 +801,11 @@
               }
             } else if (isCivic) {
               /* 5. Civic / Campus Mix: Civic Hall, Hospital, School, Fire/Police, or Terminal */
-              const bw = 0.013 + h1 * 0.008, bh = 0.008 + h2 * 0.005;
-              const off = rhw + bh + 0.006;
+              const bw = 0.014 + h1 * 0.009, bh = 0.009 + h2 * 0.006;
+              const off = rhw + bh + 0.004;
               const cx = px + nx * side * off, cy = py + ny * side * off;
-              if (!chk(cx, cy, Math.min(bw, bh) * 0.85)) continue;
-              markOcc(cx, cy, Math.max(bw, bh) * 0.72);
+              if (!chk(cx, cy, Math.min(bw, bh) * 0.72)) continue;
+              markOcc(cx, cy, Math.max(bw, bh) * 0.56);
               if (h4 < 0.22) onEmit(cx, cy, ux, uy, nx, ny, bw * 1.15, bh * 1.05, 0.007, 0.84, 0.85, 0.86, 56); /* hospital */
               else if (h4 < 0.52) onEmit(cx, cy, ux, uy, nx, ny, bw * 1.15, bh * 1.05, 0.005, 0.66, 0.48, 0.40, 57); /* school */
               else if (h4 < 0.66) onEmit(cx, cy, ux, uy, nx, ny, bw * 0.75, bh * 0.85, 0.004, 0.68, 0.66, 0.64, 66); /* fire_police */
@@ -823,17 +823,25 @@
               count++;
             } else {
               /* 7. Small Detached Pitched-Roof Single-Family House (or occasional neighborhood school/church) */
-              const hw = 0.0040 + h1 * 0.0020, hh = 0.0046 + h3 * 0.0022;
-              const off = rhw + hh + 0.004 + h2 * 0.0025;
+              const hw = 0.0045 + h1 * 0.0022, hh = 0.0050 + h3 * 0.0024;
+              const off = rhw + hh + 0.003 + h2 * 0.0020;
               const cx = px + nx * side * off, cy = py + ny * side * off;
-              if (!chk(cx, cy, Math.min(hw, hh) * 0.85)) continue;
-              markOcc(cx, cy, Math.max(hw, hh) * 0.9);
-              const rTone = h2 < 0.25 ? [0.55, 0.37, 0.30] : h2 < 0.50 ? [0.38, 0.39, 0.41] : h2 < 0.75 ? [0.58, 0.52, 0.44] : [0.46, 0.41, 0.36];
-              onEmit(cx, cy, ux, uy, nx, ny, hw, hh, 0.0024, rTone[0], rTone[1], rTone[2], 12);
-              if (h3 > 0.72) {
-                onEmit(cx + ux * hw * 0.75 - nx * side * hh * 0.45, cy + uy * hw * 0.75 - ny * side * hh * 0.45, ux, uy, nx, ny, hw * 0.45, hh * 0.45, 0.0018, rTone[0] * 0.92, rTone[1] * 0.92, rTone[2] * 0.92, 12);
+              if (!chk(cx, cy, Math.min(hw, hh) * 0.70)) continue;
+              markOcc(cx, cy, Math.max(hw, hh) * 0.62);
+              if (h4 < 0.03) {
+                onEmit(cx, cy, ux, uy, nx, ny, hw * 1.4, hh * 1.2, 0.004, 0.68, 0.64, 0.58, 58); /* neighborhood church */
+                count++;
+              } else if (h4 > 0.97) {
+                onEmit(cx, cy, ux, uy, nx, ny, hw * 1.6, hh * 1.3, 0.004, 0.66, 0.48, 0.40, 57); /* neighborhood school */
+                count++;
+              } else {
+                const rTone = h2 < 0.25 ? [0.55, 0.37, 0.30] : h2 < 0.50 ? [0.38, 0.39, 0.41] : h2 < 0.75 ? [0.58, 0.52, 0.44] : [0.46, 0.41, 0.36];
+                onEmit(cx, cy, ux, uy, nx, ny, hw, hh, 0.0024, rTone[0], rTone[1], rTone[2], 12);
+                if (h3 > 0.72) {
+                  onEmit(cx + ux * hw * 0.75 - nx * side * hh * 0.45, cy + uy * hw * 0.75 - ny * side * hh * 0.45, ux, uy, nx, ny, hw * 0.45, hh * 0.45, 0.0018, rTone[0] * 0.92, rTone[1] * 0.92, rTone[2] * 0.92, 12);
+                }
+                count++;
               }
-              count++;
             }
           }
         }

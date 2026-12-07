@@ -62,6 +62,8 @@
   let activeProv=0, activeTerr=1, gradTerr2=3, gradMode='linear', gradTarget='biome', gradBand=45, gradE0=128, gradE1=230, scatterDens=0.65;
   let lineKind='river', riverMode='draw', roadKind='arterial', roadMode='poly', roadSnap=true;
   let polyMode='park', distStyle='midrise', infraType='airport_intl', infraRot='auto';
+  let parkMode='stamp', parkPreset='city_park', parkStyle='park', parkSize='medium', parkRot='auto';
+  let bldMode='stamp', bldType='house', bldSize='medium', bldRot='auto';
   let coastMode='add';
   let cityKind='city', cityMode='place', cityStyle='grid', citySize='city', labelStyle='region';
   let pending=null, sel=null, selVi=-1, openProv=0;
@@ -1930,7 +1932,24 @@
     else if (tool === 'coast') h = `<b>Coastline</b> <span class="seg" id="cmod"><button data-k="add" class="${coastMode==='add'?'on':''}">Add Land</button><button data-k="carve" class="${coastMode==='carve'?'on':''}">Carve Sea</button></span> ${size} Vector outline updates on release`;
     else if (tool === 'line') h = `<b>River</b> <span class="seg" id="rmd"><button data-k="draw" class="${riverMode==='draw'?'on':''}">Draw</button><button data-k="auto" class="${riverMode==='auto'?'on':''}">Auto-flow downhill</button></span> ${riverMode === 'auto' ? 'Click high ground to trace river to sea' : 'Drag from source toward sea'}`;
     else if (tool === 'road') h = `<b>Street / Road</b> <select id="rkd">${Object.entries(VMStreets.ROAD_CLASSES).map(([k,v])=>`<option value="${k}" ${k===roadKind?'selected':''}>${v.label}</option>`).join('')}</select> <span class="seg" id="rdm"><button data-k="poly" class="${roadMode==='poly'?'on':''}">Polyline</button><button data-k="free" class="${roadMode==='free'?'on':''}">Freehand</button></span> <label class="ck" style="min-height:0"><input type="checkbox" id="rsnp" ${roadSnap?'checked':''}> Snap</label>`;
-    else if (tool === 'poly') h = `<b>Zone &amp; Infra</b> <span class="seg" id="pmd"><button data-k="park" class="${polyMode==='park'?'on':''}">Park / Plaza</button><button data-k="district" class="${polyMode==='district'?'on':''}">Urban District</button><button data-k="infra" class="${polyMode==='infra'?'on':''}">Infrastructure</button></span> ${polyMode==='district'?`<select id="dsty">${Object.entries(VMStreets.DISTRICT_ZONES).map(([k,v])=>`<option value="${k}" ${k===distStyle?'selected':''}>${v.label}</option>`).join('')}</select>`:''} ${polyMode==='infra'?`<select id="ityp">${Object.entries(VMStreets.INFRA_TYPES).map(([k,v])=>`<option value="${k}" ${k===infraType?'selected':''}>${v.label}</option>`).join('')}</select> <label>Rot <select id="irot"><option value="auto" ${infraRot==='auto'?'selected':''}>Auto</option>${[0,30,45,60,90,120,135,150].map(a=>`<option value="${a}" ${String(infraRot)===String(a)?'selected':''}>${a}°</option>`).join('')}</select></label>`:''} ${polyMode==='infra'?'Click map to place facility':'Click corners, double-click/Enter to close'}`;
+    else if (tool === 'poly') {
+      const rots = `<option value="auto" ${ (polyMode==='park'?parkRot:polyMode==='building'?bldRot:infraRot)==='auto'?'selected':''}>Auto</option>${[0,15,30,45,60,75,90,105,120,135,150,165].map(a=>`<option value="${a}" ${String(polyMode==='park'?parkRot:polyMode==='building'?bldRot:infraRot)===String(a)?'selected':''}>${a}°</option>`).join('')}`;
+      const szOpts = cur => ['small','medium','large'].map(s=>`<option value="${s}" ${s===cur?'selected':''}>${s[0].toUpperCase()+s.slice(1)}</option>`).join('');
+      h = `<b>Zone &amp; Infra</b> <span class="seg" id="pmd"><button data-k="park" class="${polyMode==='park'?'on':''}">Park / Plaza</button><button data-k="building" class="${polyMode==='building'?'on':''}">Building</button><button data-k="district" class="${polyMode==='district'?'on':''}">Urban District</button><button data-k="infra" class="${polyMode==='infra'?'on':''}">Infrastructure</button></span> `;
+      if (polyMode === 'park') {
+        h += `<span class="seg" id="pkm"><button data-k="stamp" class="${parkMode==='stamp'?'on':''}">Place Preset</button><button data-k="draw" class="${parkMode==='draw'?'on':''}">Draw Polygon</button></span> `;
+        if (parkMode === 'stamp') h += `<select id="pkpre">${Object.entries(VMStreets.PARK_TYPES).map(([k,v])=>`<option value="${k}" ${k===parkPreset?'selected':''}>${v.label}</option>`).join('')}</select> <select id="pksz">${szOpts(parkSize)}</select> <label>Rot <select id="pkrot">${rots}</select></label> Click map to place park`;
+        else h += `<select id="pksty">${Object.entries(VMStreets.PARK_STYLES).map(([k,v])=>`<option value="${k}" ${k===parkStyle?'selected':''}>${v.label}</option>`).join('')}</select> Click corners, double-click/Enter to close`;
+      } else if (polyMode === 'building') {
+        h += `<span class="seg" id="bm2"><button data-k="stamp" class="${bldMode==='stamp'?'on':''}">Place Building</button><button data-k="draw" class="${bldMode==='draw'?'on':''}">Draw Footprint</button></span> <select id="btyp">${Object.entries(VMStreets.BUILDING_TYPES).map(([k,v])=>`<option value="${k}" ${k===bldType?'selected':''}>${v.label}</option>`).join('')}</select> `;
+        if (bldMode === 'stamp') h += `<select id="bsz2">${szOpts(bldSize)}</select> <label>Rot <select id="brot">${rots}</select></label> Click map to place building`;
+        else h += `Click corners, double-click/Enter to close`;
+      } else if (polyMode === 'district') {
+        h += `<select id="dsty">${Object.entries(VMStreets.DISTRICT_ZONES).map(([k,v])=>`<option value="${k}" ${k===distStyle?'selected':''}>${v.label}</option>`).join('')}</select> Click corners, double-click/Enter to close`;
+      } else {
+        h += `<select id="ityp">${Object.entries(VMStreets.INFRA_TYPES).map(([k,v])=>`<option value="${k}" ${k===infraType?'selected':''}>${v.label}</option>`).join('')}</select> <label>Rot <select id="irot">${rots}</select></label> Click map to place facility`;
+      }
+    }
     else if (tool === 'city') h = pending ? `<b>Place</b> Click the map to place <span class="chipc">${esc(pending[0])}</span>` : `<b>City</b> <span class="seg" id="cmd"><button data-k="place" class="${cityMode==='place'?'on':''}">Marker</button><button data-k="grow" class="${cityMode==='grow'?'on':''}">Place & Grow Streets</button></span> <select id="ck">${Object.entries(CK).map(([k,v])=>`<option value="${k}" ${k===cityKind?'selected':''}>${v[0]}</option>`).join('')}</select> ${cityMode==='grow'?`<select id="cst">${CITY_STYLES.map(([k,n])=>`<option value="${k}" ${k===cityStyle?'selected':''}>${n}</option>`).join('')}</select>`:''}`;
     else if (tool === 'label') h = `<b>Label</b> <span class="seg" id="ls">${Object.entries(LS).map(([k,v])=>`<button data-k="${k}" class="${k===labelStyle?'on':''}">${v}</button>`).join('')}</span> Click to add text`;
     else if (tool === 'select') h = `<b>Select</b> Drag vertices, click `+` midpoints to add nodes, Alt/Right-click vertex to delete.`;
@@ -1960,6 +1979,15 @@
     const rdm = $('#rdm'); if (rdm) rdm.onclick = e => { const b = e.target.closest('button'); if (b) { roadMode = b.dataset.k; roadDraw = null; opts(); ask(); } };
     const rsnp = $('#rsnp'); if (rsnp) rsnp.onchange = e => { roadSnap = e.target.checked; };
     const pmd = $('#pmd'); if (pmd) pmd.onclick = e => { const b = e.target.closest('button'); if (b) { polyMode = b.dataset.k; polyDraw = null; opts(); ask(); } };
+    const pkm = $('#pkm'); if (pkm) pkm.onclick = e => { const b = e.target.closest('button'); if (b) { parkMode = b.dataset.k; polyDraw = null; opts(); ask(); } };
+    const pkpre = $('#pkpre'); if (pkpre) pkpre.onchange = e => { parkPreset = e.target.value; const pt = VMStreets.PARK_TYPES[parkPreset]; if (pt && pt.defaultSize) { parkSize = pt.defaultSize; opts(); } };
+    const pksz = $('#pksz'); if (pksz) pksz.onchange = e => { parkSize = e.target.value; };
+    const pkrot = $('#pkrot'); if (pkrot) pkrot.onchange = e => { parkRot = e.target.value; };
+    const pksty = $('#pksty'); if (pksty) pksty.onchange = e => { parkStyle = e.target.value; };
+    const bm2 = $('#bm2'); if (bm2) bm2.onclick = e => { const b = e.target.closest('button'); if (b) { bldMode = b.dataset.k; polyDraw = null; opts(); ask(); } };
+    const btyp = $('#btyp'); if (btyp) btyp.onchange = e => { bldType = e.target.value; };
+    const bsz2 = $('#bsz2'); if (bsz2) bsz2.onchange = e => { bldSize = e.target.value; };
+    const brot = $('#brot'); if (brot) brot.onchange = e => { bldRot = e.target.value; };
     const dsty = $('#dsty'); if (dsty) dsty.onchange = e => { distStyle = e.target.value; };
     const ityp = $('#ityp'); if (ityp) ityp.onchange = e => { infraType = e.target.value; };
     const irot = $('#irot'); if (irot) irot.onchange = e => { infraRot = e.target.value; };
@@ -2047,13 +2075,19 @@
       const it = findSel();
       if (it) {
         const [t, o] = it;
-        h += `<div class="card"><b>${t==='city'?'Selected place':t==='label'?'Selected label':t==='road'?'Selected road':t==='park'?'Selected park/feature':t==='district'?'Selected district':t==='infra'?'Selected infrastructure':'Selected river'}</b>`;
-        if (t === 'city') h += `<label class="f">Name<input id="sn" value="${esc(o.name)}"></label><label class="f">Type<select id="sk">${Object.entries(CK).map(([k,v])=>`<option value="${k}" ${k===o.kind?'selected':''}>${v[0]}</option>`).join('')}</select></label><label class="f">Urban style<select id="scsSel">${CITY_STYLES.map(([k,n])=>`<option value="${k}" ${k===(o.style||'grid')?'selected':''}>${n}</option>`).join('')}</select></label><label class="f">Notes<textarea id="so">${esc(o.notes)}</textarea></label><div class="note" style="margin:0">${geo(o.x, o.y)}</div><div class="row2"><button class="btn pri" id="growHere">Regenerate City</button><button class="btn" id="addAir">+ Airport</button><button class="btn" id="addStn">+ Train Station</button><button class="btn" id="addPrt">+ Port</button><button class="btn warn" id="clrHere">Clear City</button></div>`;
+        h += `<div class="card"><b>${t==='city'?'Selected place':t==='label'?'Selected label':t==='road'?'Selected road':t==='park'?(VMStreets.BUILDING_TYPES[o.kind]?'Selected building':'Selected park/feature'):t==='district'?'Selected district':t==='infra'?'Selected infrastructure':'Selected river'}</b>`;
+        if (t === 'city') h += `<label class="f">Name<input id="sn" value="${esc(o.name)}"></label><label class="f">Type<select id="sk">${Object.entries(CK).map(([k,v])=>`<option value="${k}" ${k===o.kind?'selected':''}>${v[0]}</option>`).join('')}</select></label><label class="f">Urban style<select id="scsSel">${CITY_STYLES.map(([k,n])=>`<option value="${k}" ${k===(o.style||'grid')?'selected':''}>${n}</option>`).join('')}</select></label><label class="f">Notes<textarea id="so">${esc(o.notes)}</textarea></label><div class="note" style="margin:0">${geo(o.x, o.y)}</div><div class="row2"><button class="btn pri" id="growHere">Regenerate City</button><button class="btn" id="unlockBld">${o.bakedBuildings?'Re-lock Buildings':'Edit Buildings'}</button><button class="btn" id="addAir">+ Airport</button><button class="btn" id="addStn">+ Train Station</button><button class="btn" id="addPrt">+ Port</button><button class="btn warn" id="clrHere">Clear City</button></div>`;
         if (t === 'infra') h += `<label class="f">Name<input id="sn" value="${esc(o.name)}"></label><label class="f">Type<select id="isk">${Object.entries(VMStreets.INFRA_TYPES).map(([k,v])=>`<option value="${k}" ${k===o.kind?'selected':''}>${v.label}</option>`).join('')}</select></label>${o.code!==undefined?`<label class="f">Code<input id="icd" value="${esc(o.code||'')}"></label>`:''}<div class="note" style="margin:0">${geo(o.x, o.y)}</div>`;
         if (t === 'label') h += `<label class="f">Text<input id="sn" value="${esc(o.text)}"></label><label class="f">Style<select id="sk">${Object.entries(LS).map(([k,v])=>`<option value="${k}" ${k===o.style?'selected':''}>${v}</option>`).join('')}</select></label><label class="f">Size<input id="sz" type="range" min="8" max="44" value="${o.size}"></label>`;
         if (t === 'line') h += `<label class="f">Name<input id="sn" value="${esc(o.name)}"></label><label class="f">Width at mouth: <span id="szv">${fmt(o.width * KMM * 1000)} m</span><input id="sz" type="range" min="0.15" max="4" step="0.05" value="${o.width}"></label><div class="note" style="margin:0">Length about ${fmt(lineKm(o))} km</div>${selVi>0&&selVi<o.pts.length-1?`<button class="btn" id="splitBtn">Split river at vertex #${selVi}</button>`:''}`;
         if (t === 'road') h += `<label class="f">Name<input id="sn" value="${esc(o.name)}"></label><label class="f">Shield (e.g. V-1)<input id="rsh" value="${esc(o.shield||'')}"></label><label class="f">Class<select id="sk">${Object.entries(VMStreets.ROAD_CLASSES).map(([k,v])=>`<option value="${k}" ${k===o.kind?'selected':''}>${v.label}</option>`).join('')}</select></label><div class="note" style="margin:0">Length about ${fmt(lineKm(o))} km</div>${selVi>0&&selVi<o.pts.length-1?`<button class="btn" id="splitBtn">Split road at vertex #${selVi}</button>`:''}`;
-        if (t === 'park') h += `<label class="f">Name<input id="sn" value="${esc(o.name||'Park')}"></label>`;
+        if (t === 'park') {
+          const allKinds = { ...VMStreets.PARK_STYLES, ...VMStreets.BUILDING_TYPES };
+          if (o.kind && !allKinds[o.kind]) allKinds[o.kind] = { label: o.kind };
+          const rgbHex = c => '#' + c.map(v => Math.max(0, Math.min(255, Math.round(v * 255))).toString(16).padStart(2, '0')).join('');
+          const curCol = o.color ? rgbHex(o.color) : '#5fa878';
+          h += `<label class="f">Name<input id="sn" value="${esc(o.name||'Park')}"></label><label class="f">Type<select id="pkKind">${Object.entries(allKinds).map(([k,v])=>`<option value="${k}" ${k===(o.kind||'park')?'selected':''}>${v.label}</option>`).join('')}</select></label><label class="f">Colour<input type="color" id="pkCol" value="${curCol}"></label>`;
+        }
         if (t === 'district') h += `<label class="f">Name<input id="sn" value="${esc(o.name||'District')}"></label><label class="f">Zone<select id="dSt">${Object.entries(VMStreets.DISTRICT_ZONES).map(([k,v])=>`<option value="${k}" ${k===(o.zone||o.style||'midrise')?'selected':''}>${v.label}</option>`).join('')}</select></label>`;
         h += `<div class="row2" style="margin:0"><button class="btn warn" id="sdel">Delete</button><button class="btn" id="sdone">Done</button></div></div>`;
       }
@@ -2207,6 +2241,7 @@
     if (res.infra) { S.infra = S.infra || []; S.infra.push(...res.infra); }
     if (targetCity) {
       targetCity.style = style; targetCity.radius = res.radius;
+      targetCity.bakedBuildings = false;
       targetCity.subCenters = res.subCenters || [];
       targetCity.cfg = {
         cityPreset: genOpts.cityPreset, cityStyle: style, citySize: size, cityDetail: detail,
@@ -2429,6 +2464,26 @@
       const rsh = $('#rsh'); if (rsh) { rsh.oninput = () => { o.shield = rsh.value; roadLabelsCache = null; ask(); }; rsh.onchange = () => { pushJson(before); before = snap(); panel(); }; }
       const sk = $('#sk'); if (sk) sk.onchange = () => { if (t === 'city') o.kind = sk.value; else if (t === 'label') o.style = sk.value; else if (t === 'road') { o.kind = sk.value; markRoads(); } else o.kind = sk.value; pushJson(before); before = snap(); ask(); panel(); };
       const dSt = $('#dSt'); if (dSt) dSt.onchange = () => { o.zone = dSt.value; o.style = dSt.value; relPoly(o.pts); markRoads(); pushJson(before); before = snap(); };
+      const pkKind = $('#pkKind'); if (pkKind) pkKind.onchange = () => { o.kind = pkKind.value; markRoads(); pushJson(before); before = snap(); panel(); };
+      const pkCol = $('#pkCol'); if (pkCol) {
+        pkCol.oninput = () => { const v = pkCol.value; o.color = [parseInt(v.slice(1,3),16)/255, parseInt(v.slice(3,5),16)/255, parseInt(v.slice(5,7),16)/255]; markRoads(); };
+        pkCol.onchange = () => { pushJson(before); before = snap(); };
+      }
+      const unlockBld = $('#unlockBld'); if (unlockBld) unlockBld.onclick = () => {
+        const b = snap();
+        if (!o.bakedBuildings) {
+          const blds = VMStreets.extractCityBuildings(S.roads, S.parks, S.cities, S.districts, land, W, H, o);
+          S.parks.push(...blds);
+          o.bakedBuildings = true;
+          markRoads(); pushJson(b); panel();
+          toast(`Unlocked ${blds.length} buildings in ${o.name} for individual editing`);
+        } else {
+          S.parks = S.parks.filter(p => !String(p.id || '').startsWith(`cb_${o.id}_`));
+          o.bakedBuildings = false;
+          markRoads(); pushJson(b); panel();
+          toast(`Re-locked procedural buildings for ${o.name}`);
+        }
+      };
       const isk = $('#isk'); if (isk) isk.onchange = () => { o.kind = isk.value; pushJson(before); before = snap(); askO(); panel(); };
       const icd = $('#icd'); if (icd) { icd.oninput = () => { o.code = icd.value; askO(); }; icd.onchange = () => { pushJson(before); before = snap(); panel(); }; }
       const scsSel = $('#scsSel'); if (scsSel) scsSel.onchange = () => { o.style = scsSel.value; relCity(o); markRoads(); pushJson(before); before = snap(); };
@@ -2552,8 +2607,15 @@
     if (polyMode === 'district') {
       const id = 'd' + S.seq++; S.districts.push({id, name:`District ${S.districts.length+1}`, zone:distStyle, style:distStyle, pts:ptsClean});
       sel = {t:'district', id}; relPoly(ptsClean);
+    } else if (polyMode === 'building') {
+      const id = 'pk' + S.seq++;
+      const meta = VMStreets.BUILDING_TYPES[bldType];
+      S.parks.push({id, kind:bldType, name:meta ? meta.label.split(' / ')[0] : 'Building', pts:ptsClean});
+      sel = {t:'park', id};
     } else {
-      const id = 'pk' + S.seq++; S.parks.push({id, kind:'park', name:`Park ${S.parks.length+1}`, pts:ptsClean});
+      const id = 'pk' + S.seq++;
+      const meta = VMStreets.PARK_STYLES[parkStyle];
+      S.parks.push({id, kind:parkStyle || 'park', name:meta ? meta.label.split(' / ')[0] : `Park ${S.parks.length+1}`, pts:ptsClean});
       sel = {t:'park', id};
     }
     polyDraw = null; selVi = -1; markRoads(); pushJson(b); panel();
@@ -2598,6 +2660,28 @@
       askO(); return;
     }
     if (tool === 'poly') {
+      if (polyMode === 'park' && parkMode === 'stamp') {
+        if (!inside || !land[yi * W + xi]) return toast('Click on land to place a park');
+        const b = snap();
+        const ang = parkRot === 'auto' ? 0 : (+parkRot * Math.PI) / 180;
+        const res = VMStreets.generatePark({ cx: mxp, cy: myp, type: parkPreset, size: parkSize, angle: ang, cityName: '', seed: genOpts.seed + S.seq++ });
+        S.parks.push(...res.parks);
+        if (res.parks[0]) sel = { t: 'park', id: res.parks[0].id };
+        markRoads(); pushJson(b); panel();
+        toast(`Placed ${(VMStreets.PARK_TYPES[parkPreset] || {}).label || 'park'}`);
+        return;
+      }
+      if (polyMode === 'building' && bldMode === 'stamp') {
+        if (!inside || !land[yi * W + xi]) return toast('Click on land to place a building');
+        const b = snap();
+        const ang = bldRot === 'auto' ? 0 : (+bldRot * Math.PI) / 180;
+        const bld = VMStreets.generateBuilding({ cx: mxp, cy: myp, kind: bldType, size: bldSize, angle: ang });
+        S.parks.push(bld);
+        sel = { t: 'park', id: bld.id };
+        markRoads(); pushJson(b); panel();
+        toast(`Placed ${(VMStreets.BUILDING_TYPES[bldType] || {}).label || 'building'}`);
+        return;
+      }
       if (polyMode === 'infra') {
         if (!inside) return;
         const b = snap();

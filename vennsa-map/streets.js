@@ -67,15 +67,76 @@
     breakwater: 7, container: 8, marina: 9, dam: 10, plaza: 11,
     house: 12, skyscraper: 13, warehouse: 14, mall: 15, parking: 16, stadium: 17, silo: 18,
     apron: 19, aircraft: 20, hangar: 21, crane: 22, ship_container: 23, bulk: 24, carlot: 25,
-    tower: 26, drydock: 27, boat: 28, ship_tanker: 29, ship_cargo: 30, ship_naval: 31, ship_ferry: 32
+    tower: 26, drydock: 27, boat: 28, ship_tanker: 29, ship_cargo: 30, ship_naval: 31, ship_ferry: 32,
+    park_pond: 33, park_path: 34, sports_field: 35, woodland: 36, botanical: 37,
+    courtyard: 38, civic_hall: 39,
+    hospital: 56, school: 57, church: 58, hotel: 59, factory: 60, power_plant: 61,
+    parking_garage: 62, supermarket: 63, townhouse: 64, modern_office: 65, fire_police: 66, greenhouse: 67,
+    building: 2
   };
+  const KIND_BY_ID = Object.fromEntries(Object.entries(POLY_KIND_MAP).map(([k, v]) => [v, k]));
   /* default fill per feature kind (a polygon without its own colour) */
   const KIND_COLORS = {
-    park: [0.25, 0.42, 0.22], pier: [0.65, 0.64, 0.60], runway: [0.16, 0.17, 0.19], taxiway: [0.30, 0.31, 0.32], apron: [0.50, 0.50, 0.48],
+    park: [0.24, 0.39, 0.20], woodland: [0.16, 0.28, 0.13], botanical: [0.23, 0.42, 0.21],
+    park_pond: [0.16, 0.34, 0.38], park_path: [0.67, 0.63, 0.55], sports_field: [0.22, 0.49, 0.20],
+    plaza: [0.68, 0.65, 0.58], pier: [0.65, 0.64, 0.60], runway: [0.16, 0.17, 0.19], taxiway: [0.30, 0.31, 0.32], apron: [0.50, 0.50, 0.48],
     terminal: [0.68, 0.71, 0.75], mall: [0.74, 0.73, 0.71], warehouse: [0.72, 0.73, 0.75], silo: [0.82, 0.83, 0.84],
     hangar: [0.66, 0.68, 0.70], aircraft: [0.80, 0.16, 0.14], crane: [0.78, 0.22, 0.16], bulk: [0.45, 0.22, 0.15],
     tower: [0.70, 0.72, 0.74], ship_container: [0.16, 0.22, 0.34], ship_tanker: [0.50, 0.14, 0.12],
-    ship_cargo: [0.20, 0.24, 0.20], ship_naval: [0.46, 0.49, 0.52], ship_ferry: [0.90, 0.91, 0.93], boat: [0.92, 0.92, 0.90]
+    ship_cargo: [0.20, 0.24, 0.20], ship_naval: [0.46, 0.49, 0.52], ship_ferry: [0.90, 0.91, 0.93], boat: [0.92, 0.92, 0.90],
+    house: [0.52, 0.39, 0.33], townhouse: [0.56, 0.45, 0.38], courtyard: [0.62, 0.50, 0.42],
+    skyscraper: [0.34, 0.40, 0.48], modern_office: [0.42, 0.50, 0.58], hotel: [0.58, 0.56, 0.54],
+    civic_hall: [0.76, 0.73, 0.67], hospital: [0.84, 0.85, 0.86], school: [0.66, 0.48, 0.40],
+    church: [0.68, 0.64, 0.58], fire_police: [0.68, 0.66, 0.64], supermarket: [0.74, 0.72, 0.70],
+    factory: [0.54, 0.55, 0.57], power_plant: [0.48, 0.50, 0.52], parking_garage: [0.56, 0.56, 0.54],
+    parking: [0.26, 0.27, 0.29], greenhouse: [0.66, 0.80, 0.78], building: [0.58, 0.56, 0.52]
+  };
+  const PARK_TYPES = {
+    pocket:         { label: 'Pocket Park (Small)',       cat: 'small', defaultSize: 'small' },
+    plaza:          { label: 'Civic Plaza / Square',      cat: 'small', defaultSize: 'small' },
+    playground:     { label: 'Neighborhood Park & Court', cat: 'small', defaultSize: 'small' },
+    sports:         { label: 'Sports & Rec Field',        cat: 'small', defaultSize: 'medium' },
+    garden:         { label: 'Community / Formal Garden', cat: 'small', defaultSize: 'small' },
+    city_park:      { label: 'City / Central Park',       cat: 'large', defaultSize: 'large' },
+    botanical:      { label: 'Botanical Gardens',         cat: 'large', defaultSize: 'large' },
+    waterfront:     { label: 'Waterfront Promenade Park', cat: 'large', defaultSize: 'medium' },
+    sports_complex: { label: 'Regional Sports Complex',   cat: 'large', defaultSize: 'large' },
+    nature_reserve: { label: 'Nature Reserve / Woodland', cat: 'large', defaultSize: 'large' }
+  };
+  const PARK_STYLES = {
+    park:         { label: 'City / Lawn Park' },
+    woodland:     { label: 'Woodland / Nature Reserve' },
+    botanical:    { label: 'Botanical Garden' },
+    plaza:        { label: 'Civic Plaza / Square' },
+    sports_field: { label: 'Sports Field / Pitch' },
+    park_pond:    { label: 'Park Pond / Lake' },
+    park_path:    { label: 'Park Walkway / Trail' }
+  };
+  const BUILDING_TYPES = {
+    house:          { label: 'Detached House',           hw: 0.0055, hh: 0.0060 },
+    townhouse:      { label: 'Rowhouse / Townhouse',     hw: 0.0110, hh: 0.0055 },
+    courtyard:      { label: 'Courtyard Apartment Block',hw: 0.0180, hh: 0.0160 },
+    building:       { label: 'Mid-Rise Apartment/Office',hw: 0.0140, hh: 0.0110 },
+    skyscraper:     { label: 'Skyscraper / Glass Tower', hw: 0.0160, hh: 0.0150 },
+    modern_office:  { label: 'Modern Stepped Office',    hw: 0.0180, hh: 0.0140 },
+    hotel:          { label: 'Hotel / Resort Tower',     hw: 0.0160, hh: 0.0120 },
+    mall:           { label: 'Retail / Shopping Center', hw: 0.0260, hh: 0.0160 },
+    supermarket:    { label: 'Supermarket / Big-Box',    hw: 0.0220, hh: 0.0140 },
+    civic_hall:     { label: 'Civic Hall / Museum',      hw: 0.0200, hh: 0.0140 },
+    hospital:       { label: 'Hospital / Medical Center',hw: 0.0240, hh: 0.0160 },
+    school:         { label: 'School / University',      hw: 0.0240, hh: 0.0160 },
+    church:         { label: 'Cathedral / Church',       hw: 0.0150, hh: 0.0110 },
+    fire_police:    { label: 'Fire / Police Station',    hw: 0.0130, hh: 0.0095 },
+    warehouse:      { label: 'Warehouse / Logistics',    hw: 0.0280, hh: 0.0160 },
+    factory:        { label: 'Manufacturing Factory',    hw: 0.0280, hh: 0.0180 },
+    power_plant:    { label: 'Power Plant / Substation', hw: 0.0240, hh: 0.0160 },
+    silo:           { label: 'Storage Silo / Tank',      hw: 0.0080, hh: 0.0080 },
+    parking_garage: { label: 'Multi-Story Parking',      hw: 0.0180, hh: 0.0130 },
+    parking:        { label: 'Surface Parking Lot',      hw: 0.0220, hh: 0.0140 },
+    stadium:        { label: 'Sports Arena / Stadium',   hw: 0.0360, hh: 0.0280 },
+    greenhouse:     { label: 'Conservatory / Greenhouse',hw: 0.0160, hh: 0.0100 },
+    terminal:       { label: 'Transit Terminal / Hall',  hw: 0.0240, hh: 0.0120 },
+    hangar:         { label: 'Aircraft Hangar',          hw: 0.0220, hh: 0.0150 }
   };
   /* generated districts paint their own ground (shader kind 40 + index); order matters, keep appending */
   const GROUND_FEATHER = 0.3; /* map cells (~210 m) of block-by-block interleave at district borders */
@@ -379,7 +440,12 @@
         if (!/^(aircraft|crane|boat|ship_)/.test(P.kind || '')) polyBoxes.push({ x0, y0, x1, y1, pts });
         const kind = POLY_KIND_MAP[P.kind] ?? 0;
         const col = P.color || KIND_COLORS[P.kind] || KIND_COLORS.park;
-        const r = col[0], g = col[1], b = col[2], a = P.kind === 'park' || !P.kind ? 0.96 : 1;
+        const jh = hash2(Math.round((x0 + x1) * 197), Math.round((y0 + y1) * 233));
+        const jh2 = hash2(Math.round((x0 + x1) * 311), Math.round((y0 + y1) * 173));
+        const jit = (jh - 0.5) * 0.032, jit2 = (jh2 - 0.5) * 0.024;
+        const clamp01 = v => Math.max(0.02, Math.min(0.98, v));
+        const r = clamp01(col[0] + jit), g = clamp01(col[1] + jit2), b = clamp01(col[2] - jit * 0.5);
+        const a = P.kind === 'park' || !P.kind ? 0.96 : 1;
         const su = P.uvScale ? P.uvScale[0] : (P.kind === 'container' ? 8 : 1);
         const sv = P.uvScale ? P.uvScale[1] : (P.kind === 'container' ? 12 : 1);
         if (pts.length === 4) {
@@ -415,107 +481,6 @@
 
     const bldOut = [], shOut = [];
     if (roads && roads.length) {
-      const segHash = new Map();
-      const allSegs = [];
-      const railSegs = [];
-      for (const R of roads) {
-        if (!R.pts || R.pts.length < 2 || R.kind === 'ferry') continue;
-        const rc = ROAD_CLASSES[R.kind] || ROAD_CLASSES.local;
-        const rhw = (R.width ? R.width * 0.5 : rc.width * 0.5);
-        const isRail = R.kind === 'rail' || R.kind === 'hsr';
-        for (let i = 1; i < R.pts.length; i++) {
-          const ax = R.pts[i - 1][0], ay = R.pts[i - 1][1], bx = R.pts[i][0], by = R.pts[i][1];
-          const si = allSegs.length;
-          allSegs.push([ax, ay, bx, by, rhw]);
-          if (isRail) railSegs.push([ax, ay, bx, by]);
-          const gx0 = Math.floor(Math.min(ax, bx) * 4), gx1 = Math.floor(Math.max(ax, bx) * 4);
-          const gy0 = Math.floor(Math.min(ay, by) * 4), gy1 = Math.floor(Math.max(ay, by) * 4);
-          for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) {
-            const k = (gx + 2000) * 8192 + (gy + 2000);
-            let arr = segHash.get(k);
-            if (!arr) { arr = []; segHash.set(k, arr); }
-            arr.push(si);
-          }
-        }
-      }
-
-      const clearOfRoadsAndPolys = (cx, cy, rad) => {
-        for (let i = 0; i < polyBoxes.length; i++) {
-          const pb = polyBoxes[i];
-          if (cx >= pb.x0 - rad && cx <= pb.x1 + rad && cy >= pb.y0 - rad && cy <= pb.y1 + rad) {
-            if (pointInPoly(cx, cy, pb.pts) || pointInPoly(cx + rad, cy, pb.pts) || pointInPoly(cx - rad, cy, pb.pts) ||
-                pointInPoly(cx, cy + rad, pb.pts) || pointInPoly(cx, cy - rad, pb.pts)) return false;
-          }
-        }
-        const gx = Math.floor(cx * 4), gy = Math.floor(cy * 4);
-        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-          const arr = segHash.get((gx + dx + 2000) * 8192 + (gy + dy + 2000));
-          if (!arr) continue;
-          for (let k = 0; k < arr.length; k++) {
-            const s = allSegs[arr[k]];
-            const minD = s[4] + rad;
-            if (segDistSq(cx, cy, s[0], s[1], s[2], s[3]) < minD * minD) return false;
-          }
-        }
-        return true;
-      };
-
-      const occ = new Set();
-      const markOcc = (cx, cy, r) => {
-        const x0 = Math.floor((cx - r) * 55), x1 = Math.floor((cx + r) * 55);
-        const y0 = Math.floor((cy - r) * 55), y1 = Math.floor((cy + r) * 55);
-        for (let gy = y0; gy <= y1; gy++) for (let gx = x0; gx <= x1; gx++) occ.add(gx * 131072 + gy);
-      };
-      const isOcc = (cx, cy, r) => {
-        const x0 = Math.floor((cx - r) * 55), x1 = Math.floor((cx + r) * 55);
-        const y0 = Math.floor((cy - r) * 55), y1 = Math.floor((cy + r) * 55);
-        for (let gy = y0; gy <= y1; gy++) for (let gx = x0; gx <= x1; gx++) {
-          if (occ.has(gx * 131072 + gy)) return true;
-        }
-        return false;
-      };
-
-      const nearestCity = (x, y) => {
-        let best = null, bd = 1e9;
-        for (let i = 0; i < cities.length; i++) {
-          const c = cities[i], d = Math.hypot(c.x - x, c.y - y);
-          if (d < bd) { bd = d; best = c; }
-        }
-        return { city: best, dist: bd };
-      };
-      /* rail segments by 1-cell grid square, sampled every half cell along each segment: a point within 0.3 of a
-         segment is within 0.55 of one of its samples, so the 3x3 squares around it hold every segment that can
-         match (testing every rail segment of the map for every building took seconds at start-up) */
-      const railHash = new Map();
-      for (let si = 0; si < railSegs.length; si++) {
-        const s = railSegs[si], n = Math.max(1, Math.ceil(Math.hypot(s[2] - s[0], s[3] - s[1]) / 0.5));
-        for (let k = 0; k <= n; k++) {
-          const key = (Math.floor(s[0] + (s[2] - s[0]) * k / n) + 2000) * 8192 + (Math.floor(s[1] + (s[3] - s[1]) * k / n) + 2000);
-          let arr = railHash.get(key);
-          if (!arr) { arr = []; railHash.set(key, arr); }
-          if (arr[arr.length - 1] !== si) arr.push(si);
-        }
-      }
-      const nearRailCheck = (x, y) => {
-        const gx = Math.floor(x), gy = Math.floor(y);
-        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-          const arr = railHash.get((gx + dx + 2000) * 8192 + (gy + dy + 2000));
-          if (!arr) continue;
-          for (let i = 0; i < arr.length; i++) {
-            const s = railSegs[arr[i]];
-            if (segDistSq(x, y, s[0], s[1], s[2], s[3]) < 0.09) return true;
-          }
-        }
-        return false;
-      };
-      const zoneAt = (x, y, fallback) => {
-        for (let i = distBoxes.length - 1; i >= 0; i--) {
-          const db = distBoxes[i];
-          if (x >= db.x0 && x <= db.x1 && y >= db.y0 && y <= db.y1 && pointInPoly(x, y, db.pts)) return db.zone;
-        }
-        return fallback;
-      };
-
       const pushQuad = (cx, cy, ux, uy, vx, vy, hw, hh, r, g, b, a, kind) => {
         const x0 = cx - ux * hw - vx * hh, y0 = cy - uy * hw - vy * hh;
         const x1 = cx + ux * hw - vx * hh, y1 = cy + uy * hw - vy * hh;
@@ -531,180 +496,349 @@
           x3, y3, r, g, b, a, kind, 0, 1
         );
       };
-
-      const pushBoxWithShadow = (cx, cy, ux, uy, nx, ny, hw, hh, shOff, r, g, b, kind) => {
-        if (shOff > 0) pushQuad(cx + shOff, cy + shOff, ux, uy, nx, ny, hw, hh, 0, 0, 0, 1, 1);
-        pushQuad(cx, cy, ux, uy, nx, ny, hw, hh, r, g, b, 0.96, kind);
-      };
-
-      const MAX_BLD = 60000;
-      let count = 0;
-      for (let ri = 0; ri < roads.length && count < MAX_BLD; ri++) {
-        const R = roads[ri];
-        if (R.kind !== 'local' && R.kind !== 'collector' && R.kind !== 'arterial') continue;
-        const rc = ROAD_CLASSES[R.kind];
-        const rhw = (R.width ? R.width * 0.5 : rc.width * 0.5);
-        const pts = R.pts;
-        for (let i = 1; i < pts.length && count < MAX_BLD; i++) {
-          const ax = pts[i - 1][0], ay = pts[i - 1][1], bx = pts[i][0], by = pts[i][1];
-          const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy);
-          if (len < 0.020) continue;
-          const ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
-          const step = R.kind === 'local' ? 0.022 : 0.030;
-          const nSteps = Math.max(1, Math.floor(len / step));
-          for (let s = 0; s < nSteps && count < MAX_BLD; s++) {
-            const t = (s + 0.5) / nSteps, px = ax + dx * t, py = ay + dy * t;
-            const { city, dist } = nearestCity(px, py);
-            const cRad = city && city.radius ? city.radius : 4.6;
-            const dCore = dist / Math.max(1, cRad);
-            let subPeak = 0;
-            if (city && city.subCenters) {
-              for (let sc = 0; sc < city.subCenters.length; sc++) {
-                const sub = city.subCenters[sc];
-                const ds = Math.hypot(px - sub[0], py - sub[1]) / Math.max(0.8, cRad * 0.42);
-                subPeak = Math.max(subPeak, 0.80 * Math.exp(-ds * ds * 3.8));
-              }
-            }
-            const urbanPeak = Math.max(Math.exp(-dCore * dCore * 5.2), subPeak);
-            const fallbackZone = city ? (city.style || 'midrise') : 'midrise';
-            const frontArt = (R.kind === 'arterial' || R.kind === 'collector');
-            const nearRail = nearRailCheck(px, py);
-
-            for (let side = -1; side <= 1; side += 2) {
-              const h1 = hash2(Math.round((px + side * 0.08) * 900), Math.round((py + side * 0.08) * 900));
-              const h2 = hash2(Math.round((px - side * 0.11) * 1300), Math.round((py + side * 0.09) * 1300));
-              const h3 = hash2(Math.round(px * 1700 + side * 19), Math.round(py * 1700 + s * 7));
-              /* zone blending without overlap: each building takes ONE zone, sampled with a small jitter so
-                 the two neighbouring zones interleave building-by-building along a district boundary */
-              const h4 = hash2(Math.round(px * 2100 - side * 31), Math.round(py * 2100 + s * 13));
-              const zone = zoneAt(px + nx * side * 0.03 + (h4 - 0.5) * 0.42, py + ny * side * 0.03 + (h3 - 0.5) * 0.42, fallbackZone);
-              if (zone === 'airport') continue;
-
-              if (zone === 'residential' && h1 < (frontArt ? 0.25 : 0.14)) continue;
-              if (zone !== 'residential' && h1 < 0.06) continue;
-
-              /* Determine architectural archetype from the zone (no towers in suburbs or old town, no sheds downtown) */
-              const railZone = zone === 'midrise' || zone === 'commercial' || zone === 'industrial' || zone === 'transit' || zone === 'port';
-              const isInd = zone === 'industrial' || zone === 'transit' || zone === 'port' || (nearRail && h2 < 0.45 && railZone);
-              const isComm = zone === 'commercial' || (frontArt && (zone === 'midrise' || zone === 'asian') && h2 > 0.56);
-              const towerZone = zone === 'midrise' || zone === 'commercial' || zone === 'asian';
-              const isCBD = (zone === 'cbd' || (towerZone && urbanPeak > 0.7) || (!DISTRICT_ZONES[zone] && urbanPeak > 0.58)) && !isInd;
-              const isHis = zone === 'historic';
-              const isAsian = zone === 'asian';
-              const isCivic = zone === 'civic';
-
-              const chk = (cx, cy, rad) => {
-                const ix = Math.floor(cx), iy = Math.floor(cy);
-                if (ix < 0 || iy < 0 || ix >= W || iy >= H || !land[iy * W + ix]) return false;
-                return !isOcc(cx, cy, rad) && clearOfRoadsAndPolys(cx, cy, rad);
-              };
-
-              if (isCBD && h2 > 0.22) {
-                /* 1. Skyscraper (Podium + Shaft + Crown) */
-                const pw = 0.011 + h1 * 0.010, ph = 0.010 + h3 * 0.009;
-                const off = rhw + ph + 0.004;
-                const cx = px + nx * side * off, cy = py + ny * side * off;
-                if (!chk(cx, cy, Math.min(pw, ph) * 0.85)) continue;
-                markOcc(cx, cy, Math.max(pw, ph) * 0.72);
-                const rr = 0.28 + h3 * 0.24;
-                pushBoxWithShadow(cx, cy, ux, uy, nx, ny, pw, ph, 0.007, rr * 0.9, rr * 0.92, rr * 0.96, 2);
-                pushBoxWithShadow(cx, cy, ux, uy, nx, ny, pw * 0.72, ph * 0.72, 0.014, rr, rr + 0.02, rr + 0.06, 13);
-                if (h1 > 0.55) pushBoxWithShadow(cx, cy, ux, uy, nx, ny, pw * 0.44, ph * 0.44, 0.020, rr + 0.06, rr + 0.08, rr + 0.12, 13);
-                count += 3;
-              } else if (isInd) {
-                /* 2. Industrial Warehouse or Storage Silo Cluster */
-                const wh = 0.012 + h1 * 0.012, ww = 0.018 + h3 * 0.018;
-                const off = rhw + wh + 0.005;
-                const cx = px + nx * side * off, cy = py + ny * side * off;
-                if (!chk(cx, cy, Math.min(ww, wh) * 0.85)) continue;
-                markOcc(cx, cy, Math.max(ww, wh) * 0.72);
-                if (h2 > 0.78) {
-                  for (let sk = -1; sk <= 1; sk += 2) {
-                    pushBoxWithShadow(cx + ux * sk * 0.008, cy + uy * sk * 0.008, ux, uy, nx, ny, 0.006, 0.006, 0.004, 0.80, 0.81, 0.82, 18);
-                  }
-                  count += 2;
-                } else {
-                  const g = 0.66 + h3 * 0.16;
-                  pushBoxWithShadow(cx, cy, ux, uy, nx, ny, ww, wh, 0.005, g, g + 0.01, g + 0.02, 14);
-                  count++;
-                }
-              } else if (isComm && h3 > 0.42) {
-                /* 3. Commercial Strip Retail / Big-Box behind Surface Parking */
-                const rw = 0.014 + h1 * 0.012, rh = 0.008 + h2 * 0.005;
-                const parkOff = rhw + 0.006 + 0.003;
-                const bldOff = rhw + 0.012 + rh + 0.004;
-                const pcx = px + nx * side * parkOff, pcy = py + ny * side * parkOff;
-                const cx = px + nx * side * bldOff, cy = py + ny * side * bldOff;
-                if (!chk(cx, cy, Math.min(rw, rh) * 0.8)) continue;
-                markOcc(cx, cy, Math.max(rw, rh) * 0.68);
-                pushQuad(pcx, pcy, ux, uy, nx, ny, rw * 0.95, 0.0055, 0.26, 0.27, 0.29, 0.94, 16);
-                pushBoxWithShadow(cx, cy, ux, uy, nx, ny, rw, rh, 0.004, 0.72 + h1 * 0.1, 0.71 + h1 * 0.1, 0.69 + h1 * 0.1, 15);
-                count += 2;
-              } else if ((isHis || zone === 'midrise' || isAsian || (zone === 'residential' && urbanPeak > 0.25 && h2 > 0.62)) && h2 > 0.30) {
-                /* 4. Courtyard / L-Shape / U-Shape Apartment Block or Slab */
-                const bw = 0.009 + h1 * 0.008, bh = 0.008 + h3 * 0.007;
-                const off = rhw + bh + 0.004;
-                const cx = px + nx * side * off, cy = py + ny * side * off;
-                if (!chk(cx, cy, Math.min(bw, bh) * 0.85)) continue;
-                markOcc(cx, cy, Math.max(bw, bh) * 0.72);
-                const rCol = isHis ? [0.67, 0.36, 0.27] : isAsian ? [0.64, 0.67, 0.70] : [0.54 + h3 * 0.16, 0.51 + h3 * 0.14, 0.47 + h3 * 0.12];
-                if (h1 > 0.45 && bw > 0.011) {
-                  /* U-shaped or L-shaped courtyard apartment */
-                  const wing = bh * 0.36;
-                  pushBoxWithShadow(cx - nx * side * (bh - wing), cy - ny * side * (bh - wing), ux, uy, nx, ny, bw, wing, 0.005, rCol[0], rCol[1], rCol[2], 2);
-                  pushBoxWithShadow(cx - ux * (bw - wing), cy - uy * (bw - wing), ux, uy, nx, ny, wing, bh, 0.005, rCol[0], rCol[1], rCol[2], 2);
-                  if (h3 > 0.45) pushBoxWithShadow(cx + ux * (bw - wing), cy + uy * (bw - wing), ux, uy, nx, ny, wing, bh, 0.005, rCol[0], rCol[1], rCol[2], 2);
-                  count += 3;
-                } else {
-                  pushBoxWithShadow(cx, cy, ux, uy, nx, ny, bw, bh, 0.005 + urbanPeak * 0.006, rCol[0], rCol[1], rCol[2], isAsian && h3 > 0.5 ? 13 : 2);
-                  count++;
-                }
-              } else if (isCivic) {
-                /* 5. Civic / Campus Hall */
-                const bw = 0.013 + h1 * 0.008, bh = 0.008 + h2 * 0.005;
-                const off = rhw + bh + 0.006;
-                const cx = px + nx * side * off, cy = py + ny * side * off;
-                if (!chk(cx, cy, Math.min(bw, bh) * 0.85)) continue;
-                markOcc(cx, cy, Math.max(bw, bh) * 0.72);
-                pushBoxWithShadow(cx, cy, ux, uy, nx, ny, bw, bh, 0.006, 0.73, 0.70, 0.65, 6);
-                count++;
-              } else if (zone === 'residential' && urbanPeak > 0.16 && h3 < 0.38) {
-                /* 6. Rowhouses / Townhouses (3 attached units) */
-                const uw = 0.0038, uh = 0.0055;
-                const off = rhw + uh + 0.0035;
-                const cx = px + nx * side * off, cy = py + ny * side * off;
-                if (!chk(cx, cy, uw * 1.6)) continue;
-                markOcc(cx, cy, uw * 2.2);
-                for (let u = -1; u <= 1; u++) {
-                  const tx = cx + ux * u * (uw * 2.05), ty = cy + uy * u * (uw * 2.05);
-                  const sh = 0.44 + ((h1 + u * 0.17 + 1) % 1) * 0.20;
-                  pushBoxWithShadow(tx, ty, ux, uy, nx, ny, uw, uh, 0.0025, sh + 0.06, sh, sh - 0.05, 12);
-                }
-                count += 3;
-              } else {
-                /* 7. Small Detached Pitched-Roof Single-Family House */
-                const hw = 0.0040 + h1 * 0.0020, hh = 0.0046 + h3 * 0.0022;
-                const off = rhw + hh + 0.004 + h2 * 0.0025;
-                const cx = px + nx * side * off, cy = py + ny * side * off;
-                if (!chk(cx, cy, Math.min(hw, hh) * 0.85)) continue;
-                markOcc(cx, cy, Math.max(hw, hh) * 0.9);
-                const rTone = h2 < 0.25 ? [0.55, 0.37, 0.30] : h2 < 0.50 ? [0.38, 0.39, 0.41] : h2 < 0.75 ? [0.58, 0.52, 0.44] : [0.46, 0.41, 0.36];
-                pushBoxWithShadow(cx, cy, ux, uy, nx, ny, hw, hh, 0.0024, rTone[0], rTone[1], rTone[2], 12);
-                if (h3 > 0.72) {
-                  /* Small attached L-wing garage */
-                  pushBoxWithShadow(cx + ux * hw * 0.75 - nx * side * hh * 0.45, cy + uy * hw * 0.75 - ny * side * hh * 0.45, ux, uy, nx, ny, hw * 0.45, hh * 0.45, 0.0018, rTone[0] * 0.92, rTone[1] * 0.92, rTone[2] * 0.92, 12);
-                }
-                count++;
-              }
-            }
-          }
+      runProceduralBuildings(roads, polyBoxes, distBoxes, cities, land, W, H, {
+        skipBaked: true,
+        onEmit: (cx, cy, ux, uy, nx, ny, hw, hh, shOff, r, g, b, kind) => {
+          if (shOff > 0) pushQuad(cx + shOff, cy + shOff, ux, uy, nx, ny, hw, hh, 0, 0, 0, 1, 1);
+          pushQuad(cx, cy, ux, uy, nx, ny, hw, hh, r, g, b, 0.96, kind);
         }
-      }
+      });
     }
 
     const bld = new Float32Array(shOut.length + bldOut.length);
     bld.set(shOut, 0); bld.set(bldOut, shOut.length);
     return { parkData: new Float32Array(parkOut), bldData: bld };
+  }
+
+  function extractCityBuildings(roads, parks, cities, districts, land, W, H, city) {
+    if (!roads || !roads.length || !city) return [];
+    const polyBoxes = [];
+    if (parks && parks.length) {
+      for (const P of parks) {
+        const pts = P.pts;
+        if (!pts || pts.length < 3 || /^(aircraft|crane|boat|ship_)/.test(P.kind || '')) continue;
+        let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+        for (const p of pts) { if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; }
+        polyBoxes.push({ x0, y0, x1, y1, pts });
+      }
+    }
+    const distBoxes = [];
+    if (districts && districts.length) {
+      for (const D of districts) {
+        if (!D.pts || D.pts.length < 3) continue;
+        let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+        for (const p of D.pts) { if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; }
+        distBoxes.push({ x0, y0, x1, y1, pts: D.pts, zone: D.zone || D.style || 'midrise' });
+      }
+    }
+    const out = [];
+    let seq = 1;
+    const rad = (city.radius || 5) * 1.45;
+    runProceduralBuildings(roads, polyBoxes, distBoxes, cities, land, W, H, {
+      onlyCityId: city.id,
+      nearCity: city,
+      maxDist: rad,
+      maxCount: 3500,
+      onEmit: (cx, cy, ux, uy, nx, ny, hw, hh, shOff, r, g, b, kind) => {
+        if (kind === 1) return;
+        const kName = KIND_BY_ID[kind] || 'building';
+        const meta = BUILDING_TYPES[kName];
+        out.push({
+          id: `cb_${city.id}_${seq++}`,
+          cityId: city.id,
+          kind: kName,
+          name: meta ? meta.label.split(' / ')[0] : 'Building',
+          color: [+r.toFixed(3), +g.toFixed(3), +b.toFixed(3)],
+          pts: mkRectPts(cx, cy, ux, uy, nx, ny, hw, hh)
+        });
+      }
+    });
+    return out;
+  }
+
+  function runProceduralBuildings(roads, polyBoxes, distBoxes, cities, land, W, H, opts) {
+    const { skipBaked = false, onlyCityId = null, nearCity = null, maxDist = 1e9, maxCount = 60000, onEmit } = opts;
+    const bakedIds = new Set();
+    if (skipBaked && cities) for (const c of cities) if (c.bakedBuildings) bakedIds.add(c.id);
+
+    const segHash = new Map();
+    const allSegs = [];
+    const railSegs = [];
+    for (const R of roads) {
+      if (!R.pts || R.pts.length < 2 || R.kind === 'ferry') continue;
+      const rc = ROAD_CLASSES[R.kind] || ROAD_CLASSES.local;
+      const rhw = (R.width ? R.width * 0.5 : rc.width * 0.5);
+      const isRail = R.kind === 'rail' || R.kind === 'hsr';
+      for (let i = 1; i < R.pts.length; i++) {
+        const ax = R.pts[i - 1][0], ay = R.pts[i - 1][1], bx = R.pts[i][0], by = R.pts[i][1];
+        const si = allSegs.length;
+        allSegs.push([ax, ay, bx, by, rhw]);
+        if (isRail) railSegs.push([ax, ay, bx, by]);
+        const gx0 = Math.floor(Math.min(ax, bx) * 4), gx1 = Math.floor(Math.max(ax, bx) * 4);
+        const gy0 = Math.floor(Math.min(ay, by) * 4), gy1 = Math.floor(Math.max(ay, by) * 4);
+        for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) {
+          const k = (gx + 2000) * 8192 + (gy + 2000);
+          let arr = segHash.get(k);
+          if (!arr) { arr = []; segHash.set(k, arr); }
+          arr.push(si);
+        }
+      }
+    }
+
+    const clearOfRoadsAndPolys = (cx, cy, rad) => {
+      for (let i = 0; i < polyBoxes.length; i++) {
+        const pb = polyBoxes[i];
+        if (cx >= pb.x0 - rad && cx <= pb.x1 + rad && cy >= pb.y0 - rad && cy <= pb.y1 + rad) {
+          if (pointInPoly(cx, cy, pb.pts) || pointInPoly(cx + rad, cy, pb.pts) || pointInPoly(cx - rad, cy, pb.pts) ||
+              pointInPoly(cx, cy + rad, pb.pts) || pointInPoly(cx, cy - rad, pb.pts)) return false;
+        }
+      }
+      const gx = Math.floor(cx * 4), gy = Math.floor(cy * 4);
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const arr = segHash.get((gx + dx + 2000) * 8192 + (gy + dy + 2000));
+        if (!arr) continue;
+        for (let k = 0; k < arr.length; k++) {
+          const s = allSegs[arr[k]];
+          const minD = s[4] + rad;
+          if (segDistSq(cx, cy, s[0], s[1], s[2], s[3]) < minD * minD) return false;
+        }
+      }
+      return true;
+    };
+
+    const occ = new Set();
+    const markOcc = (cx, cy, r) => {
+      const x0 = Math.floor((cx - r) * 55), x1 = Math.floor((cx + r) * 55);
+      const y0 = Math.floor((cy - r) * 55), y1 = Math.floor((cy + r) * 55);
+      for (let gy = y0; gy <= y1; gy++) for (let gx = x0; gx <= x1; gx++) occ.add(gx * 131072 + gy);
+    };
+    const isOcc = (cx, cy, r) => {
+      const x0 = Math.floor((cx - r) * 55), x1 = Math.floor((cx + r) * 55);
+      const y0 = Math.floor((cy - r) * 55), y1 = Math.floor((cy + r) * 55);
+      for (let gy = y0; gy <= y1; gy++) for (let gx = x0; gx <= x1; gx++) {
+        if (occ.has(gx * 131072 + gy)) return true;
+      }
+      return false;
+    };
+
+    const nearestCity = (x, y) => {
+      let best = null, bd = 1e9;
+      for (let i = 0; i < cities.length; i++) {
+        const c = cities[i], d = Math.hypot(c.x - x, c.y - y);
+        if (d < bd) { bd = d; best = c; }
+      }
+      return { city: best, dist: bd };
+    };
+    const railHash = new Map();
+    for (let si = 0; si < railSegs.length; si++) {
+      const s = railSegs[si], n = Math.max(1, Math.ceil(Math.hypot(s[2] - s[0], s[3] - s[1]) / 0.5));
+      for (let k = 0; k <= n; k++) {
+        const key = (Math.floor(s[0] + (s[2] - s[0]) * k / n) + 2000) * 8192 + (Math.floor(s[1] + (s[3] - s[1]) * k / n) + 2000);
+        let arr = railHash.get(key);
+        if (!arr) { arr = []; railHash.set(key, arr); }
+        if (arr[arr.length - 1] !== si) arr.push(si);
+      }
+    }
+    const nearRailCheck = (x, y) => {
+      const gx = Math.floor(x), gy = Math.floor(y);
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const arr = railHash.get((gx + dx + 2000) * 8192 + (gy + dy + 2000));
+        if (!arr) continue;
+        for (let i = 0; i < arr.length; i++) {
+          const s = railSegs[arr[i]];
+          if (segDistSq(x, y, s[0], s[1], s[2], s[3]) < 0.09) return true;
+        }
+      }
+      return false;
+    };
+    const zoneAt = (x, y, fallback) => {
+      for (let i = distBoxes.length - 1; i >= 0; i--) {
+        const db = distBoxes[i];
+        if (x >= db.x0 && x <= db.x1 && y >= db.y0 && y <= db.y1 && pointInPoly(x, y, db.pts)) return db.zone;
+      }
+      return fallback;
+    };
+
+    let count = 0;
+    for (let ri = 0; ri < roads.length && count < maxCount; ri++) {
+      const R = roads[ri];
+      if (R.kind !== 'local' && R.kind !== 'collector' && R.kind !== 'arterial') continue;
+      if (skipBaked && R.cityId && bakedIds.has(R.cityId)) continue;
+      if (onlyCityId && R.cityId && R.cityId !== onlyCityId) continue;
+      const rc = ROAD_CLASSES[R.kind];
+      const rhw = (R.width ? R.width * 0.5 : rc.width * 0.5);
+      const pts = R.pts;
+      for (let i = 1; i < pts.length && count < maxCount; i++) {
+        const ax = pts[i - 1][0], ay = pts[i - 1][1], bx = pts[i][0], by = pts[i][1];
+        if (nearCity && Math.hypot((ax + bx) * 0.5 - nearCity.x, (ay + by) * 0.5 - nearCity.y) > maxDist) continue;
+        const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy);
+        if (len < 0.020) continue;
+        const ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
+        const step = R.kind === 'local' ? 0.022 : 0.030;
+        const nSteps = Math.max(1, Math.floor(len / step));
+        for (let s = 0; s < nSteps && count < maxCount; s++) {
+          const t = (s + 0.5) / nSteps, px = ax + dx * t, py = ay + dy * t;
+          const { city, dist } = nearestCity(px, py);
+          if (skipBaked && city && city.bakedBuildings && dist < (city.radius || 5) * 1.35) continue;
+          const cRad = city && city.radius ? city.radius : 4.6;
+          const dCore = dist / Math.max(1, cRad);
+          let subPeak = 0;
+          if (city && city.subCenters) {
+            for (let sc = 0; sc < city.subCenters.length; sc++) {
+              const sub = city.subCenters[sc];
+              const ds = Math.hypot(px - sub[0], py - sub[1]) / Math.max(0.8, cRad * 0.42);
+              subPeak = Math.max(subPeak, 0.80 * Math.exp(-ds * ds * 3.8));
+            }
+          }
+          const urbanPeak = Math.max(Math.exp(-dCore * dCore * 5.2), subPeak);
+          const fallbackZone = city ? (city.style || 'midrise') : 'midrise';
+          const frontArt = (R.kind === 'arterial' || R.kind === 'collector');
+          const nearRail = nearRailCheck(px, py);
+
+          for (let side = -1; side <= 1; side += 2) {
+            const h1 = hash2(Math.round((px + side * 0.08) * 900), Math.round((py + side * 0.08) * 900));
+            const h2 = hash2(Math.round((px - side * 0.11) * 1300), Math.round((py + side * 0.09) * 1300));
+            const h3 = hash2(Math.round(px * 1700 + side * 19), Math.round(py * 1700 + s * 7));
+            const h4 = hash2(Math.round(px * 2100 - side * 31), Math.round(py * 2100 + s * 13));
+            const zone = zoneAt(px + nx * side * 0.03 + (h4 - 0.5) * 0.42, py + ny * side * 0.03 + (h3 - 0.5) * 0.42, fallbackZone);
+            if (zone === 'airport') continue;
+
+            if (zone === 'residential' && h1 < (frontArt ? 0.25 : 0.14)) continue;
+            if (zone !== 'residential' && h1 < 0.06) continue;
+
+            const railZone = zone === 'midrise' || zone === 'commercial' || zone === 'industrial' || zone === 'transit' || zone === 'port';
+            const isInd = zone === 'industrial' || zone === 'transit' || zone === 'port' || (nearRail && h2 < 0.45 && railZone);
+            const isComm = zone === 'commercial' || (frontArt && (zone === 'midrise' || zone === 'asian') && h2 > 0.56);
+            const towerZone = zone === 'midrise' || zone === 'commercial' || zone === 'asian';
+            const isCBD = (zone === 'cbd' || zone === 'financial' || (towerZone && urbanPeak > 0.7) || (!DISTRICT_ZONES[zone] && urbanPeak > 0.58)) && !isInd;
+            const isHis = zone === 'historic';
+            const isAsian = zone === 'asian';
+            const isCivic = zone === 'civic';
+
+            const chk = (cx, cy, rad) => {
+              const ix = Math.floor(cx), iy = Math.floor(cy);
+              if (ix < 0 || iy < 0 || ix >= W || iy >= H || !land[iy * W + ix]) return false;
+              return !isOcc(cx, cy, rad) && clearOfRoadsAndPolys(cx, cy, rad);
+            };
+
+            if (isCBD && h2 > 0.22) {
+              /* 1. Downtown Mix: Skyscraper, Modern Stepped Office, Hotel, or Parking Garage */
+              const pw = 0.011 + h1 * 0.010, ph = 0.010 + h3 * 0.009;
+              const off = rhw + ph + 0.004;
+              const cx = px + nx * side * off, cy = py + ny * side * off;
+              if (!chk(cx, cy, Math.min(pw, ph) * 0.85)) continue;
+              markOcc(cx, cy, Math.max(pw, ph) * 0.72);
+              const rr = 0.28 + h3 * 0.24;
+              if (h4 < 0.12) {
+                onEmit(cx, cy, ux, uy, nx, ny, pw * 0.95, ph * 0.95, 0.005, 0.56, 0.56, 0.54, 62); /* parking_garage */
+                count++;
+              } else if (h4 < 0.26) {
+                onEmit(cx, cy, ux, uy, nx, ny, pw, ph, 0.009, 0.54 + h1 * 0.12, 0.52 + h1 * 0.10, 0.50 + h1 * 0.08, 59); /* hotel */
+                count++;
+              } else if (h4 < 0.46) {
+                onEmit(cx, cy, ux, uy, nx, ny, pw * 1.05, ph, 0.010, rr + 0.08, rr + 0.14, rr + 0.20, 65); /* modern_office */
+                count++;
+              } else {
+                onEmit(cx, cy, ux, uy, nx, ny, pw, ph, 0.007, rr * 0.9, rr * 0.92, rr * 0.96, 2);
+                onEmit(cx, cy, ux, uy, nx, ny, pw * 0.72, ph * 0.72, 0.014, rr, rr + 0.02, rr + 0.06, 13);
+                if (h1 > 0.55) onEmit(cx, cy, ux, uy, nx, ny, pw * 0.44, ph * 0.44, 0.020, rr + 0.06, rr + 0.08, rr + 0.12, 13);
+                count += 3;
+              }
+            } else if (isInd) {
+              /* 2. Industrial Mix: Warehouse, Sawtooth Factory, Power Plant, or Silo Cluster */
+              const wh = 0.012 + h1 * 0.012, ww = 0.018 + h3 * 0.018;
+              const off = rhw + wh + 0.005;
+              const cx = px + nx * side * off, cy = py + ny * side * off;
+              if (!chk(cx, cy, Math.min(ww, wh) * 0.85)) continue;
+              markOcc(cx, cy, Math.max(ww, wh) * 0.72);
+              if (h2 > 0.80) {
+                for (let sk = -1; sk <= 1; sk += 2) {
+                  onEmit(cx + ux * sk * 0.008, cy + uy * sk * 0.008, ux, uy, nx, ny, 0.006, 0.006, 0.004, 0.80, 0.81, 0.82, 18);
+                }
+                count += 2;
+              } else if (h4 < 0.34) {
+                const g = 0.52 + h3 * 0.12;
+                onEmit(cx, cy, ux, uy, nx, ny, ww, wh, 0.005, g, g + 0.01, g + 0.02, 60); /* factory */
+                count++;
+              } else if (h4 > 0.86) {
+                onEmit(cx, cy, ux, uy, nx, ny, ww * 0.92, wh * 0.92, 0.006, 0.48, 0.50, 0.52, 61); /* power_plant */
+                count++;
+              } else {
+                const g = 0.66 + h3 * 0.16;
+                onEmit(cx, cy, ux, uy, nx, ny, ww, wh, 0.005, g, g + 0.01, g + 0.02, 14);
+                count++;
+              }
+            } else if (isComm && h3 > 0.42) {
+              /* 3. Commercial Retail / Supermarket / Mall behind Surface Parking */
+              const rw = 0.014 + h1 * 0.012, rh = 0.008 + h2 * 0.005;
+              const parkOff = rhw + 0.006 + 0.003;
+              const bldOff = rhw + 0.012 + rh + 0.004;
+              const pcx = px + nx * side * parkOff, pcy = py + ny * side * parkOff;
+              const cx = px + nx * side * bldOff, cy = py + ny * side * bldOff;
+              if (!chk(cx, cy, Math.min(rw, rh) * 0.8)) continue;
+              markOcc(cx, cy, Math.max(rw, rh) * 0.68);
+              onEmit(pcx, pcy, ux, uy, nx, ny, rw * 0.95, 0.0055, 0, 0.26, 0.27, 0.29, 16);
+              const kind = h4 > 0.5 ? 63 : 15; /* supermarket or mall */
+              onEmit(cx, cy, ux, uy, nx, ny, rw, rh, 0.004, 0.72 + h1 * 0.1, 0.71 + h1 * 0.1, 0.69 + h1 * 0.1, kind);
+              count += 2;
+            } else if ((isHis || zone === 'midrise' || isAsian || (zone === 'residential' && urbanPeak > 0.25 && h2 > 0.62)) && h2 > 0.30) {
+              /* 4. Courtyard Block / Cathedral / Midrise Slab */
+              const bw = 0.009 + h1 * 0.008, bh = 0.008 + h3 * 0.007;
+              const off = rhw + bh + 0.004;
+              const cx = px + nx * side * off, cy = py + ny * side * off;
+              if (!chk(cx, cy, Math.min(bw, bh) * 0.85)) continue;
+              markOcc(cx, cy, Math.max(bw, bh) * 0.72);
+              const rCol = isHis ? [0.67, 0.36, 0.27] : isAsian ? [0.64, 0.67, 0.70] : [0.54 + h3 * 0.16, 0.51 + h3 * 0.14, 0.47 + h3 * 0.12];
+              if (isHis && h4 < 0.08) {
+                onEmit(cx, cy, ux, uy, nx, ny, bw * 1.1, bh * 0.9, 0.007, 0.68, 0.64, 0.58, 58); /* church */
+                count++;
+              } else if (h1 > 0.42 && bw > 0.011) {
+                onEmit(cx, cy, ux, uy, nx, ny, bw, bh, 0.005, rCol[0], rCol[1], rCol[2], 38); /* courtyard block */
+                count++;
+              } else {
+                onEmit(cx, cy, ux, uy, nx, ny, bw, bh, 0.005 + urbanPeak * 0.006, rCol[0], rCol[1], rCol[2], isAsian && h3 > 0.5 ? 13 : 2);
+                count++;
+              }
+            } else if (isCivic) {
+              /* 5. Civic / Campus Mix: Civic Hall, Hospital, School, Fire/Police, or Terminal */
+              const bw = 0.013 + h1 * 0.008, bh = 0.008 + h2 * 0.005;
+              const off = rhw + bh + 0.006;
+              const cx = px + nx * side * off, cy = py + ny * side * off;
+              if (!chk(cx, cy, Math.min(bw, bh) * 0.85)) continue;
+              markOcc(cx, cy, Math.max(bw, bh) * 0.72);
+              if (h4 < 0.22) onEmit(cx, cy, ux, uy, nx, ny, bw * 1.15, bh * 1.05, 0.007, 0.84, 0.85, 0.86, 56); /* hospital */
+              else if (h4 < 0.52) onEmit(cx, cy, ux, uy, nx, ny, bw * 1.15, bh * 1.05, 0.005, 0.66, 0.48, 0.40, 57); /* school */
+              else if (h4 < 0.66) onEmit(cx, cy, ux, uy, nx, ny, bw * 0.75, bh * 0.85, 0.004, 0.68, 0.66, 0.64, 66); /* fire_police */
+              else onEmit(cx, cy, ux, uy, nx, ny, bw, bh, 0.006, 0.75, 0.72, 0.66, 39); /* civic_hall */
+              count++;
+            } else if (zone === 'residential' && urbanPeak > 0.16 && h3 < 0.38) {
+              /* 6. Rowhouses / Townhouses */
+              const uw = 0.0085, uh = 0.0052;
+              const off = rhw + uh + 0.0035;
+              const cx = px + nx * side * off, cy = py + ny * side * off;
+              if (!chk(cx, cy, uw * 0.9)) continue;
+              markOcc(cx, cy, uw * 0.9);
+              const sh = 0.46 + h1 * 0.18;
+              onEmit(cx, cy, ux, uy, nx, ny, uw, uh, 0.0028, sh + 0.06, sh, sh - 0.05, 64); /* townhouse */
+              count++;
+            } else {
+              /* 7. Small Detached Pitched-Roof Single-Family House (or occasional neighborhood school/church) */
+              const hw = 0.0040 + h1 * 0.0020, hh = 0.0046 + h3 * 0.0022;
+              const off = rhw + hh + 0.004 + h2 * 0.0025;
+              const cx = px + nx * side * off, cy = py + ny * side * off;
+              if (!chk(cx, cy, Math.min(hw, hh) * 0.85)) continue;
+              markOcc(cx, cy, Math.max(hw, hh) * 0.9);
+              const rTone = h2 < 0.25 ? [0.55, 0.37, 0.30] : h2 < 0.50 ? [0.38, 0.39, 0.41] : h2 < 0.75 ? [0.58, 0.52, 0.44] : [0.46, 0.41, 0.36];
+              onEmit(cx, cy, ux, uy, nx, ny, hw, hh, 0.0024, rTone[0], rTone[1], rTone[2], 12);
+              if (h3 > 0.72) {
+                onEmit(cx + ux * hw * 0.75 - nx * side * hh * 0.45, cy + uy * hw * 0.75 - ny * side * hh * 0.45, ux, uy, nx, ny, hw * 0.45, hh * 0.45, 0.0018, rTone[0] * 0.92, rTone[1] * 0.92, rTone[2] * 0.92, 12);
+              }
+              count++;
+            }
+          }
+        }
+      }
+    }
   }
 
   function buildRoadLabels(roads) {
@@ -1510,6 +1644,104 @@
     return { parks, roads, infra };
   }
 
+  function generatePark(opts) {
+    const { cx, cy, type = 'city_park', size = null, angle = 0, cityId = null, cityName = '', name = null, hl: hlIn = null, hw: hwIn = null, seed = 101 } = opts;
+    const rng = mulberry32(seed + Math.round(cx * 97 + cy * 131));
+    const ux = Math.cos(angle), uy = Math.sin(angle), nx = -uy, ny = ux;
+    const uid = `${seed}_${Math.round(cx * 1000)}_${Math.round(cy * 1000)}`;
+    const sz = size || (PARK_TYPES[type] && PARK_TYPES[type].defaultSize) || 'medium';
+    const scale = sz === 'small' ? 0.55 : sz === 'large' ? 1.55 : 1.0;
+    const baseDims = {
+      pocket: [0.055, 0.042], plaza: [0.055, 0.048], playground: [0.075, 0.058],
+      sports: [0.110, 0.075], garden: [0.080, 0.062], city_park: [0.280, 0.190],
+      botanical: [0.210, 0.155], waterfront: [0.260, 0.085], sports_complex: [0.260, 0.180],
+      nature_reserve: [0.340, 0.240]
+    };
+    const [dhl, dhw] = baseDims[type] || [0.14, 0.10];
+    const hl = hlIn || dhl * scale, hw = hwIn || dhw * scale;
+    const parks = [];
+    const add = (kind, nm, lu, ln, lhl, lhw, color) => {
+      const px = cx + ux * lu + nx * ln, py = cy + uy * lu + ny * ln;
+      const obj = { id: `pk_${type}_${uid}_${parks.length}`, cityId, kind, name: nm, pts: mkRectPts(px, py, ux, uy, nx, ny, lhl, lhw) };
+      if (color) obj.color = color;
+      parks.push(obj);
+    };
+    const label = name || (cityName ? `${cityName} ${(PARK_TYPES[type] || { label: 'Park' }).label.split(' (')[0]}` : (PARK_TYPES[type] || { label: 'Park' }).label.split(' (')[0]);
+
+    if (type === 'plaza') {
+      add('plaza', label, 0, 0, hl, hw);
+      add('park', `${label} Lawn`, -hl * 0.55, 0, hl * 0.24, hw * 0.55, [0.26, 0.43, 0.22]);
+      add('park_pond', `${label} Fountain`, hl * 0.12, 0, Math.min(hl, hw) * 0.24, Math.min(hl, hw) * 0.24);
+    } else if (type === 'pocket') {
+      add('park', label, 0, 0, hl, hw, [0.25, 0.42, 0.21]);
+      add('park_path', `${label} Walk`, 0, 0, hl * 0.96, Math.max(0.004, hw * 0.14));
+      add('plaza', `${label} Court`, 0, 0, hl * 0.30, hw * 0.32);
+    } else if (type === 'playground') {
+      add('park', label, 0, 0, hl, hw, [0.26, 0.44, 0.22]);
+      add('sports_field', `${label} Pitch`, -hl * 0.28, 0, hl * 0.38, hw * 0.62);
+      add('plaza', `${label} Play Area`, hl * 0.42, 0, hl * 0.28, hw * 0.52);
+    } else if (type === 'sports') {
+      add('park', label, 0, 0, hl, hw, [0.23, 0.39, 0.19]);
+      add('sports_field', `${label} Field`, -hl * 0.22, 0, hl * 0.56, hw * 0.72);
+      add('plaza', `${label} Courts`, hl * 0.58, 0, hl * 0.22, hw * 0.60);
+    } else if (type === 'garden') {
+      add('botanical', label, 0, 0, hl, hw);
+      add('park_path', `${label} Path`, 0, 0, hl * 0.94, Math.max(0.005, hw * 0.10));
+      add('park_path', `${label} Crosswalk`, 0, 0, Math.max(0.005, hl * 0.10), hw * 0.94);
+      add('park_pond', `${label} Basin`, 0, 0, hl * 0.22, hw * 0.22);
+    } else if (type === 'botanical') {
+      add('botanical', label, 0, 0, hl, hw);
+      add('park_path', `${label} Promenade`, 0, 0, hl * 0.94, Math.max(0.006, hw * 0.08));
+      add('park_path', `${label} Axis`, 0, 0, Math.max(0.006, hl * 0.07), hw * 0.94);
+      add('greenhouse', `${label} Conservatory`, -hl * 0.38, 0, hl * 0.22, hw * 0.32);
+      add('park_pond', `${label} Lily Pond`, hl * 0.36, 0, hl * 0.26, hw * 0.36);
+    } else if (type === 'waterfront') {
+      add('park', label, 0, 0, hl, hw, [0.25, 0.43, 0.21]);
+      add('park_path', `${label} Boardwalk`, 0, hw * 0.72, hl * 0.96, hw * 0.16);
+      add('plaza', `${label} Overlook`, 0, 0, hl * 0.22, hw * 0.52);
+    } else if (type === 'sports_complex') {
+      add('park', label, 0, 0, hl, hw, [0.22, 0.38, 0.19]);
+      add('sports_field', `${label} Main Pitch`, -hl * 0.36, -hw * 0.24, hl * 0.38, hw * 0.44);
+      add('sports_field', `${label} Field 2`, -hl * 0.36, hw * 0.38, hl * 0.36, hw * 0.36);
+      add('sports_field', `${label} Field 3`, hl * 0.26, -hw * 0.22, hl * 0.36, hw * 0.42);
+      add('parking', `${label} Parking`, hl * 0.35, hw * 0.48, hl * 0.28, hw * 0.26);
+    } else if (type === 'nature_reserve') {
+      add('woodland', label, 0, 0, hl, hw);
+      add('park', `${label} Meadow`, -hl * 0.18, hw * 0.12, hl * 0.34, hw * 0.30, [0.27, 0.43, 0.21]);
+      add('park_pond', `${label} Lake`, hl * 0.24, -hw * 0.12, hl * 0.28, hw * 0.32);
+      add('park_path', `${label} Trail`, 0, 0, hl * 0.90, Math.max(0.006, hw * 0.05));
+    } else {
+      /* city_park (Central / Metropolitan Park) */
+      add('park', label, 0, 0, hl, hw, [0.24, 0.40, 0.20]);
+      add('woodland', `${label} Woods`, -hl * 0.46, -hw * 0.26, hl * 0.32, hw * 0.42);
+      add('park_path', `${label} Mall`, 0, 0, hl * 0.92, Math.max(0.006, hw * 0.08));
+      add('park_path', `${label} Cross Walk`, 0, 0, Math.max(0.006, hl * 0.06), hw * 0.92);
+      add('park_pond', `${label} Lake`, hl * 0.26, hw * 0.10, hl * 0.28, hw * 0.38);
+      add('plaza', `${label} Memorial`, -hl * 0.06, 0, hl * 0.14, hw * 0.22);
+      if (rng() > 0.35) add('sports_field', `${label} Lawn Pitch`, -hl * 0.34, hw * 0.42, hl * 0.24, hw * 0.28);
+    }
+    return { parks, roads: [], infra: [], districts: [] };
+  }
+
+  function generateBuilding(opts) {
+    const { cx, cy, kind = 'building', size = 'medium', angle = 0, cityId = null, name = null, color = null } = opts;
+    const ux = Math.cos(angle), uy = Math.sin(angle), nx = -uy, ny = ux;
+    const meta = BUILDING_TYPES[kind] || BUILDING_TYPES.building;
+    const mult = size === 'small' ? 0.72 : size === 'large' ? 1.48 : 1.0;
+    const hw = meta.hw * mult, hh = meta.hh * mult;
+    const uid = `${Math.round(cx * 1000)}_${Math.round(cy * 1000)}_${Math.floor(Math.random() * 1000)}`;
+    const bld = {
+      id: `bld_${kind}_${uid}`,
+      cityId,
+      kind,
+      name: name || meta.label.split(' / ')[0],
+      pts: mkRectPts(cx, cy, ux, uy, nx, ny, hw, hh)
+    };
+    if (color) bld.color = color;
+    else if (KIND_COLORS[kind]) bld.color = KIND_COLORS[kind];
+    return bld;
+  }
+
   /* ---------- Connected Planar Street Graph Builder ---------- */
   function createRoadGraph(opts = {}) {
     const CELL = 0.25;
@@ -1785,6 +2017,28 @@
         nearRivers.push({ pts: rv.pts, r2: ((rv.width || 0.9) * 0.72 + 0.10) ** 2, width: rv.width || 0.9 });
       }
     }
+    /* Detect primary river passing through/near the city so we can center around it, split districts, and add bridges/boats */
+    let primaryRiver = null;
+    {
+      let bestD2 = (radius * 0.95) ** 2;
+      for (const rv of nearRivers) {
+        for (let i = 1; i < rv.pts.length; i++) {
+          const ax = rv.pts[i - 1][0], ay = rv.pts[i - 1][1], bx = rv.pts[i][0], by = rv.pts[i][1];
+          const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+          if (l2 < 1e-8) continue;
+          let t = ((cx - ax) * dx + (cy - ay) * dy) / l2;
+          t = Math.max(0, Math.min(1, t));
+          const px = ax + dx * t, py = ay + dy * t;
+          const d2 = (cx - px) ** 2 + (cy - py) ** 2;
+          if (d2 < bestD2) {
+            bestD2 = d2;
+            const l = Math.sqrt(l2);
+            const tx = dx / l, ty = dy / l;
+            primaryRiver = { rv, rx: px, ry: py, tx, ty, nx: -ty, ny: tx, width: rv.width, ang: Math.atan2(ty, tx) };
+          }
+        }
+      }
+    }
     const hitsRiver = (x, y) => {
       for (let i = 0; i < nearRivers.length; i++) {
         const pts = nearRivers[i].pts, r2 = nearRivers[i].r2;
@@ -1802,8 +2056,8 @@
       armWeights.push(0.45 + rng() * 0.85);
       armWidths.push(1.4 + rng() * 2.8);
     }
-    const majorAxisAng = rng() * Math.PI * 2;
-    const stretch = shapeRoll < 0.28 ? (1.28 + rng() * 0.45) : shapeRoll < 0.58 ? (1.08 + rng() * 0.25) : 1.0;
+    const majorAxisAng = primaryRiver ? primaryRiver.ang : (rng() * Math.PI * 2);
+    const stretch = primaryRiver ? (1.18 + rng() * 0.25) : shapeRoll < 0.28 ? (1.28 + rng() * 0.45) : shapeRoll < 0.58 ? (1.08 + rng() * 0.25) : 1.0;
     const lobeAng = rng() * Math.PI * 2, lobeOff = shapeRoll > 0.62 ? (0.35 + rng() * 0.35) : 0;
     const ph1 = rng() * 6.28, ph2 = rng() * 6.28, ph3 = rng() * 6.28, ph4 = rng() * 6.28;
     const greenWedge = rng() * Math.PI * 2;
@@ -1878,9 +2132,9 @@
       for (const r of port.roads) if (r.kind === 'rail') extraRoads.push(r);
     }
 
-    /* ---------- District seeds ---------- */
+    /* ---------- District seeds (river-aware: center on riverbank and split across both banks) ---------- */
     const seeds = [], subCenters = [];
-    const ang0 = (rng() - 0.5) * (0.25 + imperfection * 0.65);
+    const ang0 = primaryRiver ? primaryRiver.ang : (rng() - 0.5) * (0.25 + imperfection * 0.65);
     const minSep = radius * 0.16;
     const addSeed = (sx, sy, zone, name, rotAng, weight = 1.0, force = false) => {
       if (!isLand(sx, sy) || !inFootprint(sx, sy)) return false;
@@ -1889,7 +2143,22 @@
       return true;
     };
 
-    addSeed(cx, cy, (size === 'metro' || size === 'megacity' || density > 0.78) ? 'financial' : 'cbd', `${cityName} Financial Core`, ang0, 0.85, true);
+    const cbdZone = (size === 'metro' || size === 'megacity' || density > 0.78) ? 'financial' : 'cbd';
+    if (primaryRiver) {
+      const bankOff = primaryRiver.width * 0.70 + 0.28;
+      const b1x = primaryRiver.rx + primaryRiver.nx * bankOff, b1y = primaryRiver.ry + primaryRiver.ny * bankOff;
+      const b2x = primaryRiver.rx - primaryRiver.nx * bankOff, b2y = primaryRiver.ry - primaryRiver.ny * bankOff;
+      if (!addSeed(b1x, b1y, cbdZone, `${cityName} Financial Core`, ang0, 0.90, true)) {
+        addSeed(cx, cy, cbdZone, `${cityName} Financial Core`, ang0, 0.85, true);
+      }
+      /* Split opposite bank with Historic / Riverfront Midtown */
+      const oppZone = historic > 0.15 ? 'historic' : 'midrise';
+      if (addSeed(b2x, b2y, oppZone, oppZone === 'historic' ? 'Old River Quarter' : 'Southbank Midtown', ang0, 0.92, true)) {
+        subCenters.push([+b2x.toFixed(3), +b2y.toFixed(3)]);
+      }
+    } else {
+      addSeed(cx, cy, cbdZone, `${cityName} Financial Core`, ang0, 0.85, true);
+    }
     if (port && port.landPt) {
       const pa = Math.atan2(-port.seaward[0], port.seaward[1]);
       /* walk from the docks toward the centre until the seed sits on land inside the built-up area */
@@ -2184,16 +2453,107 @@
         });
       }
     }
-    const cpHL = Math.min(0.42, radius * 0.075 * (0.6 + greenery));
-    placeLandmark(['cbd', 'historic', 'midrise', 'civic'], rectPark(`${cityName} Central Park`, cpHL, cpHL * 0.7), 'local');
-    const nParks = size === 'hamlet' ? 0 : Math.max(1, Math.round(1 + greenery * 4));
+    const cpHL = Math.min(0.55, radius * 0.095 * (0.65 + greenery));
+    placeLandmark(['cbd', 'historic', 'midrise', 'civic'], (x, y, rot) =>
+      generatePark({ cx: x, cy: y, type: 'city_park', size: big ? 'large' : 'medium', angle: rot, cityId, cityName, name: `${cityName} Central Park`, hl: cpHL, hw: cpHL * 0.68, seed: seed + 11 }), 'local');
+
+    /* Larger signature parks (Botanical Gardens, Sports Complex, Nature Reserve) */
+    if (big || greenery > 0.45) {
+      placeLandmark(['civic', 'historic', 'midrise', 'residential'], (x, y, rot) =>
+        generatePark({ cx: x, cy: y, type: 'botanical', size: big ? 'large' : 'medium', angle: rot, cityId, cityName, name: `${cityName} Botanical Gardens`, seed: seed + 23 }), 'local');
+    }
+    if (big) {
+      placeLandmark(['residential', 'civic', 'midrise'], (x, y, rot) =>
+        generatePark({ cx: x, cy: y, type: 'sports_complex', size: 'medium', angle: rot, cityId, cityName, name: `${cityName} Athletic Complex`, seed: seed + 37 }), 'local');
+    }
+    if (size !== 'hamlet' && greenery >= 0.30) {
+      placeLandmark(['residential', 'historic', 'civic'], (x, y, rot) =>
+        generatePark({ cx: x, cy: y, type: 'nature_reserve', size: big ? 'large' : 'medium', angle: rot, cityId, cityName, name: `${cityName} Nature Reserve`, seed: seed + 53 }), 'local');
+    }
+
+    /* Medium neighborhood parks */
+    const nParks = size === 'hamlet' ? 0 : Math.max(2, Math.round(2 + greenery * 5));
+    const medTypes = ['playground', 'sports', 'garden', 'city_park'];
     for (let p = 0; p < nParks; p++) {
-      const ph = Math.min(0.26, radius * 0.045 * (0.5 + greenery) * (0.7 + rng() * 0.6));
-      placeLandmark(['residential', 'civic', 'midrise', 'historic'], rectPark(`${cityName} Park ${p + 1}`, ph, ph * (0.55 + rng() * 0.35)), 'local');
+      const pType = medTypes[p % medTypes.length];
+      placeLandmark(['residential', 'civic', 'midrise', 'historic', 'asian'], (x, y, rot) =>
+        generatePark({ cx: x, cy: y, type: pType, size: 'small', angle: rot, cityId, cityName, name: `${cityName} ${pType === 'sports' ? 'Rec Field' : pType === 'garden' ? 'Gardens' : 'Park'} ${p + 1}`, seed: seed + 101 + p * 19 }), 'local');
+    }
+
+    /* Smaller intra-city pocket parks & civic plazas inside dense districts */
+    const nPocket = size === 'hamlet' ? 1 : size === 'town' ? 3 : big ? Math.round(6 + greenery * 6) : 4;
+    for (let p = 0; p < nPocket; p++) {
+      const pType = p % 3 === 0 ? 'plaza' : p % 3 === 1 ? 'pocket' : 'garden';
+      placeLandmark(['cbd', 'financial', 'historic', 'midrise', 'commercial', 'asian', 'residential'], (x, y, rot) =>
+        generatePark({ cx: x, cy: y, type: pType, size: 'small', angle: rot, cityId, cityName, name: `${pType === 'plaza' ? 'Civic Square' : 'Pocket Park'} ${p + 1}`, seed: seed + 307 + p * 29 }), 'local', 0.004);
+    }
+
+    /* River bridges, riverfront parks, river boats, and integrated river port/harbour */
+    const bridges = [];
+    if (primaryRiver) {
+      const rv = primaryRiver.rv;
+      const inPts = [];
+      for (let i = 0; i < rv.pts.length; i++) {
+        const p = rv.pts[i];
+        if (Math.hypot(p[0] - cx, p[1] - cy) < radius * 0.92) inPts.push(i);
+      }
+      const nBr = size === 'hamlet' ? 1 : size === 'town' ? 2 : big ? 4 : 3;
+      const brOff = rv.width * 0.72 + 0.24;
+      for (let b = 0; b < nBr && inPts.length; b++) {
+        const idx = inPts[Math.min(inPts.length - 1, Math.floor(((b + 0.5) / nBr) * inPts.length))];
+        const p = rv.pts[idx], a = rv.pts[Math.max(0, idx - 1)], q = rv.pts[Math.min(rv.pts.length - 1, idx + 1)];
+        const dx = q[0] - a[0], dy = q[1] - a[1], l = Math.hypot(dx, dy) || 1;
+        const nx = -dy / l, ny = dx / l;
+        const p0 = [p[0] - nx * brOff, p[1] - ny * brOff], p1 = [p[0] + nx * brOff, p[1] + ny * brOff];
+        if (isLand(p0[0], p0[1]) && isLand(p1[0], p1[1])) {
+          bridges.push({ pts: [p0, p1], kind: b === 0 ? 'arterial' : 'collector', name: `${cityName} River Bridge ${b + 1}` });
+        }
+      }
+      /* Riverfront parks, piers, boats, and river harbour */
+      const bankStep = Math.max(1, Math.floor(inPts.length / 4));
+      for (let k = 0; k < inPts.length; k += bankStep) {
+        const idx = inPts[k], p = rv.pts[idx], a = rv.pts[Math.max(0, idx - 1)], q = rv.pts[Math.min(rv.pts.length - 1, idx + 1)];
+        const dx = q[0] - a[0], dy = q[1] - a[1], l = Math.hypot(dx, dy) || 1;
+        const tx = dx / l, ty = dy / l, nx = -ty, ny = tx, ang = Math.atan2(ty, tx);
+        const side = (k / bankStep) % 2 === 0 ? 1 : -1;
+        const bx = p[0] + nx * side * (rv.width * 0.52 + 0.08), by = p[1] + ny * side * (rv.width * 0.52 + 0.08);
+        if (isLand(bx, by) && !resHit(bx, by, 0.02)) {
+          const wf = generatePark({ cx: bx, cy: by, type: 'waterfront', size: big ? 'medium' : 'small', angle: ang, cityId, cityName, name: `${cityName} Riverwalk`, seed: seed + 503 + k });
+          parks.push(...wf.parks);
+          reserved.push({ cx: bx, cy: by, ux: tx, uy: ty, hl: 0.16, hw: 0.06 });
+        }
+        /* Boats / barges / ferries in the river channel */
+        const boatKind = k === 0 && big ? 'ship_ferry' : (k % 2 === 0 ? 'boat' : 'ship_cargo');
+        const bLen = boatKind === 'boat' ? 0.024 : 0.055, bWid = boatKind === 'boat' ? 0.010 : 0.018;
+        parks.push({ id: `rv_bt_${seed}_${rid++}`, cityId, kind: boatKind, name: boatKind === 'ship_ferry' ? 'River Ferry' : boatKind === 'ship_cargo' ? 'River Barge' : 'River Boat', pts: mkRectPts(p[0], p[1], tx, ty, nx, ny, bLen, bWid) });
+      }
+      /* River Pier / Marina or River Harbour */
+      if (inPts.length && size !== 'hamlet') {
+        const midIdx = inPts[Math.floor(inPts.length * 0.72)];
+        const p = rv.pts[midIdx], a = rv.pts[Math.max(0, midIdx - 1)], q = rv.pts[Math.min(rv.pts.length - 1, midIdx + 1)];
+        const dx = q[0] - a[0], dy = q[1] - a[1], l = Math.hypot(dx, dy) || 1;
+        const tx = dx / l, ty = dy / l, nx = -ty, ny = tx;
+        const px = p[0] + nx * (rv.width * 0.45), py = p[1] + ny * (rv.width * 0.45);
+        parks.push({ id: `rv_pr_${seed}_${rid++}`, cityId, kind: 'pier', name: `${cityName} River Quay`, pts: mkRectPts(px, py, tx, ty, nx, ny, 0.14, 0.025) });
+        if (includePort && !port && (big || rv.width >= 0.75)) {
+          const hx = p[0] + nx * (rv.width * 0.65 + 0.12), hy = p[1] + ny * (rv.width * 0.65 + 0.12);
+          if (isLand(hx, hy)) {
+            parks.push({ id: `rv_wh_${seed}_${rid++}`, cityId, kind: 'warehouse', name: 'River Terminal Warehouse', pts: mkRectPts(hx, hy, tx, ty, nx, ny, 0.08, 0.035) });
+            infra.push({ id: `inf_rvp_${seed}_${rid++}`, cityId, kind: 'ferry_term', name: `${cityName} River Port`, x: +px.toFixed(3), y: +py.toFixed(3) });
+          }
+        } else {
+          infra.push({ id: `inf_rvm_${seed}_${rid++}`, cityId, kind: 'marina', name: `${cityName} River Landing`, x: +px.toFixed(3), y: +py.toFixed(3) });
+        }
+      }
     }
 
     /* ---------- Streets: backbone → seams → landmark rings → district grids → connectors ---------- */
     for (const b of backbone) addClipped(b.pts, b.kind, b.name, null, predMajor, b.shield);
+    for (const br of bridges) {
+      addClipped(br.pts, br.kind, br.name, null, predMajor);
+      rootNodes.push(graph.findOrAddNode(br.pts[0][0], br.pts[0][1], 0.04).ni);
+      rootNodes.push(graph.findOrAddNode(br.pts[1][0], br.pts[1][1], 0.04).ni);
+    }
     for (const q of quays) {
       addClipped(q, 'collector', `${cityName} River Quay`, null, predStreet);
       rootNodes.push(graph.findOrAddNode(q[0][0], q[0][1], 0.05).ni);
@@ -2396,6 +2756,31 @@
     }
 
     for (const D of districts) delete D._lm;
+    /* Block-level pocket parks tucked directly along generated streets inside the city */
+    if (size !== 'hamlet' && roads.length) {
+      const nBlk = Math.min(18, Math.round((big ? 8 : 3) + greenery * 10));
+      let added = 0;
+      for (let i = 0; i < roads.length && added < nBlk; i += Math.max(1, Math.floor(roads.length / (nBlk * 2)))) {
+        const R = roads[i];
+        if ((R.kind !== 'local' && R.kind !== 'collector') || !R.pts || R.pts.length < 2) continue;
+        const a = R.pts[0], b = R.pts[1];
+        const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
+        if (len < 0.08) continue;
+        const ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
+        const side = added % 2 === 0 ? 1 : -1;
+        const px = (a[0] + b[0]) * 0.5 + nx * side * 0.032, py = (a[1] + b[1]) * 0.5 + ny * side * 0.032;
+        if (!isLand(px, py) || !inFootprint(px, py) || hitsRiver(px, py) || resHit(px, py, 0.02)) continue;
+        const kind = added % 4 === 0 ? 'plaza' : added % 4 === 1 ? 'botanical' : 'park';
+        parks.push({
+          id: `blk_pk_${seed}_${rid++}`,
+          cityId,
+          kind,
+          name: kind === 'plaza' ? `${cityName} Plaza` : `Neighborhood ${kind === 'botanical' ? 'Garden' : 'Green'}`,
+          pts: mkRectPts(px, py, ux, uy, nx, ny, 0.024, 0.018)
+        });
+        added++;
+      }
+    }
     const urbanStyleId = style === 'european' ? 2 : style === 'asian' ? 3 : style === 'coastal' ? 4 : style === 'industrial' ? 5 : 1;
     return { roads: roads.concat(extraRoads), parks, districts, infra, radius, footprintPts, subCenters, urbanStyleId, paintTerrain };
   }
@@ -2529,13 +2914,19 @@
   global.VMStreets = {
     ROAD_CLASSES,
     DISTRICT_ZONES,
+    PARK_TYPES,
+    PARK_STYLES,
+    BUILDING_TYPES,
     CITY_PRESETS,
     INFRA_TYPES,
     snapToRoads,
     splitPolylineAt,
     buildRoadMesh,
     deriveBuildingsAndParks,
+    extractCityBuildings,
     buildRoadLabels,
+    generatePark,
+    generateBuilding,
     generateAirport,
     generateTrainStation,
     generatePort,

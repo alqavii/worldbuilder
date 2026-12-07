@@ -44,6 +44,55 @@
     industrial_rail: { label: 'Industrial Rail Hub (Pittsburgh / Osaka)',  style: 'industrial', irregularity: 0.64, imperfection: 0.60, density: 0.64, sprawl: 0.48, greenery: 0.22, historic: 0.25, industrial: 0.88, sizeScale: 1.00 }
   };
 
+  /* Vennsa's cities as described in the Scrapbook ("Major Vennsan Cities"). cfg = the generator's sliders,
+     features = what the description adds on top (river crossings, transit, landmarks, names). Matched by name. */
+  const CITY_PROFILES = {
+    'kalon city': {
+      summary: 'Megacity on Kalon Bay: a "Pacific New York", Tokyo/Melbourne mix of skyscrapers and alleys full of small businesses, one of the Pacific’s busiest automated ports, a city-wide subway (KMTN) and Grand Kalon Station (ACEN).',
+      cfg: { cityPreset: 'us_metro', cityStyle: 'grid', citySize: 'megacity', irregularity: 0.45, imperfection: 0.42, density: 0.97, sprawl: 0.55, greenery: 0.3, historic: 0.2, industrial: 0.5, sizeScale: 1.1, includeStation: true, includeMetro: true, includePiers: true, includeAirport: false },
+      features: { alleys: true, transit: { kind: 'subway', lines: 5, name: 'KMTN', stopEvery: 1.1 }, stationName: 'Grand Kalon Station', portName: 'Port of Kalon', cbdName: 'Kalon One District' }
+    },
+    'fairmont': {
+      summary: 'Oldest mainland city, far inland in the south: agricultural roots, then the rail and industrial heart of the country (San Diego / Denver). South Central Station, the largest in Vennsa, with the radial RIR commuter rail; Star Plaza and The Star Mall.',
+      cfg: { cityPreset: 'industrial_rail', cityStyle: 'grid', citySize: 'metro', irregularity: 0.55, imperfection: 0.5, density: 0.78, sprawl: 0.7, greenery: 0.35, historic: 0.35, industrial: 0.78, sizeScale: 1.05, includeStation: true, includeMetro: false, includePiers: false, includeAirport: false },
+      features: { commuterRail: 7, commuterName: 'RIR', stationName: 'South Central Station', mallName: 'The Star Mall', cbdName: 'Star Plaza' }
+    },
+    'new providence': {
+      summary: 'The split city across the River Fosse (Boston / Philadelphia, colonial), with supertalls in the inner city on both banks, a vast network of drawbridges, the NPLN streetcar/light rail ("the Zipper") on its own bridges, Providence Station and the Fosse River Ferry and water taxis.',
+      cfg: { cityPreset: 'euro_historic', cityStyle: 'european', citySize: 'city', irregularity: 0.55, imperfection: 0.62, density: 0.86, sprawl: 0.42, greenery: 0.42, historic: 0.75, industrial: 0.3, sizeScale: 1.15, includeStation: true, includeMetro: true, includePiers: true, includeAirport: false },
+      features: { splitCore: true, bridgeSpacing: 0.42, bridgeWord: 'Drawbridge', transit: { kind: 'tram', lines: 3, name: 'NPLN', stopEvery: 1.0 }, ferryStops: 6, ferryName: 'Fosse River Ferry', stationName: 'Providence Station', cbdName: 'Providence Center', eastCoreName: 'East Bank' }
+    },
+    'santa clara': {
+      summary: 'Southwest, near the coast: rotundas and neoclassical buildings around the circular Grand Rotunda plaza, a 200 m height cap, terraced rooftops and murals, docks, fisheries and shipyards below the escarpments, the SPEA light rail and the underground Grand Rotunda Station.',
+      aliases: ['concord', 'new jameson'],
+      cfg: { cityPreset: 'euro_historic', cityStyle: 'european', citySize: 'city', irregularity: 0.6, imperfection: 0.6, density: 0.74, sprawl: 0.45, greenery: 0.3, historic: 0.6, industrial: 0.55, sizeScale: 1.05, includeStation: true, includeMetro: true, includePiers: true, includeAirport: false },
+      features: { noFinancial: true, rotunda: true, rotundaName: 'Grand Rotunda', transit: { kind: 'tram', lines: 2, name: 'SPEA Light Rail', stopEvery: 0.9 }, stationName: 'Grand Rotunda Station', cbdName: 'Grand Rotunda' }
+    },
+    'monterey': {
+      summary: 'Southeast, inland: sprawling and car-dependent (Los Angeles / Phoenix / Atlanta) with no single downtown, several cores separated by the MMHS freeway grid, strip malls, the small Tempo Glide light rail and Monterey Station out on the edge with big car parks.',
+      cfg: { cityPreset: 'us_sunbelt', cityStyle: 'grid', citySize: 'metro', irregularity: 0.62, imperfection: 0.42, density: 0.42, sprawl: 0.95, greenery: 0.3, historic: 0.05, industrial: 0.55, sizeScale: 1.0, includeStation: true, includeMetro: true, includePiers: false, includeAirport: false },
+      features: { cores: 5, coreNames: ['North Central', 'Studio District', 'Aviation Row', 'Eastside Plaza', 'Southgate'], freewayGrid: 2.6, freewayPrefix: 'MMHS', freewayShield: 'M', transit: { kind: 'tram', lines: 1, name: 'Tempo Glide', stopEvery: 1.0, reach: 0.55 }, stationEdge: true, stationName: 'Monterey Station', cbdName: 'North Central' }
+    },
+    'yorktown': {
+      summary: 'Southern tip on the Pacific (formerly Duson): 1930s boardwalks, art deco and some of the oldest buildings and factories in the country, a beach-resort and casino economy, naval museums, the Duson Metro (old subway plus a suspended railway to the port) and Yorktown Station on the ocean.',
+      aliases: ['duson'],
+      cfg: { cityPreset: 'port_maritime', cityStyle: 'coastal', citySize: 'city', irregularity: 0.6, imperfection: 0.5, density: 0.62, sprawl: 0.45, greenery: 0.4, historic: 0.75, industrial: 0.5, sizeScale: 0.95, includeStation: true, includeMetro: true, includePiers: true, includeAirport: false },
+      features: { boardwalk: true, boardwalkName: 'Yorktown Boardwalk', transit: { kind: 'subway', lines: 2, name: 'Duson Metro', stopEvery: 1.0 }, stationCoast: true, stationName: 'Yorktown Station', cbdName: 'EDA District', portName: 'Yorktown Harbour' }
+    },
+    'port veridia': {
+      summary: 'The only large port city on Harper Island (Singapore / Taipei / Miami): skyscrapers over tropical art deco, coastal waterways and marinas, the Purple Strip avenue, the elevated CART monorail and beaches; Joint Point Command next door.',
+      cfg: { cityPreset: 'port_maritime', cityStyle: 'coastal', citySize: 'small', irregularity: 0.65, imperfection: 0.5, density: 0.9, sprawl: 0.4, greenery: 0.5, historic: 0.45, industrial: 0.35, sizeScale: 1.0, includeStation: false, includeMetro: true, includePiers: true, includeAirport: false },
+      features: { boardwalk: true, boardwalkName: 'Veridia Beach Walk', mainStreet: 'Purple Strip', transit: { kind: 'monorail', lines: 2, loop: true, name: 'CART', stopEvery: 0.7, reach: 0.7 }, portName: 'Port Veridia Harbour', cbdName: 'Lumina District' }
+    }
+  };
+  const cityProfile = name => {
+    const n = String(name || '').trim().toLowerCase();
+    if (!n) return null;
+    if (CITY_PROFILES[n]) return { key: n, ...CITY_PROFILES[n] };
+    for (const [k, v] of Object.entries(CITY_PROFILES)) if ((v.aliases || []).includes(n)) return { key: k, ...v };
+    return null;
+  };
+
   const INFRA_TYPES = {
     airport_intl:  { label: 'International Airport',      cat: 'air',   icon: 'plane',   minK: 0.4 },
     airport_reg:   { label: 'Regional Airfield',          cat: 'air',   icon: 'plane',   minK: 2.2 },
@@ -2121,6 +2170,8 @@
       windDeg = 270,
       land, sdfBil, elevL, EW, EH, W, H, rivers = [], existingRoads = [], cityName = 'City', otherCities = []
     } = opts;
+    /* features from a city's written description (see CITY_PROFILES); all optional */
+    const F = opts.features || {};
     void density;
 
     const rng = mulberry32(seed + Math.round(cx * 31 + cy * 17));
@@ -2171,6 +2222,62 @@
         for (let j = 1; j < pts.length; j++) if (segDistSq(x, y, pts[j - 1][0], pts[j - 1][1], pts[j][0], pts[j][1]) < r2) return true;
       }
       return false;
+    };
+    /* the river's direction (unit) and width nearest a point */
+    const riverAt = (x, y) => {
+      let best = 1e9, tx = 1, ty = 0, w = 0.9;
+      for (const rv of nearRivers) for (let j = 1; j < rv.pts.length; j++) {
+        const a = rv.pts[j - 1], b = rv.pts[j], d = segDistSq(x, y, a[0], a[1], b[0], b[1]);
+        if (d < best) { best = d; const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; tx = (b[0] - a[0]) / l; ty = (b[1] - a[1]) / l; w = rv.width; }
+      }
+      return { tx, ty, w };
+    };
+    /* Terrain-aware routing for roads and rail: a line may cross water only as a bridge (or tunnel) — a short
+       span that meets a river roughly square-on, or a narrow inlet. Lengthwise runs along a river, long crossings
+       and lines that end in the water are cut. Returns the dry pieces, with their allowed crossings kept in. */
+    const clipWater = (pts, o = {}) => {
+      const minAng = o.minAng ?? 0.85, seaSpan = o.seaSpan ?? 0.28, riverSpan = o.riverSpan ?? 2.6, step = 0.03;
+      const S = [];
+      for (let k = 1; k < pts.length; k++) {
+        const [x0, y0] = pts[k - 1], [x1, y1] = pts[k], L = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.ceil(L / step));
+        for (let i = k === 1 ? 0 : 1; i <= n; i++) {
+          const x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * i / n, sea = !isLand(x, y), riv = !sea && hitsRiver(x, y);
+          S.push({ x, y, wet: sea || riv, sea, riv });
+        }
+      }
+      const keep = S.map(p => !p.wet);
+      for (let i = 0; i < S.length;) {
+        if (!S[i].wet) { i++; continue; }
+        let j = i; let sea = false, riv = false;
+        while (j < S.length && S[j].wet) { sea = sea || S[j].sea; riv = riv || S[j].riv; j++; }
+        /* [i, j) is a wet run; it may stay only if it is bounded by land on both sides */
+        if (i > 0 && j < S.length) {
+          const a = S[i - 1], b = S[j], span = Math.hypot(b.x - a.x, b.y - a.y);
+          let ok = sea ? span <= seaSpan && !riv : span <= riverSpan;
+          if (ok && riv) {
+            const m = S[(i + j) >> 1], r = riverAt(m.x, m.y), dx = (b.x - a.x) / (span || 1), dy = (b.y - a.y) / (span || 1);
+            ok = Math.abs(dx * r.ty - dy * r.tx) >= Math.sin(minAng) && span <= r.w * 1.9 + 0.45;
+          }
+          if (ok) for (let q = i; q < j; q++) keep[q] = true;
+        }
+        i = j;
+      }
+      const out = []; let cur = null;
+      S.forEach((p, i) => {
+        if (keep[i]) { if (!cur) { cur = []; out.push(cur); } cur.push([p.x, p.y]); }
+        else cur = null;
+      });
+      /* thin the resampled points back down: keep turns and the ends of every crossing */
+      return out.filter(c => c.length >= 2).map(c => {
+        if (c.length <= 2) return c;
+        const r = [c[0]];
+        for (let i = 1; i < c.length - 1; i++) {
+          const a = r[r.length - 1], b = c[i + 1], p = c[i];
+          if (segDistSq(p[0], p[1], a[0], a[1], b[0], b[1]) > 0.0004 || Math.hypot(p[0] - a[0], p[1] - a[1]) > 0.6) r.push(p);
+        }
+        r.push(c[c.length - 1]);
+        return r;
+      });
     };
 
     /* ---------- Diverse, truly random city footprint (corridor, polycentric, organic, star, or crescent) ---------- */
@@ -2298,7 +2405,8 @@
       return true;
     };
 
-    const cbdZone = (size === 'metro' || size === 'megacity' || density > 0.78) ? 'financial' : 'cbd';
+    /* a height cap (e.g. Santa Clara's 200 m) keeps the core from becoming a skyscraper district */
+    const cbdZone = !F.noFinancial && (size === 'metro' || size === 'megacity' || density > 0.78) ? 'financial' : 'cbd';
     if (primaryRiver) {
       const bankOff = primaryRiver.width * 0.70 + 0.28;
       const b1x = primaryRiver.rx + primaryRiver.nx * bankOff, b1y = primaryRiver.ry + primaryRiver.ny * bankOff;
@@ -2307,8 +2415,9 @@
         addSeed(cx, cy, cbdZone, `${cityName} Financial Core`, ang0, 0.85, true);
       }
       /* Split opposite bank with Historic / Riverfront Midtown */
-      const oppZone = historic > 0.15 ? 'historic' : 'midrise';
-      if (addSeed(b2x, b2y, oppZone, oppZone === 'historic' ? 'Old River Quarter' : 'Southbank Midtown', ang0, 0.92, true)) {
+      /* a split city keeps a skyline on both banks */
+      const oppZone = F.splitCore ? 'cbd' : historic > 0.15 ? 'historic' : 'midrise';
+      if (addSeed(b2x, b2y, oppZone, F.splitCore ? (F.eastCoreName || `${cityName} East Bank`) : oppZone === 'historic' ? 'Old River Quarter' : 'Southbank Midtown', ang0, 0.92, true)) {
         subCenters.push([+b2x.toFixed(3), +b2y.toFixed(3)]);
       }
     } else {
@@ -2328,14 +2437,17 @@
       addSeed(cx + Math.cos(ha) * radius * 0.26, cy + Math.sin(ha) * radius * 0.26, 'historic', 'Old Quarter', ha, 0.9);
     }
     if (includeStation) {
-      const sa = ang0 + Math.PI * 0.55;
-      addSeed(cx + Math.cos(sa) * radius * 0.34, cy + Math.sin(sa) * radius * 0.34, 'transit', 'Station Quarter', ang0, 0.9);
+      /* where the station sits: central by default; on the outskirts or by the sea if the description says so */
+      const sa = F.stationCoast && port ? portAng + 0.5 : ang0 + Math.PI * 0.55;
+      const sr = F.stationEdge ? 0.84 : F.stationCoast && port ? Math.min(0.7, portDist / radius * 0.8) : 0.34;
+      addSeed(cx + Math.cos(sa) * radius * sr, cy + Math.sin(sa) * radius * sr, 'transit', F.stationQuarter || 'Station Quarter', ang0, 0.9);
     }
-    const nSub = (size === 'small') ? 1 : (size === 'city') ? 2 : (size === 'metro' || size === 'megacity') ? 3 : 0;
-    const subNames = ['Midtown Plaza', 'Westgate Center', 'Northpoint', 'Bayfront Hub'];
+    /* sub-centres; a polycentric city (no single downtown) gets several, spread well out */
+    const nSub = F.cores || ((size === 'small') ? 1 : (size === 'city') ? 2 : (size === 'metro' || size === 'megacity') ? 3 : 0);
+    const subNames = F.coreNames || ['Midtown Plaza', 'Westgate Center', 'Northpoint', 'Bayfront Hub'];
     for (let i = 0; i < nSub; i++) {
-      const sa = armAngles[i % armAngles.length] + (rng() - 0.5) * 0.25;
-      const sr = radius * (0.44 + rng() * 0.18);
+      const sa = F.cores ? ang0 + (i / nSub) * Math.PI * 2 + 0.4 + (rng() - 0.5) * 0.4 : armAngles[i % armAngles.length] + (rng() - 0.5) * 0.25;
+      const sr = radius * (F.cores ? 0.5 + rng() * 0.2 : 0.44 + rng() * 0.18);
       const sx = cx + Math.cos(sa) * sr, sy = cy + Math.sin(sa) * sr;
       if (addSeed(sx, sy, 'commercial', subNames[i % subNames.length], ang0 + (rng() - 0.5) * 0.5, 0.95)) subCenters.push([+sx.toFixed(3), +sy.toFixed(3)]);
     }
@@ -2435,7 +2547,7 @@
         if (!pointInPoly(x, y, pts)) continue;
         tot++; if (isLand(x, y)) ln++;
       }
-      if (!tot || ln / tot < 0.12) return;
+      if (!tot || ln / tot < 0.35) return; /* mostly sea: no district (its name would float offshore) */
       kept.add(i);
       districts.push({
         id: `dist_${seed}_${cityId || 'c'}_${i}`, cityId, name: seeds[i].name, zone: seeds[i].zone, style: seeds[i].zone,
@@ -2503,9 +2615,21 @@
         }
         if (pts.length < 2) continue;
         const main = fi === 0 && i === 0;
-        backbone.push({ pts, kind: 'arterial', name: main ? (style === 'european' ? 'Grand Rue' : style === 'asian' ? 'Chuo-dori' : 'Main Street') : mkName('arterial', fi * 100 + i + 50), shield: '', lattice: true });
+        backbone.push({ pts, kind: 'arterial', name: main ? (F.mainStreet || (style === 'european' ? 'Grand Rue' : style === 'asian' ? 'Chuo-dori' : 'Main Street')) : mkName('arterial', fi * 100 + i + 50), shield: '', lattice: true });
       }
     });
+    if (F.freewayGrid) {
+      const fs = F.freewayGrid, reachR = fpMax * 1.25;
+      famAngs.forEach((fa, fi) => {
+        const ux = Math.cos(fa), uy = Math.sin(fa), nx = -uy, ny = ux, nL = Math.ceil(reachR / fs);
+        for (let i = -nL; i <= nL; i++) {
+          const off = (i + 0.5) * fs + (rng() - 0.5) * fs * 0.2; if (Math.abs(off) > reachR) continue;
+          const pts = [], ph = rng() * 6.28;
+          for (let t = -reachR; t <= reachR + 1e-6; t += 0.25) { const b = Math.sin(t / fs * 0.7 + ph) * fs * 0.08; pts.push([cx + nx * (off + b) + ux * t, cy + ny * (off + b) + uy * t]); }
+          backbone.push({ pts, kind: 'highway', name: `${F.freewayPrefix || cityName} ${fi ? 'Crosstown' : 'Freeway'} ${i + nL + 1}`, shield: `${F.freewayShield || 'M'}-${fi * 10 + i + nL + 1}`, lattice: true });
+        }
+      });
+    }
     /* approach roads: the old routes in from the countryside, aimed at the town but ending on the outermost ring
        or lattice road they reach, never all at the same point */
     const nApp = size === 'hamlet' ? 2 : size === 'town' ? 3 : big ? 6 : 4;
@@ -2624,6 +2748,26 @@
       parks: [{ id: `gen_pk_${seed}_${rid++}`, cityId, kind: 'park', name, pts: mkRectPts(x, y, Math.cos(rot), Math.sin(rot), -Math.sin(rot), Math.cos(rot), hl, hw) }]
     });
 
+    /* A grand circular plaza at the heart (Santa Clara's Grand Rotunda): a round paved square ringed by a road,
+       with smaller rotundas along the main street either side of it */
+    const rotundas = [];
+    if (F.rotunda) {
+      const core = districts.find(D => D.zone === cbdZone || D.zone === 'cbd') || null;
+      const [rx, ry] = core ? centroid(core.pts) : [cx, cy];
+      const mk = (x, y, r, name, big) => {
+        if (!isLand(x, y) || hitsRiver(x, y)) return;
+        const ring = [];
+        for (let k = 0; k <= 36; k++) { const th = k / 36 * Math.PI * 2; ring.push([x + Math.cos(th) * r, y + Math.sin(th) * r]); }
+        const plaza = ring.slice(0, 36).map(([px, py]) => [+(x + (px - x) * 0.82).toFixed(4), +(y + (py - y) * 0.82).toFixed(4)]);
+        parks.push({ id: `rot_${seed}_${rid++}`, cityId, kind: 'plaza', name, pts: plaza });
+        reserved.push({ cx: x, cy: y, ux: 1, uy: 0, hl: r * 0.9, hw: r * 0.9 });
+        rotundas.push({ ring, name, big });
+      };
+      mk(rx, ry, 0.15, F.rotundaName || `${cityName} Rotunda`, true);
+      const ux = Math.cos(famAngs[0]), uy = Math.sin(famAngs[0]);
+      for (const d of [-0.75, 0.75, -1.5, 1.5]) mk(rx + ux * d, ry + uy * d, 0.055, `${F.rotundaName || cityName} ${d < 0 ? 'West' : 'East'} Circle`, false);
+    }
+
     let station = null;
     if (includeStation && size !== 'hamlet') {
       station = placeLandmark(['transit', 'midrise', 'commercial', 'cbd'], (x, y, rot) =>
@@ -2688,22 +2832,32 @@
     /* River bridges, riverfront parks, river boats, and integrated river port/harbour */
     const bridges = [];
     if (primaryRiver) {
-      const rv = primaryRiver.rv;
+      /* the river resampled every ~70 m, so crossings and landings can go anywhere along it, not just at its vertices */
+      const rv0 = primaryRiver.rv, dense = [rv0.pts[0]];
+      for (let i = 1; i < rv0.pts.length; i++) {
+        const [x0, y0] = rv0.pts[i - 1], [x1, y1] = rv0.pts[i], n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 0.1));
+        for (let k = 1; k <= n; k++) dense.push([x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n]);
+      }
+      /* a little smoothing so each crossing is square to the river's real course, not to one kink of it */
+      const rv = { ...rv0, pts: dense.map((p, i) => { let sx = 0, sy = 0, n = 0; for (let k = Math.max(0, i - 6); k <= Math.min(dense.length - 1, i + 6); k++) { sx += dense[k][0]; sy += dense[k][1]; n++; } return i === 0 || i === dense.length - 1 ? p : [sx / n, sy / n]; }) };
       const inPts = [];
       for (let i = 0; i < rv.pts.length; i++) {
         const p = rv.pts[i];
-        if (Math.hypot(p[0] - cx, p[1] - cy) < radius * 0.92) inPts.push(i);
+        if (F.bridgeSpacing ? inFootprint(p[0], p[1]) && fpE(p[0], p[1]) < 0.95 : Math.hypot(p[0] - cx, p[1] - cy) < radius * 0.92) inPts.push(i);
       }
-      const nBr = size === 'hamlet' ? 1 : size === 'town' ? 2 : big ? 4 : 3;
+      /* how many crossings: from the description (e.g. a city of drawbridges), else by size */
+      let inLen = 0; for (let k = 1; k < inPts.length; k++) inLen += Math.hypot(rv.pts[inPts[k]][0] - rv.pts[inPts[k - 1]][0], rv.pts[inPts[k]][1] - rv.pts[inPts[k - 1]][1]);
+      const nBr = F.bridgeSpacing ? Math.max(2, Math.min(40, Math.round(inLen / F.bridgeSpacing))) : size === 'hamlet' ? 1 : size === 'town' ? 2 : big ? 4 : 3;
       const brOff = rv.width * 0.72 + 0.24;
       for (let b = 0; b < nBr && inPts.length; b++) {
         const idx = inPts[Math.min(inPts.length - 1, Math.floor(((b + 0.5) / nBr) * inPts.length))];
-        const p = rv.pts[idx], a = rv.pts[Math.max(0, idx - 1)], q = rv.pts[Math.min(rv.pts.length - 1, idx + 1)];
+        const p = rv.pts[idx], a = rv.pts[Math.max(0, idx - 3)], q = rv.pts[Math.min(rv.pts.length - 1, idx + 3)];
         const dx = q[0] - a[0], dy = q[1] - a[1], l = Math.hypot(dx, dy) || 1;
         const nx = -dy / l, ny = dx / l;
         const p0 = [p[0] - nx * brOff, p[1] - ny * brOff], p1 = [p[0] + nx * brOff, p[1] + ny * brOff];
         if (isLand(p0[0], p0[1]) && isLand(p1[0], p1[1])) {
-          bridges.push({ pts: [p0, p1], kind: b === 0 ? 'arterial' : 'collector', name: `${cityName} River Bridge ${b + 1}` });
+          const bn = F.bridgeNames && F.bridgeNames[b] ? F.bridgeNames[b] : `${cityName} ${F.bridgeWord || 'River Bridge'} ${b + 1}`;
+          bridges.push({ pts: [p0, p1], kind: b % 3 === 0 ? 'arterial' : 'collector', name: bn });
         }
       }
       /* Riverfront parks, piers, boats, and river harbour */
@@ -2747,15 +2901,18 @@
     /* ---------- Streets: backbone → seams → landmark rings → district grids → connectors ---------- */
     /* lattice routes stay in and just past the built-up area */
     for (const b of backbone) {
-      if (b.lattice) addClipped(b.pts, b.kind, b.name, null, (x, y) => predMajor(x, y) && fpE(x, y) < latticeEdge, b.shield);
-      else if (!b.approach) addClipped(b.pts, b.kind, b.name, null, predMajor, b.shield);
+      if (b.approach) continue;
+      const lim = b.lattice ? latticeEdge : 9;
+      for (const piece of clipWater(b.pts)) addClipped(piece, b.kind, b.name, null, (x, y) => !resInside(x, y) && fpE(x, y) < lim, b.shield);
     }
     /* approach roads run in from the countryside and end at the first road they meet once inside the town */
-    for (const b of backbone) {
-      if (!b.approach) continue;
+    for (const b0 of backbone) {
+      if (!b0.approach) continue;
+      const piece = clipWater(b0.pts)[0]; if (!piece) continue;
+      const b = { ...b0, pts: piece };
       for (let k = 1; k < b.pts.length; k++) {
         const [x0, y0] = b.pts[k - 1], [x1, y1] = b.pts[k];
-        if (!predMajor(x0, y0) || !predMajor(x1, y1)) continue;
+        if (resInside(x0, y0) || resInside(x1, y1)) continue;
         const inside = fpE(x0, y0) < 1.0;
         const n = graph.addSegment(x0, y0, x1, y1, b.kind, b.name, b.shield, { stopAtFirstHit: inside });
         if (inside && n != null) { const N0 = graph.nodes[n]; if (Math.hypot(N0.x - x1, N0.y - y1) > 0.012) break; }
@@ -2763,7 +2920,10 @@
     }
     rootNodes.push(graph.findOrAddNode(cx, cy, artSp * 0.75).ni);
     for (const br of bridges) {
-      addClipped(br.pts, br.kind, br.name, null, predMajor);
+      /* a bridge runs straight across and lands on the bank streets: carry it a little inland at both ends */
+      const [p0, p1] = br.pts, dx = p1[0] - p0[0], dy = p1[1] - p0[1], l = Math.hypot(dx, dy) || 1, e = 0.22;
+      br.pts = [[p0[0] - dx / l * e, p0[1] - dy / l * e], p0, p1, [p1[0] + dx / l * e, p1[1] + dy / l * e]];
+      graph.addPolyline(br.pts, br.kind, br.name, '');
       rootNodes.push(graph.findOrAddNode(br.pts[0][0], br.pts[0][1], 0.04).ni);
       rootNodes.push(graph.findOrAddNode(br.pts[1][0], br.pts[1][1], 0.04).ni);
     }
@@ -2775,6 +2935,35 @@
     for (const s of seamLines) addClipped(s.pts, 'collector', null, null, predGrow);
     const ringPts = b => [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].map(([a, c]) => [b.cx + b.ux * b.hl * a - b.uy * b.hw * c, b.cy + b.uy * b.hl * a + b.ux * b.hw * c]);
     for (const lm of landmarks) addClipped(ringPts(lm.box), lm.ringKind, lm.ringKind === 'local' ? 'Park Dr' : null, null, (x, y) => isLand(x, y));
+    for (const r of rotundas) {
+      addClipped(r.ring, r.big ? 'arterial' : 'collector', r.name, null, (x, y) => isLand(x, y));
+      /* avenues leave the grand rotunda on the lattice's axes and meet the street grid */
+      if (r.big) {
+        const [x, y] = [(r.ring[0][0] + r.ring[18][0]) / 2, (r.ring[0][1] + r.ring[18][1]) / 2], rr = Math.hypot(r.ring[0][0] - x, r.ring[0][1] - y);
+        for (let k = 0; k < 4; k++) {
+          const th = famAngs[k % 2] + (k >= 2 ? Math.PI : 0), ux = Math.cos(th), uy = Math.sin(th);
+          graph.addSegment(x + ux * rr, y + uy * rr, x + ux * (rr + 1.2), y + uy * (rr + 1.2), 'arterial', `${r.name} Avenue ${k + 1}`, '', { stopAtFirstHit: true });
+        }
+      }
+    }
+    /* a seafront boardwalk and the ocean road behind it, along the city's own coast */
+    if (F.boardwalk) {
+      const runs = []; let cur = null;
+      for (let k = 0; k <= NF; k++) {
+        const th = (k % NF) / NF * Math.PI * 2, ux = Math.cos(th), uy = Math.sin(th), R0 = fpR[k % NF] * 1.08;
+        let rc = -1;
+        for (let r = radius * 0.25; r <= R0; r += 0.04) if (!isLand(cx + ux * r, cy + uy * r)) { rc = r; break; }
+        if (rc > 0 && !hitsRiver(cx + ux * (rc - 0.1), cy + uy * (rc - 0.1))) { if (!cur) { cur = []; runs.push(cur); } cur.push({ th, rc }); }
+        else cur = null;
+      }
+      for (const run of runs) {
+        if (run.length < 3) continue;
+        const at = (q, d) => [cx + Math.cos(q.th) * (q.rc - d), cy + Math.sin(q.th) * (q.rc - d)];
+        const outer = run.map(q => at(q, 0.03)), inner = run.map(q => at(q, 0.09));
+        parks.push({ id: `bw_${seed}_${rid++}`, cityId, kind: 'plaza', name: F.boardwalkName || `${cityName} Boardwalk`, pts: outer.concat(inner.reverse()).map(p => [+p[0].toFixed(4), +p[1].toFixed(4)]) });
+        addClipped(run.map(q => at(q, 0.13)), 'collector', F.oceanRoad || 'Ocean Avenue', null, (x, y) => isLand(x, y));
+      }
+    }
 
     /* District streets. Each line is laid out once, long enough to cross the district's fringe too, then clipped
        twice: to the district (thinning near the edge) and to the part of its cell past the footprint, where it
@@ -2853,7 +3042,7 @@
           }
         }
       } else {
-        const sp = D.zone === 'cbd' ? 0.15 : (D.zone === 'industrial' || D.zone === 'port') ? 0.28 : D.zone === 'commercial' ? 0.22 : D.zone === 'asian' ? 0.2 : D.zone === 'civic' ? 0.24 : 0.19;
+        const sp = D.zone === 'cbd' || D.zone === 'financial' ? (F.alleys ? 0.105 : 0.15) : (D.zone === 'industrial' || D.zone === 'port') ? 0.28 : D.zone === 'commercial' ? 0.22 : D.zone === 'asian' ? 0.2 : D.zone === 'civic' ? 0.24 : 0.19;
         const majorEvery = D.zone === 'cbd' ? 3 : 4;
         const nL = Math.max(2, Math.floor(dRad / sp)), nLx = Math.max(nL, Math.floor(ext / sp));
         for (let i = -nLx; i <= nLx; i++) {
@@ -2997,7 +3186,8 @@
           const curSnap = extRails.length ? snapToRoads(rx, ry, extRails, 0.55) : null;
           if (curSnap) { pts.push([+curSnap.x.toFixed(4), +curSnap.y.toFixed(4)]); break; }
         }
-        if (pts.length >= 2) extraRoads.push({ id: `gen_rl_${seed}_${rid++}`, cityId, kind: 'rail', name: `${cityName} ${tag} Mainline`, pts });
+        const dry = pts.length >= 2 ? clipWater(pts, { minAng: 0.9 })[0] : null;
+        if (dry && dry.length >= 2) extraRoads.push({ id: `gen_rl_${seed}_${rid++}`, cityId, kind: 'rail', name: `${cityName} ${tag} Mainline`, pts: dry.map(p => [+p[0].toFixed(4), +p[1].toFixed(4)]) });
       };
       traceRail(th0, -dux, -duy, 'West');
       traceRail(th1, dux, duy, 'East');
@@ -3009,19 +3199,83 @@
       const stPt = d0 <= d1 ? th0 : th1;
       extraRoads.push({ id: `gen_prs_${seed}_${rid++}`, cityId, kind: 'rail', name: `${cityName} Port Rail Spur`, pts: [[+stPt[0].toFixed(4), +stPt[1].toFixed(4)], [+port.railPt[0].toFixed(4), +port.railPt[1].toFixed(4)]] });
     }
-    if (includeMetro && radius >= 4.0) {
-      const mLines = size === 'megacity' ? 3 : 2;
-      for (let ml = 0; ml < mLines; ml++) {
-        const ma = ang0 + (ml / mLines) * Math.PI;
-        const mPts = [];
-        for (let s = -4; s <= 4; s++) {
-          const t = s / 4;
-          const mx = cx + Math.cos(ma) * radius * 0.72 * t + Math.sin(s) * 0.08;
-          const my = cy + Math.sin(ma) * radius * 0.72 * t - Math.sin(s) * 0.08;
-          if (isLand(mx, my)) mPts.push([+mx.toFixed(4), +my.toFixed(4)]);
-          if (s === -2 || s === 2) infra.push({ id: `inf_m_${seed}_${rid++}`, cityId, kind: 'station_local', name: `${cityName} Metro`, x: +mx.toFixed(3), y: +my.toFixed(3) });
+    /* ---------- Urban rail: lines laid across the city, square-on to its river, never along it ---------- */
+    const T = F.transit || (includeMetro && radius >= 4.0 ? { kind: 'subway', lines: size === 'megacity' ? 3 : 2 } : null);
+    if (T && T.lines > 0) {
+      const tName = T.name || `${cityName} Metro`, tunnel = T.kind === 'subway';
+      const rL = radius * (T.reach ?? 0.78);
+      /* line directions: spread around, and kept off the river's own direction */
+      const riverAng = primaryRiver ? primaryRiver.ang : null;
+      const lineAngs = [];
+      for (let ml = 0; ml < T.lines; ml++) {
+        let ma = (riverAng != null ? riverAng + Math.PI / 2 : ang0) + (ml / T.lines) * Math.PI + (rng() - 0.5) * 0.25;
+        if (riverAng != null && Math.abs(Math.sin(ma - riverAng)) < 0.6) ma = riverAng + Math.PI / 2 + (ml % 2 ? 0.45 : -0.45);
+        lineAngs.push(ma);
+      }
+      const addLine = (raw, ml) => {
+        /* subways may tunnel under water (any angle, but not lengthwise); surface lines need a proper bridge */
+        const pieces = clipWater(raw, tunnel ? { minAng: 0.6, riverSpan: 3.5, seaSpan: 0.6 } : { minAng: 0.9 });
+        let n = 0;
+        for (const pc of pieces) {
+          let L = 0; for (let i = 1; i < pc.length; i++) L += Math.hypot(pc[i][0] - pc[i - 1][0], pc[i][1] - pc[i - 1][1]);
+          if (L < 0.6) continue;
+          extraRoads.push({ id: `gen_m_${seed}_${rid++}`, cityId, kind: 'metro', name: `${tName} ${T.loop ? 'Loop' : 'Line ' + (ml + 1)}`, pts: pc.map(p => [+p[0].toFixed(4), +p[1].toFixed(4)]) });
+          /* stops every ~1 km, on land */
+          const spacing = T.stopEvery ?? 1.35; let acc = spacing * 0.5;
+          for (let i = 1; i < pc.length; i++) {
+            const sl = Math.hypot(pc[i][0] - pc[i - 1][0], pc[i][1] - pc[i - 1][1]);
+            while (acc <= sl) {
+              const f = acc / sl, x = pc[i - 1][0] + (pc[i][0] - pc[i - 1][0]) * f, y = pc[i - 1][1] + (pc[i][1] - pc[i - 1][1]) * f;
+              if (isLand(x, y) && !hitsRiver(x, y) && n < 40) { infra.push({ id: `inf_m_${seed}_${rid++}`, cityId, kind: 'station_local', name: tName, x: +x.toFixed(3), y: +y.toFixed(3) }); n++; }
+              acc += spacing;
+            }
+            acc -= sl;
+          }
         }
-        if (mPts.length >= 2) extraRoads.push({ id: `gen_m_${seed}_${rid++}`, cityId, kind: 'metro', name: `${cityName} Line ${ml + 1}`, pts: mPts });
+      };
+      if (T.loop) {
+        /* an elevated loop around the core (monorail) */
+        const lp = [];
+        for (let k = 0; k <= 48; k++) { const th = (k / 48) * Math.PI * 2; const r = fpRadiusAt(th) * 0.48 * (1 + 0.08 * Math.sin(th * 3 + seed)); lp.push([cx + Math.cos(th) * r, cy + Math.sin(th) * r]); }
+        addLine(lp, 0);
+      }
+      const nStraight = T.loop ? Math.max(0, T.lines - 1) : T.lines;
+      for (let ml = 0; ml < nStraight; ml++) {
+        const ma = lineAngs[ml], ux = Math.cos(ma), uy = Math.sin(ma), off = (ml - (nStraight - 1) / 2) * radius * 0.12;
+        const raw = [];
+        for (let t = -1; t <= 1.0001; t += 0.05) {
+          const b = Math.sin(t * 2.6 + ml * 1.7) * radius * 0.05;
+          raw.push([cx + ux * rL * t - uy * (off + b), cy + uy * rL * t + ux * (off + b)]);
+        }
+        addLine(raw, ml);
+      }
+    }
+    /* commuter / heavy rail lines out of the main station to the suburbs (S-Bahn, Metra) */
+    if (F.commuterRail && station) {
+      const sx = station.box.cx, sy = station.box.cy;
+      for (let k = 0; k < F.commuterRail; k++) {
+        const th = (k / F.commuterRail) * Math.PI * 2 + 0.3 + (rng() - 0.5) * 0.3, R0 = fpRadiusAt(th) * 1.15, raw = [];
+        for (let f = 0.08; f <= 1.0001; f += 0.04) {
+          const w = Math.sin(f * 3 + k) * 0.06 * f;
+          raw.push([sx + Math.cos(th + w) * R0 * f, sy + Math.sin(th + w) * R0 * f]);
+        }
+        const pc = clipWater(raw, { minAng: 0.9 })[0];
+        if (pc && pc.length >= 2) extraRoads.push({ id: `gen_cr_${seed}_${rid++}`, cityId, kind: 'rail', name: `${F.commuterName || cityName + ' Commuter'} Line ${k + 1}`, pts: pc.map(p => [+p[0].toFixed(4), +p[1].toFixed(4)]) });
+      }
+    }
+    /* river ferry and water-taxi landings along the banks */
+    if (F.ferryStops && primaryRiver) {
+      const rv = { pts: [] }; for (let i = 1; i < primaryRiver.rv.pts.length; i++) { const [x0, y0] = primaryRiver.rv.pts[i - 1], [x1, y1] = primaryRiver.rv.pts[i], n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 0.1)); for (let k = 0; k < n; k++) rv.pts.push([x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n]); }
+      rv.width = primaryRiver.rv.width || 0.9;
+      const inPts = [];
+      for (let i = 0; i < rv.pts.length; i++) if (inFootprint(rv.pts[i][0], rv.pts[i][1])) inPts.push(i);
+      for (let k = 0; k < F.ferryStops && inPts.length; k++) {
+        const idx = inPts[Math.min(inPts.length - 1, Math.floor((k + 0.5) / F.ferryStops * inPts.length))];
+        const p = rv.pts[idx], a = rv.pts[Math.max(0, idx - 1)], q = rv.pts[Math.min(rv.pts.length - 1, idx + 1)];
+        const dx = q[0] - a[0], dy = q[1] - a[1], l = Math.hypot(dx, dy) || 1, tx = dx / l, ty = dy / l, side = k % 2 ? 1 : -1;
+        const px = p[0] - ty * side * rv.width * 0.42, py = p[1] + tx * side * rv.width * 0.42;
+        parks.push({ id: `rv_fs_${seed}_${rid++}`, cityId, kind: 'pier', name: `${F.ferryName || cityName + ' River Ferry'} Landing`, pts: mkRectPts(px, py, tx, ty, -ty, tx, 0.05, 0.012) });
+        infra.push({ id: `inf_fs_${seed}_${rid++}`, cityId, kind: 'ferry_term', name: `${F.ferryName || 'River Ferry'} ${k + 1}`, x: +px.toFixed(3), y: +py.toFixed(3) });
       }
     }
 
@@ -3051,12 +3305,16 @@
         added++;
       }
     }
+    if (F.stationName) { const st = infra.find(f => f.kind === 'station_main' || f.kind === 'station_local' && /Central/.test(f.name || '')); if (st) st.name = F.stationName; }
+    if (F.mallName) { const m = infra.find(f => f.kind === 'mall'); if (m) m.name = F.mallName; }
+    if (F.cbdName) { const d = districts.find(D => D.zone === cbdZone); if (d) d.name = F.cbdName; }
+    if (F.portName) { const pt = infra.find(f => f.kind === 'port_major' || f.kind === 'ferry_term' || f.kind === 'marina'); if (pt) pt.name = F.portName; }
     const urbanStyleId = style === 'european' ? 2 : style === 'asian' ? 3 : style === 'coastal' ? 4 : style === 'industrial' ? 5 : 1;
     return { roads: roads.concat(extraRoads), parks, districts, infra, radius, footprintPts, subCenters, urbanStyleId, paintTerrain, fringe };
   }
 
   function generateIntercityNetwork(opts) {
-    const { cities, infra = [], roads = [], mode = 'highway', land, elevL, EW, EH, W, H, HX, HY, seed = 42 } = opts;
+    const { cities, infra = [], roads = [], rivers = [], mode = 'highway', land, elevL, EW, EH, W, H, HX, HY, seed = 42 } = opts;
     if (!cities || cities.length < 2) return [];
     const inH = (x, y) => x < HX && y >= HY;
     const CW = Math.ceil(W / 4), CH = Math.ceil(H / 4);
@@ -3065,11 +3323,22 @@
     const isHsr = mode === 'hsr';
     const isRail = mode === 'rail' || isHsr;
 
+    /* rivers: crossing one costs a bridge; running along one costs a bridge at every step, so routes cross
+       square-on instead of following the water */
+    const riverCell = new Uint8Array(CW * CH);
+    for (const rv of rivers || []) {
+      if (!rv || rv.kind !== 'river' || !rv.pts) continue;
+      for (let i = 1; i < rv.pts.length; i++) {
+        const [x0, y0] = rv.pts[i - 1], [x1, y1] = rv.pts[i], n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 1.5) + 1;
+        for (let k = 0; k <= n; k++) { const gx = Math.floor((x0 + (x1 - x0) * k / n) / 4), gy = Math.floor((y0 + (y1 - y0) * k / n) / 4); if (gx >= 0 && gy >= 0 && gx < CW && gy < CH) riverCell[gy * CW + gx] = 1; }
+      }
+    }
     const costAt = (gx, gy) => {
       const x = Math.min(W - 1, gx * 4 + 2), y = Math.min(H - 1, gy * 4 + 2);
       const isL = !!land[y * W + x];
       if (isFerry) return isL ? 90 : 1;
       if (!isL) return isHsr ? 18 : 45;
+      if (riverCell[gy * CW + gx]) return (isRail ? 9 : 6) + (elevL ? 1 : 0);
       if (!elevL) return 1;
       const ex = Math.min(EW - 1, gx * 2), ey = Math.min(EH - 1, gy * 2), e = elevL[ey * EW + ex];
       const ex1 = Math.min(EW - 1, ex + 1), ey1 = Math.min(EH - 1, ey + 1);
@@ -3290,6 +3559,8 @@
     PARK_STYLES,
     BUILDING_TYPES,
     CITY_PRESETS,
+    CITY_PROFILES,
+    cityProfile,
     INFRA_TYPES,
     snapToRoads,
     splitPolylineAt,

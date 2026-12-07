@@ -841,37 +841,67 @@ void main(){
 void main(){vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);gl_Position=vec4(p,0.,1.);}`;
 
     const VS_RIVER = `#version 300 es
-in vec2 aPos;in vec2 aUV;in float aHw;uniform vec2 uRes,uOrigin;uniform vec3 uView;uniform float uScale;out vec2 vP;out vec2 vUV;out float vHw;
+in vec2 aPos;in vec2 aUV;in float aHw;in float aK;uniform vec2 uRes,uOrigin;uniform vec3 uView;uniform float uScale;out vec2 vP;out vec2 vUV;out float vHw;out float vK;
 ${GEO_GLSL}
 void main(){
   vec2 n;
   if(uGeo.x>.5){vec2 ll=cellToGeo(aPos);n=vec2((ll.x-uGeoBox.x)/(uGeoBox.y-uGeoBox.x),(mercY(ll.y)-uGeoBox.z)/(uGeoBox.w-uGeoBox.z));}
   else{vec2 d=(aPos-uOrigin)*(uView.z*uScale);n=d/uRes;}
-  gl_Position=vec4(n.x*2.-1.,1.-n.y*2.,0.,1.);vP=aPos;vUV=aUV;vHw=aHw;}`;
+  gl_Position=vec4(n.x*2.-1.,1.-n.y*2.,0.,1.);vP=aPos;vUV=aUV;vHw=aHw;vK=aK;}`;
 
+    /* Rivers as they look from orbit. Two ribbons per river (see riverMeshes in editor.js):
+       uPart 0, the riparian corridor: bankside trees and floodplain vegetation, a darker, patchy green band that
+       is often what gives a river away in satellite imagery;
+       uPart 1, the water: dark and clear in deep mid-channel, lighter and silty over the shallows, sand and gravel
+       point bars on the inside of bends, a thin wet margin, and estuaries that take on the colour of the sea.
+       Anything narrower than a pixel is spread over a pixel at lower opacity (it keeps the same overall darkness),
+       so at far zoom a river fades to a faint line as it does in real imagery instead of a thick outline.
+       Map, Topo and Political views keep the cartographic blue line. */
     const FS_RIVER = GLSL_COMMON + `
-in vec2 vP;in vec2 vUV;in float vHw;uniform float uSeed,uViewMode,uCoastRough;out vec4 o;
+in vec2 vP;in vec2 vUV;in float vHw;in float vK;uniform float uSeed,uViewMode,uCoastRough,uPart;out vec4 o;
 void main(){
   float pc=uGeo.x>.5?uGeo.z:1./(uView.z*uScale),s=landS(vP,pc,uCoastRough);
   if(s<-pc||uGeo.x>.5&&geoMask(vP)<.5)discard;
-  float along=vUV.x,ac=vUV.y,est=1.-smoothstep(0.,2.5,s),hw=vHw*(1.+1.3*est),hv=max(hw,.6*pc),vis=clamp(hw/(.6*pc),.55,1.);
-  float mo=(fbm(vec2(along/(5.*hv+.6),uSeed),0.,4)-.5)*hv*1.6,d=abs(ac-mo),e=hv*(1.+.18*(vn(vec2(along*1.7,uSeed*3.))-.5)),aa=max(fwidth(d),1e-4);
-  float water=1.-smoothstep(e-aa,e+aa,d);
-  float cf=smoothstep(-pc,pc,s);
-  if(uViewMode>.5&&uViewMode<1.5||uViewMode>2.5){
-    float edge=(1.-smoothstep(e,e+pc*1.2,d))*(1.-water);
-    vec3 wc=vec3(.53,.77,.92),ec=vec3(.38,.62,.78);
-    float aW=water*vis,aE=edge*.55;
-    vec3 rgb=wc*aW+ec*aE*(1.-aW);float a=aW+aE*(1.-aW);
-    o=vec4(rgb*cf,a*cf);
-    return;
+  bool carto=uViewMode>.5&&uViewMode<1.5||uViewMode>2.5;
+  float along=vUV.x,ac=vUV.y,d=abs(ac),est=1.-smoothstep(0.,2.5,s),cf=smoothstep(-pc,pc,s);
+  float hw=vHw*(1.+1.3*est);
+  /* real banks are never parallel: a slow swell in width plus small scallops */
+  float e=hw*(1.+.32*(vn(vec2(along/(hw*9.+.4),uSeed))-.5)+.12*(vn(vec2(along/(hw*1.6+.05),uSeed*1.7))-.5));
+  float aa=max(fwidth(ac),pc*.3);
+  if(uPart<.5){
+    if(carto)discard;
+    /* riparian corridor: patchy trees and floodplain greenery fading away from the banks */
+    float cw=max(hw*1.9,.1),cwE=max(cw,.8*pc),lod=cw/cwE;
+    float band=1.-smoothstep(0.,cwE,max(d-e*.9,0.));band*=band;
+    /* tree crowns and gaps: soft clumps, denser right at the bank */
+    float clump=smoothstep(.3,.68,fbm(vP*11.+uSeed,pc*11.,5)+.25*(1.-smoothstep(0.,cwE*.5,max(d-e,0.))));
+    float a=band*mix(.15,1.,clump)*.6*lod*(1.-est*.85);
+    vec3 veg=mix(vec3(.13,.19,.08),vec3(.20,.25,.11),fbm(vP*5.+uSeed*3.,pc*5.,3));
+    o=vec4(veg*a*cf,a*cf);return;
   }
-  float bank=(1.-smoothstep(e,e+hv*1.6+pc*1.5,d))*(1.-water);
-  vec3 wc=mix(vec3(.16,.25,.29),vec3(.27,.31,.25),vn(vec2(along*.4,uSeed))*.6);wc=mix(wc,mix(SHELF,MIDW,.45),est*.75);
-  float bar=smoothstep(.72,.88,vn(vec2(along*1.1+uSeed,ac/hv*1.5)))*smoothstep(.55,.95,d/e)*water*(1.-est)*smoothstep(5.,9.,hv/pc);
-  vec3 col=mix(wc,vec3(.62,.56,.45),bar*.7);float aW=water*vis,aB=bank*.32*(1.-est);
-  vec3 rgb=col*aW+vec3(.08,.13,.07)*aB*(1.-aW);float a=aW+aB*(1.-aW);
-  o=vec4(rgb*cf,a*cf);
+  if(carto){
+    float hc=max(e,.6*pc),wa=1.-smoothstep(hc-aa*.5,hc+aa*.5,d),edge=(1.-smoothstep(hc,hc+pc*1.1,d))*(1.-wa);
+    vec3 wc=vec3(.53,.77,.92),ec=vec3(.38,.62,.78);
+    float A=wa*clamp(e/(.6*pc),.6,1.),B=edge*.5;
+    o=vec4((wc*A+ec*B*(1.-A))*cf,(A+B*(1.-A))*cf);return;
+  }
+  float he=max(e,.55*pc),cov=e/he;
+  float water=(1.-smoothstep(he-aa*.5,he+aa*.5,d))*cov;
+  float q=clamp(1.-d/max(e,1e-5),0.,1.);
+  float sed=vn(vec2(along*.04+uSeed*7.,uSeed));
+  vec3 deep=mix(vec3(.10,.17,.20),vec3(.19,.23,.20),sed),shoal=mix(vec3(.31,.35,.31),vec3(.45,.42,.33),sed);
+  float depth=smoothstep(0.,.85,q)*clamp(hw/.3,.45,.9);
+  vec3 wc=mix(shoal,deep,depth);
+  wc=mix(wc,mix(SHELF,MIDW,.45),est*.7);
+  /* point bars: sand and gravel on the inside of bends, wider where the bend is tighter */
+  float inner=step(0.,ac*vK),barW=clamp(abs(vK)*2.4,0.,.5)*(1.-est);
+  float bn=vn(vec2(along/(hw*2.5+.05)+uSeed,ac/(hw+1e-4)*1.2));
+  float bar=inner*smoothstep(1.-barW,1.-barW*.45,d/max(e,1e-5))*smoothstep(.3,.6,bn)*smoothstep(2.,6.,e/pc);
+  vec3 col=mix(wc,mix(vec3(.62,.57,.47),vec3(.55,.52,.45),bn),bar*.9);
+  /* thin wet margin of mud and shadow just outside the water */
+  float mW=max(hw*.3,.6*pc),bank=(1.-smoothstep(he,he+mW,d))*step(he-aa*.5,d)*min(1.,e/pc)*.45*(1.-est);
+  float A=water,B=bank*(1.-A);
+  o=vec4((col*A+vec3(.27,.26,.20)*B)*cf,(A+B)*cf);
 }`;
 
     const VS_ROAD = `#version 300 es

@@ -327,7 +327,7 @@
       PT = ps[0];
       for (const n of TERR_U) U[n] = gl.getUniformLocation(PT, n);
     }
-      for (const n of ['uRes','uOrigin','uView','uScale','uWorldScale','uMap','uSdf','uSeed','uViewMode','uCoastRough','uGeo','uGeoBox','uGeoRef','uGeoKm']) UR[n] = gl.getUniformLocation(PR, n);
+      for (const n of ['uRes','uOrigin','uView','uScale','uWorldScale','uMap','uSdf','uSeed','uPart','uViewMode','uCoastRough','uGeo','uGeoBox','uGeoRef','uGeoKm']) UR[n] = gl.getUniformLocation(PR, n);
       for (const n of ['uRes','uOrigin','uView','uScale','uWorldScale','uMap','uSdf','uViewMode','uPass','uCoastRough','uGeo','uGeoBox','uGeoRef','uGeoKm']) URd[n] = gl.getUniformLocation(PRoad, n);
       for (const n of ['uRes','uOrigin','uView','uScale','uWorldScale','uMap','uSdf','uCoastRough','uViewMode','uGeo','uGeoBox','uGeoRef','uGeoKm']) UP[n] = gl.getUniformLocation(PPoly, n);
   }
@@ -604,17 +604,127 @@
     askRect(R.x0, R.y0, R.x1, R.y1);
   }
 
-  const riverCache = new WeakMap(); let rivMesh = {pc:-1, gs:[]};
+  /* ---------- rivers: a natural channel built from the drawn line ----------
+     The drawn line is the river's course; what is drawn on the map is derived from it, so every river, old or
+     new, gets the same treatment:
+     - a centripetal Catmull-Rom spline through the drawn points (no corners);
+     - a width that grows downstream the way discharge does (hydraulic geometry, width ∝ distance^0.6), reaching
+       the river's set width at the mouth;
+     - free meanders scaled to the channel: wavelength about 11 channel widths, amplitude under one width,
+       sinuosity that varies reach by reach, with the skewed, flattened loops of the Kinoshita curve;
+     - no bend tighter than real channels allow (radius of curvature at least ~1.7 widths).
+     At far zoom the line is relaxed further so no bend is tighter than its ribbon, which keeps the mesh from
+     folding over itself (the old source of spiky artefacts). */
+  const riverCache = new WeakMap(); let rivMesh = {pc:-1, gs:[], runs:[]};
+  function splineRiver(pts, step, tag) {
+    const P = []; for (const q of pts) if (!P.length || Math.hypot(q[0] - P[P.length - 1][0], q[1] - P[P.length - 1][1]) > 1e-3) P.push([q[0], q[1]]);
+    if (P.length < 2) return P;
+    const out = [tag ? [P[0][0], P[0][1], 0, 0] : [P[0][0], P[0][1]]], n = P.length;
+    const ghost0 = [2 * P[0][0] - P[1][0], 2 * P[0][1] - P[1][1]], ghost1 = [2 * P[n - 1][0] - P[n - 2][0], 2 * P[n - 1][1] - P[n - 2][1]];
+    const tj = (a, b) => Math.sqrt(Math.hypot(b[0] - a[0], b[1] - a[1])) || 1e-4;   // centripetal parameterisation
+    for (let i = 0; i < n - 1; i++) {
+      const p0 = i ? P[i - 1] : ghost0, p1 = P[i], p2 = P[i + 1], p3 = i + 2 < n ? P[i + 2] : ghost1;
+      const t1 = tj(p0, p1), t2 = t1 + tj(p1, p2), t3 = t2 + tj(p2, p3), m = Math.max(1, Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / step));
+      const lerp = (a, b, ta, tb, t) => [((tb - t) * a[0] + (t - ta) * b[0]) / (tb - ta), ((tb - t) * a[1] + (t - ta) * b[1]) / (tb - ta)];
+      for (let j = 1; j <= m; j++) {   // Barry–Goldman pyramid
+        const t = t1 + (t2 - t1) * j / m, A1 = lerp(p0, p1, 0, t1, t), A2 = lerp(p1, p2, t1, t2, t), A3 = lerp(p2, p3, t2, t3, t);
+        const q = lerp(lerp(A1, A2, 0, t2, t), lerp(A2, A3, t1, t3, t), t1, t2, t); if (tag) q.push(i, j / m); out.push(q);
+      }
+    }
+    return out;
+  }
+  const hash1 = (i, sd) => { const x = Math.sin(i * 127.1 + sd * 311.7) * 43758.5453; return x - Math.floor(x); };
+  const noise1 = (x, sd) => { const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return hash1(i, sd) * (1 - u) + hash1(i + 1, sd) * u; };
+  function cumOf(p) { const c = [0]; for (let i = 1; i < p.length; i++) c.push(c[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1])); return c; }
+  /* signed curvature at i from its neighbours (positive = turning left, towards the left-hand normal) */
+  function curvAt(p, i, m = 1) {
+    const a = p[Math.max(0, i - m)], b = p[i], c = p[Math.min(p.length - 1, i + m)];
+    const ab = Math.hypot(b[0] - a[0], b[1] - a[1]), bc = Math.hypot(c[0] - b[0], c[1] - b[1]), ac = Math.hypot(c[0] - a[0], c[1] - a[1]);
+    if (ab < 1e-9 || bc < 1e-9 || ac < 1e-9) return 0;
+    const cr = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+    return 2 * cr / (ab * bc * ac);
+  }
+  /* resample a line (spacing ~need/3, kept between minSp and maxSp) and relax it until no bend is tighter than the radius it needs there */
+  function relaxLine(src, needAt, minSp, maxSp = Infinity) {
+    const cum = cumOf(src.p), len = cum[cum.length - 1];
+    const p = [], al = [], hw = [];
+    let s = 0, j = 0;
+    while (true) {
+      while (j < cum.length - 2 && cum[j + 1] < s) j++;
+      const f = Math.max(0, Math.min(1, (s - cum[j]) / ((cum[j + 1] - cum[j]) || 1)));
+      p.push([src.p[j][0] + (src.p[j + 1][0] - src.p[j][0]) * f, src.p[j][1] + (src.p[j + 1][1] - src.p[j][1]) * f]);
+      al.push(src.al[j] + (src.al[j + 1] - src.al[j]) * f); hw.push(src.hw[j] + (src.hw[j + 1] - src.hw[j]) * f);
+      if (s >= len) break;
+      s = Math.min(len, s + Math.min(maxSp, Math.max(minSp, needAt(hw[hw.length - 1], al[al.length - 1]) / 3)));
+    }
+    const n = p.length;
+    for (let it = 0; it < 240 && n > 2; it++) {
+      let bad = false;
+      for (let i = 1; i < n - 1; i++) {
+        const k = Math.abs(curvAt(p, i)), need = needAt(hw[i], al[i]);
+        if (k * need > 1) { bad = true; const mx = (p[i - 1][0] + p[i + 1][0]) / 2, my = (p[i - 1][1] + p[i + 1][1]) / 2; p[i][0] += (mx - p[i][0]) * .5; p[i][1] += (my - p[i][1]) * .5; }
+      }
+      if (!bad) break;
+    }
+    return {p, al, hw};
+  }
   function riverGeom(L) {
     let g = riverCache.get(L); if (g && g.src === L.pts && g.w === L.width) return g;
-    let p = smooth(L).slice();
-    if (p.length > 1 && sdfBil(p[0][0], p[0][1]) < sdfBil(p[p.length - 1][0], p[p.length - 1][1])) p.reverse();
-    const cum = [0]; for (let i = 1; i < p.length; i++) cum.push(cum[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]));
-    const len = cum[cum.length - 1] || 1, nrm = p.map((_, i) => { const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1; return [-dy / l, dx / l]; });
-    const hw = cum.map(c => { const t = c / len; return L.width / 2 * (.22 + .78 * t * t * (3 - 2 * t)); });
-    g = {src:L.pts,w:L.width,p,cum,nrm,hw,seed:[...String(L.id)].reduce((a,c)=>a*31+c.charCodeAt(0)&65535,7)/97};
+    const seed = [...String(L.id)].reduce((a, c) => a * 31 + c.charCodeAt(0) & 65535, 7) / 97;
+    let p = splineRiver(L.pts, .15);
+    if (p.length > 1 && sdfBil(p[0][0], p[0][1]) < sdfBil(p[p.length - 1][0], p[p.length - 1][1])) p.reverse();   // source first
+    let cum = cumOf(p); const len = cum[cum.length - 1] || 1;
+    const hw = cum.map(c => L.width / 2 * (.18 + .82 * Math.pow(c / len, .6)));
+    /* meanders: displace the spline sideways along its own normal */
+    const nrm0 = p.map((_, i) => { const a = p[Math.max(0, i - 2)], b = p[Math.min(p.length - 1, i + 2)], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1; return [-dy / l, dx / l]; });
+    let ph = noise1(seed, 3) * 6.283; const mp = [];
+    for (let i = 0; i < p.length; i++) {
+      const w = 2 * hw[i], ds = i ? cum[i] - cum[i - 1] : 0, lam = 11 * w * (.75 + .5 * noise1(cum[i] / (w * 30) + seed, 5));
+      ph += 6.2832 * ds / lam;
+      const sinu = Math.max(0, noise1(cum[i] / (w * 40) + seed * 2, 9) * 1.3 - .25);           // straight reaches and winding ones
+      const kb = Math.abs(curvAt(p, i)), calm = 1 / (1 + (kb * 6 * hw[i]) ** 2);               // the drawn line already bends here: leave it be
+      const ends = Math.min(1, cum[i] / (w * 4), (len - cum[i]) / (w * 6));                      // fade in at the source, out at the mouth
+      const a = .55 * w * sinu * calm * Math.max(0, ends), off = a * (Math.sin(ph) - .12 * Math.sin(3 * ph) + .1 * Math.cos(3 * ph));   // Kinoshita-style skew and flattening
+      mp.push([p[i][0] + nrm0[i][0] * off, p[i][1] + nrm0[i][1] * off]);
+    }
+    /* relax at a spacing of a third of the bend radius (so whole bends round off, not just single points),
+       then run a fine spline back through the result */
+    const coarse = relaxLine({p:mp, al:cum, hw}, h => 3.4 * h, .02);
+    const fine = coarse.p.length > 1 ? splineRiver(coarse.p, .05, true) : [];
+    const base = fine.length > 1 ? {p:fine.map(q => [q[0], q[1]]), al:fine.map(q => coarse.al[q[2]] + (coarse.al[Math.min(q[2] + 1, coarse.al.length - 1)] - coarse.al[q[2]]) * q[3]),
+      hw:fine.map(q => coarse.hw[q[2]] + (coarse.hw[Math.min(q[2] + 1, coarse.hw.length - 1)] - coarse.hw[q[2]]) * q[3])} : coarse;
+    g = {src:L.pts, w:L.width, base, seed, lod:new Map()};
     riverCache.set(L, g);
     return g;
+  }
+  /* estuary widening near the coast, as the shader does it */
+  const estAt = (x, y) => { const s = sdfBil(x, y), t = Math.max(0, Math.min(1, s / 2.5)); return 1 - t * t * (3 - 2 * t); };
+  /* one ribbon (triangle strip) along a line: x, y, along, across, half width of the channel, curvature × half width */
+  function riverStrip(line, half) {
+    const {p, al, hw} = line, n = p.length, v = new Float32Array(n * 12), cum = cumOf(p), sp = (cum[n - 1] || 1) / Math.max(1, n - 1);
+    /* bend curvature measured over about a channel width (point-to-point curvature is too jittery for point bars),
+       then averaged along the river; the ribbon is never wider than the tightest nearby bend allows */
+    const kr = p.map((_, i) => curvAt(p, i, Math.max(1, Math.round(hw[i] * 2 / sp)))), ks = kr.map((_, i) => { let t = 0, c = 0; const m = Math.max(1, Math.round(hw[i] * 2 / sp)); for (let j = Math.max(0, i - m); j <= Math.min(n - 1, i + m); j++) { t += kr[j]; c++; } return t / c; });
+    for (let i = 0; i < n; i++) {
+      const a = p[Math.max(0, i - 1)], b = p[Math.min(n - 1, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l;
+      const kmax = Math.max(Math.abs(curvAt(p, i)), Math.abs(kr[i])), h = Math.max(Math.min(half(i), .95 / Math.max(kmax, 1e-6)), 1e-4), kh = ks[i] * hw[i], o = i * 12;
+      v.set([p[i][0] + nx * h, p[i][1] + ny * h, al[i], h, hw[i], kh, p[i][0] - nx * h, p[i][1] - ny * h, al[i], -h, hw[i], kh], o);
+    }
+    return v;
+  }
+  /* the water ribbon and the wider riparian (bankside vegetation) ribbon for a river at pixel size pc (cells) */
+  function riverMeshes(g, pc) {
+    const b = Math.round(Math.log(Math.max(pc, 1e-3)) / Math.log(1.35)); let m = g.lod.get(b);
+    if (!m) {
+      const pcb = Math.pow(1.35, b);
+      const wNeed = h => Math.max(3.4 * h, (h * 1.35 + 1.6 * pcb) / .95), cNeed = h => (h * 1.3 + Math.max(h * 2.6, .14) + 1.6 * pcb) / .95;
+      const sp = Math.max(.05, pcb * .5), wl = pcb * 2 < 3.4 * Math.min(...g.base.hw) ? g.base : relaxLine(g.base, wNeed, sp, sp * 2);
+      m = {water:wl, corr:relaxLine(g.base, cNeed, sp, sp * 2)};
+      if (g.lod.size > 12) g.lod.clear(); g.lod.set(b, m);
+    }
+    const wv = riverStrip(m.water, i => { const h = m.water.hw[i], e = estAt(m.water.p[i][0], m.water.p[i][1]); return h * (1 + 1.3 * e) * 1.35 + 1.6 * pc; });
+    const cv = riverStrip(m.corr, i => { const h = m.corr.hw[i]; return h * 1.3 + Math.max(h * 2.6, .14) + 1.6 * pc; });
+    return {wv, cv};
   }
   function geoUni(u, g) { gl.uniform4f(u.uGeo, g ? 1 : 0, g ? g.region : 0, g ? g.pc : 0, 0); if (g) { gl.uniform4f(u.uGeoBox, ...g.box); gl.uniform4f(u.uGeoRef, ...g.ref); gl.uniform1f(u.uGeoKm, g.km); } }
   const viewModeNum = () => V.mode === 'map' ? 1 : V.mode === 'hybrid' ? 2 : V.mode === 'topo' ? 3 : V.mode === 'pol' ? 4 : 0;
@@ -723,24 +833,22 @@
       gl.useProgram(PR); gl.uniform2f(UR.uRes, w, h); gl.uniform2f(UR.uOrigin, ox, oy); gl.uniform3f(UR.uView, vx, vy, vk); gl.uniform1f(UR.uScale, sc); gl.uniform1f(UR.uWorldScale, ws); gl.uniform2f(UR.uMap, W, H);
       gl.uniform1f(UR.uViewMode, vm); gl.uniform1f(UR.uCoastRough, E.coastRough); bind(UR.uSdf, tSdf, 0); geoUni(UR, geo);
       gl.bindBuffer(gl.ARRAY_BUFFER, rbuf);
-      const lp = gl.getAttribLocation(PR, 'aPos'), lu = gl.getAttribLocation(PR, 'aUV'), lh = gl.getAttribLocation(PR, 'aHw');
-      gl.enableVertexAttribArray(lp); gl.enableVertexAttribArray(lu); gl.enableVertexAttribArray(lh);
-      gl.vertexAttribPointer(lp, 2, gl.FLOAT, false, 20, 0); gl.vertexAttribPointer(lu, 2, gl.FLOAT, false, 20, 8); gl.vertexAttribPointer(lh, 1, gl.FLOAT, false, 20, 16);
+      const lp = gl.getAttribLocation(PR, 'aPos'), lu = gl.getAttribLocation(PR, 'aUV'), lh = gl.getAttribLocation(PR, 'aHw'), lk = gl.getAttribLocation(PR, 'aK');
+      gl.enableVertexAttribArray(lp); gl.enableVertexAttribArray(lu); gl.enableVertexAttribArray(lh); gl.enableVertexAttribArray(lk);
+      gl.vertexAttribPointer(lp, 2, gl.FLOAT, false, 24, 0); gl.vertexAttribPointer(lu, 2, gl.FLOAT, false, 24, 8); gl.vertexAttribPointer(lh, 1, gl.FLOAT, false, 24, 16); gl.vertexAttribPointer(lk, 1, gl.FLOAT, false, 24, 20);
       const pcell = geo ? geo.pc : 1 / (vk * sc);
-      /* every river's strip in one buffer, rebuilt only when the rivers or the zoom change */
-      const gs = []; for (const L of S.lines) if (L.kind === 'river') { const g = riverGeom(L); if (g.p.length >= 2) gs.push(g); }
+      /* every river's two ribbons in one buffer, rebuilt only when the rivers or the zoom change */
+      const gs = []; for (const L of S.lines) if (L.kind === 'river' && L.pts && L.pts.length > 1) gs.push(riverGeom(L));
       if (rivMesh.pc !== pcell || rivMesh.gs.length !== gs.length || gs.some((g, i) => g !== rivMesh.gs[i])) {
-        let tot = 0; for (const g of gs) tot += g.p.length * 10;
-        const v = new Float32Array(tot); let o = 0;
-        for (const g of gs) for (let i = 0; i < g.p.length; i++, o += 10) {
-          const hv = Math.max(g.hw[i] * 2.3, .6 * pcell), half = hv * 4.2 + 2 * pcell, x = g.p[i][0], y = g.p[i][1], nx = g.nrm[i][0], ny = g.nrm[i][1];
-          v[o] = x + nx * half; v[o + 1] = y + ny * half; v[o + 2] = g.cum[i]; v[o + 3] = half; v[o + 4] = g.hw[i];
-          v[o + 5] = x - nx * half; v[o + 6] = y - ny * half; v[o + 7] = g.cum[i]; v[o + 8] = -half; v[o + 9] = g.hw[i];
-        }
-        gl.bufferData(gl.ARRAY_BUFFER, v, gl.DYNAMIC_DRAW); rivMesh = {pc:pcell, gs};
+        const ms = gs.map(g => riverMeshes(g, pcell)); let tot = 0; for (const m of ms) tot += m.wv.length + m.cv.length;
+        const v = new Float32Array(tot), runs = []; let o = 0;
+        for (let i = 0; i < ms.length; i++) { v.set(ms[i].cv, o); runs.push([0, gs[i].seed, o / 6, ms[i].cv.length / 6]); o += ms[i].cv.length; }
+        for (let i = 0; i < ms.length; i++) { v.set(ms[i].wv, o); runs.push([1, gs[i].seed, o / 6, ms[i].wv.length / 6]); o += ms[i].wv.length; }
+        gl.bufferData(gl.ARRAY_BUFFER, v, gl.DYNAMIC_DRAW); rivMesh = {pc:pcell, gs, runs};
       }
-      for (let k0 = 0, i = 0; i < gs.length; k0 += gs[i].p.length * 2, i++) { gl.uniform1f(UR.uSeed, gs[i].seed); gl.drawArrays(gl.TRIANGLE_STRIP, k0, gs[i].p.length * 2); }
-      gl.disableVertexAttribArray(lp); gl.disableVertexAttribArray(lu); gl.disableVertexAttribArray(lh);
+      /* bankside vegetation first, then the water over it */
+      for (const [part, seed, first, count] of rivMesh.runs) { gl.uniform1f(UR.uPart, part); gl.uniform1f(UR.uSeed, seed); gl.drawArrays(gl.TRIANGLE_STRIP, first, count); }
+      gl.disableVertexAttribArray(lp); gl.disableVertexAttribArray(lu); gl.disableVertexAttribArray(lh); gl.disableVertexAttribArray(lk);
     }
     if ((V.roads || V.rail) && roadCount && PRoad) {
       gl.useProgram(PRoad); gl.bindVertexArray(vaoRoad); gl.bindBuffer(gl.ARRAY_BUFFER, roadBuf);

@@ -2204,7 +2204,7 @@
         for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
           const i = y * W + x; if (!land[i] || uIds.has(terr[i])) continue;
           const px = x + .5, py = y + .5, e = VMStreets.fringeE(fringe, px, py);
-          if (e <= 1 || !VMStreets.fringeKeep(px, py, e, fringe.s, 0.04)) continue;
+          if (e <= 1 || !VMStreets.fringeKeep(px, py, e, fringe.s, 1.05)) continue;
           terr[i] = idSub; blendL[i] = Math.max(blendL[i], 165);
         }
       }

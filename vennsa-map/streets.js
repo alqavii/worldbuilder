@@ -170,16 +170,26 @@
      e = distance from the centre / footprint radius at that angle (1 = the footprint edge). Development starts
      thinning at FRINGE_IN and is gone by FRINGE_OUT; in between, a clumpy noise field decides which patches are
      built up, so the edge breaks into straggling streets, ribbon development along the roads out, and isolated
-     clusters. A city stores { x, y, r: footprint radii (72 angles), s: noise seed } as city.fringe. */
-  const FRINGE_IN = 0.84, FRINGE_OUT = 1.42, FRINGE_N = 72;
+     clusters. fringeP(e) is the share of land still built up, and it falls off evenly across the whole band.
+     A city stores { x, y, r: footprint radii (72 angles), s: noise seed } as city.fringe. */
+  const FRINGE_IN = 0.72, FRINGE_OUT = 1.9, FRINGE_N = 72;
   const smooth01 = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
-  const fringeT = e => smooth01(FRINGE_IN, FRINGE_OUT, e);
+  const fringeP = e => 1 - smooth01(FRINGE_IN, FRINGE_OUT, e);
   const fringeNoise = (x, y, s) => 0.62 * vnoise2(x * 1.3 + (s % 997) * 0.37, y * 1.3 - (s % 991) * 0.21) + 0.38 * vnoise2(x * 3.7 - 17, y * 3.7 + 29 + (s % 89));
-  /* lenience > 0 keeps a little more (buildings use it so built-up streets keep their houses) */
-  function fringeKeep(x, y, e, s, lenience = 0) {
+  /* the noise bunches around 0.5, so thresholds come from its measured quantiles: keeping a share p of the land
+     really keeps about p of it, and the taper follows fringeP instead of collapsing over a short distance */
+  const FRINGE_Q = (() => {
+    const n = 4096, v = new Float64Array(n);
+    for (let i = 0; i < n; i++) v[i] = fringeNoise(hash2(i, 7) * 97.3, hash2(i, 13) * 97.3, 0);
+    return v.sort();
+  })();
+  /* boost > 1 keeps a little more (buildings use it so built-up streets keep their houses) */
+  function fringeKeep(x, y, e, s, boost = 1) {
     if (e <= FRINGE_IN) return true;
     if (e >= FRINGE_OUT) return false;
-    return fringeNoise(x, y, s) > 0.12 + fringeT(e) * 0.82 - lenience;
+    const p = Math.min(1, fringeP(e) * boost);
+    if (p >= 1) return true;
+    return fringeNoise(x, y, s) > FRINGE_Q[Math.min(FRINGE_Q.length - 1, Math.floor((1 - p) * FRINGE_Q.length))];
   }
   function fringeRadiusAt(fr, th) {
     let t = th / (Math.PI * 2); t -= Math.floor(t);
@@ -468,7 +478,7 @@
           let ex = b[0] - a[0], ey = b[1] - a[1]; const l = Math.hypot(ex, ey) || 1; ex /= l; ey /= l;
           let f = F;
           if (fr && fringeE(fr, p[0], p[1]) > 0.985) {
-            f = Math.max(F, Math.min(1.3, fringeRadiusAt(fr, Math.atan2(p[1] - fr.y, p[0] - fr.x)) * 0.2));
+            f = Math.max(F, Math.min(2.2, fringeRadiusAt(fr, Math.atan2(p[1] - fr.y, p[0] - fr.x)) * 0.32));
           }
           return [p[0] + ey * sgn * f, p[1] - ex * sgn * f];
         });
@@ -734,8 +744,8 @@
           if (city && validFringe(city.fringe)) {
             const e = fringeE(city.fringe, px, py);
             if (e > FRINGE_IN) {
-              if (!fringeKeep(px, py, e, city.fringe.s, 0.05)) continue;
-              fT = fringeT(e); inFringe = e > 1;
+              if (!fringeKeep(px, py, e, city.fringe.s, 1.12)) continue;
+              fT = 1 - fringeP(e); inFringe = e > 1;
             }
           }
           const cRad = city && city.radius ? city.radius : 4.6;
@@ -760,7 +770,7 @@
             const h4 = hash2(Math.round(px * 2100 - side * 31), Math.round(py * 2100 + s * 13));
             const zone = zoneAt(px + nx * side * 0.03 + (h4 - 0.5) * 0.42, py + ny * side * 0.03 + (h3 - 0.5) * 0.42, fallbackZone);
             if (zone === 'airport') continue;
-            if (fT > 0 && hash2(Math.round(px * 733 + side * 41), Math.round(py * 733 - side * 23)) < fT * 0.6) continue;
+            if (fT > 0 && hash2(Math.round(px * 733 + side * 41), Math.round(py * 733 - side * 23)) < fT * 0.3) continue;
 
             if (zone === 'residential' && h1 < (frontArt ? 0.14 : 0.07)) continue;
             if (zone !== 'residential' && h1 < 0.02) continue;
@@ -2398,7 +2408,7 @@
     radAngles.forEach((th, rIdx) => {
       /* 12 steps to the footprint edge, then on out through the fringe as a road into the countryside */
       const maxR = fpRadiusAt(th) * 0.98, pts = [[cx, cy]];
-      for (let s = 1; s <= 19; s++) {
+      for (let s = 1; s / 12 * 0.98 <= FRINGE_OUT * 1.06; s++) {
         const f = s / 12, curve = Math.sin(f * Math.PI + rIdx) * 0.08 * irregularity;
         pts.push([cx + Math.cos(th + curve) * maxR * f, cy + Math.sin(th + curve) * maxR * f]);
       }

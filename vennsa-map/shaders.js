@@ -125,7 +125,8 @@ vec3 stripMallTex(vec2 af,vec2 qd,float h,float pxm){
   return mix(mix(lot,vec3(.72,.70,.66),pad),r,bc);
 }
 
-const vec3 RF_CBD[6]=vec3[6](vec3(.36,.38,.41),vec3(.50,.52,.55),vec3(.27,.30,.34),vec3(.62,.61,.58),vec3(.31,.36,.41),vec3(.70,.69,.66));
+const vec3 RF_CBD[6]=vec3[6](vec3(.30,.36,.44),vec3(.44,.51,.58),vec3(.22,.26,.32),vec3(.54,.58,.62),vec3(.25,.34,.42),vec3(.62,.64,.66));
+const vec3 RF_FIN[6]=vec3[6](vec3(.24,.35,.46),vec3(.36,.48,.58),vec3(.18,.24,.32),vec3(.46,.54,.60),vec3(.30,.38,.44),vec3(.56,.61,.65));
 const vec3 RF_HIS[5]=vec3[5](vec3(.69,.37,.27),vec3(.60,.32,.24),vec3(.43,.45,.48),vec3(.74,.58,.45),vec3(.52,.36,.29));
 const vec3 CONT_C[6]=vec3[6](vec3(.74,.20,.18),vec3(.16,.38,.62),vec3(.14,.48,.46),vec3(.78,.44,.16),vec3(.26,.46,.24),vec3(.56,.58,.60));
 
@@ -173,13 +174,13 @@ vec3 cityZoneTex(int z,vec2 p,float pc,float D,vec2 sunXY){
   }
 
   /* All other urban zones: rich built-up urban ground (never raw grass!) + cute detailed blocks */
-  vec3 avgCol=z==0?vec3(.36,.37,.39):z==1?vec3(.55,.40,.33):z==2?vec3(.46,.45,.43):z==3?vec3(.42,.43,.45):z==4?vec3(.47,.48,.49):z==6?vec3(.46,.46,.45):z==7?vec3(.52,.52,.51):z==8?vec3(.44,.47,.39):vec3(.43,.42,.40);
+  vec3 avgCol=(z==0||z==11)?vec3(.28,.31,.35):z==1?vec3(.55,.40,.33):z==2?vec3(.46,.45,.43):z==3?vec3(.42,.43,.45):z==4?vec3(.47,.48,.49):z==6?vec3(.46,.46,.45):z==7?vec3(.52,.52,.51):z==8?vec3(.44,.47,.39):vec3(.43,.42,.40);
   avgCol*=.91+.14*vn(p*2.8)+.06*vn(p*11.);
   float wD=1.-smoothstep(12.,30.,pxm);
   if(wD<=.005)return avgCol;
 
-  vec2 bp=z==0?vec2(88.,104.):z==1?vec2(68.,82.):z==2?vec2(94.,114.):z==3?vec2(126.,98.):z==4?vec2(114.,122.):(z==6||z==7)?vec2(146.,108.):z==8?vec2(132.,112.):vec2(118.,94.);
-  float sw=z==0?16.:z==1?9.:z==2?12.5:z==3?14.:z==4?13.5:15.;
+  vec2 bp=(z==0||z==11)?vec2(78.,92.):z==1?vec2(68.,82.):z==2?vec2(94.,114.):z==3?vec2(126.,98.):z==4?vec2(114.,122.):(z==6||z==7)?vec2(146.,108.):z==8?vec2(132.,112.):vec2(118.,94.);
+  float sw=(z==0||z==11)?14.5:z==1?9.:z==2?12.5:z==3?14.:z==4?13.5:15.;
   vec2 bi=floor(q/bp),bl=q-bi*bp;
   float stD=min(min(bl.x,bp.x-bl.x),min(bl.y,bp.y-bl.y));
   float stC=cv(stD-sw*.5,pxm),swkC=cv(stD-(sw*.5+2.1),pxm)*(1.-stC);
@@ -248,28 +249,36 @@ vec3 cityZoneTex(int z,vec2 p,float pc,float D,vec2 sunXY){
     quad*=1.-.38*cv(boxD(inner-Lq*5.5,L*.5,L*.26),pxm)*(1.-rc);
     blkGround=mix(quad,mix(vec3(.74,.71,.66),vec3(.64,.36,.28),step(.55,bh)),rc);crD=.32*(1.-rc);
   }else{
-    /* CBD (0), Midrise (2), East Asian (4): crisp multi-lot urban blocks, plazas, setback towers & pitched/flat roofs */
-    if(bh<(z==0?.05:.09)){
-      blkGround=vec3(.29,.38,.21)*(.92+.12*vn(P*.2));crD=.45;
+    /* Financial / Skyrise (11), CBD (0), Midrise (2), East Asian (4) */
+    bool isSky=(z==0||z==11);
+    if(bh<(z==11?.02:z==0?.04:.09)){
+      blkGround=vec3(.29,.38,.21)*(.92+.12*vn(P*.2));crD=.42;
     }else{
-      float nx=z==4?3.:z==0?2.:3.,ny=z==4?3.:2.;
+      float nx=z==11?3.:z==4?3.:z==0?2.:3.,ny=z==11?3.:z==4?3.:2.;
       vec2 ls=vec2(L.x/nx,L.y/ny),li=floor(clamp(inner,vec2(0.),L-.01)/ls),lp=inner-li*ls;
       ivec2 lid=bid*ivec2(4,4)+ivec2(li);
       float lh=h21(lid+ivec2(13,71)),lh2=h21(lid+ivec2(5,9));
-      float mar=z==0?1.5:2.4;vec2 bHs=max(vec2(4.),ls*.5-mar);
+      float mar=z==11?1.0:z==0?1.3:2.4;vec2 bHs=max(vec2(3.5),ls*.5-mar);
       float dB=stD<sw*.5?1e3:boxD(lp,ls*.5,bHs),rc=cv(dB,pxm);
-      float shLen=z==0?(6.+lh*14.):(3.+lh*6.);
-      vec3 lot=mix(vec3(.45,.45,.43),vec3(.54,.53,.50),fract(lh*7.))*(1.-.40*cv(boxD(lp-Lq*shLen,ls*.5,bHs),pxm)*(1.-rc));
-      vec3 rCol=z==2?sroof(lh,.5):z==4?mix(vec3(.66,.68,.71),vec3(.44,.47,.50),lh):RF_CBD[int(lh*6.)%6]*(.90+.16*fract(lh*29.));
-      if(z==0&&lh>.36){
-        float dT=boxD(lp,ls*.5,bHs*.56),tc2=cv(dT,pxm);
-        rCol*=1.-.28*cv(boxD(lp-Lq*(4.+lh*9.),ls*.5,bHs*.56),pxm)*(1.-tc2);
-        rCol=mix(rCol,RF_CBD[(int(lh2*6.)+2)%6]*1.08,tc2);
+      float shLen=z==11?(14.+lh*26.):z==0?(10.+lh*20.):(3.+lh*6.);
+      vec3 lot=mix(vec3(.38,.39,.40),vec3(.48,.48,.46),fract(lh*7.))*(1.-.46*cv(boxD(lp-Lq*shLen,ls*.5,bHs),pxm)*(1.-rc));
+      vec3 rCol=z==2?sroof(lh,.5):z==4?mix(vec3(.66,.68,.71),vec3(.44,.47,.50),lh):z==11?RF_FIN[int(lh*6.)%6]*(.90+.18*fract(lh*29.)):RF_CBD[int(lh*6.)%6]*(.90+.16*fract(lh*29.));
+      if(isSky&&lh>(z==11?.18:.32)){
+        float dT=boxD(lp,ls*.5,bHs*.64),tc2=cv(dT,pxm);
+        rCol*=1.-.30*cv(boxD(lp-Lq*(6.+lh*12.),ls*.5,bHs*.64),pxm)*(1.-tc2);
+        rCol=mix(rCol,(z==11?RF_FIN[(int(lh2*6.)+2)%6]:RF_CBD[(int(lh2*6.)+2)%6])*1.10,tc2);
+        /* Second tall skyrise crown / penthouse + helipad */
+        if(lh>(z==11?.48:.65)){
+          float dT2=boxD(lp,ls*.5,bHs*.34),tc3=cv(dT2,pxm);
+          rCol*=1.-.26*cv(boxD(lp-Lq*(4.+lh*8.),ls*.5,bHs*.34),pxm)*(1.-tc3);
+          rCol=mix(rCol,vec3(.68,.74,.80),tc3*.9);
+          if(lh2>.78){float hp=cv(abs(length(lp-ls*.5)-2.4)-.35,pxm);rCol=mix(rCol,vec3(.88,.84,.42),hp*.85);}
+        }
       }
       float hvac=cv(boxD(lp,ls*.5+vec2(2.,-1.5),vec2(1.8,1.2)),pxm)*step(.45,lh2)*(1.-smoothstep(1.,3.5,pxm));
       rCol=mix(rCol,vec3(.76,.77,.78),hvac*.75);
       blkGround=mix(lot,rCol,rc);
-      if(z!=0)crD=.16*(1.-rc);
+      if(!isSky)crD=.16*(1.-rc);
     }
   }
   if(crD>0.){vec2 tc=crowns(P,crD,pxm);blkGround=mix(blkGround,vec3(.13,.20,.10)*tc.y,tc.x*.9);}

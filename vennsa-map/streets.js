@@ -19,6 +19,7 @@
   };
 
   const DISTRICT_ZONES = {
+    financial:   { zoneId: 6,  label: 'Financial / Skyrise Core',   density: 0.99 },
     cbd:         { zoneId: 6,  label: 'Downtown / CBD',             density: 0.96 },
     historic:    { zoneId: 2,  label: 'Historic / Old Town',        density: 0.82 },
     midrise:     { zoneId: 1,  label: 'Midtown / Mixed Urban',      density: 0.72 },
@@ -78,7 +79,7 @@
   };
   /* generated districts paint their own ground (shader kind 40 + index); order matters, keep appending */
   const GROUND_FEATHER = 0.3; /* map cells (~210 m) of block-by-block interleave at district borders */
-  const ZONE_INDEX = { cbd: 0, historic: 1, midrise: 2, commercial: 3, asian: 4, residential: 5, industrial: 6, port: 7, civic: 8, transit: 9, airport: 10 };
+  const ZONE_INDEX = { cbd: 0, historic: 1, midrise: 2, commercial: 3, asian: 4, residential: 5, industrial: 6, port: 7, civic: 8, transit: 9, airport: 10, financial: 11 };
 
   function mulberry32(a) {
     let t = a >>> 0;
@@ -1888,7 +1889,7 @@
       return true;
     };
 
-    addSeed(cx, cy, 'cbd', `${cityName} Downtown`, ang0, 0.85, true);
+    addSeed(cx, cy, (size === 'metro' || size === 'megacity' || density > 0.78) ? 'financial' : 'cbd', `${cityName} Financial Core`, ang0, 0.85, true);
     if (port && port.landPt) {
       const pa = Math.atan2(-port.seaward[0], port.seaward[1]);
       /* walk from the docks toward the centre until the seed sits on land inside the built-up area */

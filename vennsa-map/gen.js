@@ -733,7 +733,10 @@
     const out = [];
     for (const c of cands) {
       if (out.length >= count) break;
-      const tooClose = existingCities.some(ec => Math.hypot(ec.x - c.x, ec.y - c.y) < 72) || out.some(oc => Math.hypot(oc.x - c.x, oc.y - c.y) < 72);
+      /* towns keep their distance by rank (central-place spacing): two big cities sit further apart than two
+         market towns, and nothing is placed inside another settlement's built-up reach */
+      const reachOf = o => (o.kind === 'capital' ? 58 : o.kind === 'city' ? 48 : o.kind === 'port' ? 40 : 32) + Math.max(0, (o.radius || 0) * 1.9 - 6);
+      const tooClose = existingCities.concat(out).some(ec => Math.hypot(ec.x - c.x, ec.y - c.y) < reachOf(ec) + reachOf(c));
       if (tooClose) continue;
       const nm = avail.length ? avail.shift() : `Settlement ${existingCities.length + out.length + 1}`;
       used.add(nm.toLowerCase());

@@ -169,12 +169,15 @@ textarea.io{width:100%;min-height:140px;font:12px/1.3 ui-monospace,monospace;bor
 <script>
 /* Zaraya's land cells, filled from the traced vector coastline (data.js) at the reference map's bounds, 10.5°S 75°E – 4°S 81.5°E.
    Cells map to the globe the same way as Vennsa's (equal-area: every cell is KM × KM): latitude runs straight down the rows,
-   longitude is scaled by the cosine of each row's latitude. No inset, and no picture: only the vectors. */
+   longitude is scaled by the cosine of each row's latitude. No inset, and no picture: only the vectors.
+   Scale: the cells are filled at the traced size (KM0, 187,533 km²), then every cell is enlarged to KM so Zaraya covers the
+   dossier's 242,495 km² (the size of the United Kingdom), about the land's centre of mass. Only the real-world scale changes
+   (area, distances, scale bar, its footprint on the world map); the cells, terrain and everything drawn on the map stay as they are. */
 {
 const D=window.ZARAYA_DATA,B=D.bbox,KMDEG=111.19508,rad=Math.PI/180;
-const H=1100,W=1092,N=W*H,KM=(B.north-B.south)*KMDEG/H; // ≈0.657 km per cell
+const H=1100,W=1092,N=W*H,KM0=(B.north-B.south)*KMDEG/H,AREA=242495; // KM0 ≈0.657 km per cell as traced
 const LAT0=(B.north+B.south)/2,LON0=(B.west+B.east)/2,CX=W/2,CY=H/2;
-const toCell=(lon,lat)=>[CX+(lon-LON0)*KMDEG*Math.cos(lat*rad)/KM,CY-(lat-LAT0)*KMDEG/KM];
+const toCell=(lon,lat)=>[CX+(lon-LON0)*KMDEG*Math.cos(lat*rad)/KM0,CY-(lat-LAT0)*KMDEG/KM0];
 const land=new Uint8Array(N),rows=Array.from({length:H},()=>[]);
 for(const r of D.coast){const n=r.length>>1;let [px,py]=toCell(r[2*n-2],r[2*n-1]);
   for(let i=0;i<n;i++){const [x,y]=toCell(r[2*i],r[2*i+1]);
@@ -184,12 +187,12 @@ for(const r of D.coast){const n=r.length>>1;let [px,py]=toCell(r[2*n-2],r[2*n-1]
 for(let y=0;y<H;y++){const yc=y+.5,xs=[];for(const [x0,y0,x1,y1] of rows[y])if(yc>=y0&&yc<y1)xs.push(x0+(yc-y0)*(x1-x0)/(y1-y0));xs.sort((a,b)=>a-b);
   for(let k=0;k+1<xs.length;k+=2){const a=Math.max(0,Math.ceil(xs[k]-.5)),b=Math.min(W-1,Math.ceil(xs[k+1]-.5)-1);if(b>=a)land.fill(1,y*W+a,y*W+b+1)}}
 let px=0,sx=0,sy=0;for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(land[y*W+x]){px++;sx+=x;sy+=y}
-const KM2=KM*KM,cy=sy/px,clat=LAT0+(CY-cy)*KM/KMDEG,MC={x:sx/px,y:cy,lat:clat,lon:LON0+(sx/px-CX)*KM/(KMDEG*Math.cos(clat*rad))};
+const KM=Math.sqrt(AREA/px),KM2=KM*KM,cy=sy/px,clat=LAT0+(CY-cy)*KM0/KMDEG,MC={x:sx/px,y:cy,lat:clat,lon:LON0+(sx/px-CX)*KM0/(KMDEG*Math.cos(clat*rad))};
 window.VM_BOOT={land,W,H,N,HX:0,HY:H,mainPx:px,harPx:0,KM2M:KM2,KM2H:KM2,KMM:KM,KMH:KM,TOTAL:px*KM2,MC,HC:MC,inH:()=>false,
   id:'zaraya',name:'Zaraya',title:'Zaraya',landName:'Zaraya',cities0:[],quick:[],preset:'equatorial_isles',south:true,
   env:{wind:225,rain:2.0,shadow:0.55,baseTemp:26,latGrad:3,snowSeason:0},
-  geo:{lat:LAT0,lon:LON0,cx:CX,cy:CY,km:KM},
-  peaks:D.peaks.map(([lon,lat,s,a])=>{const [x,y]=toCell(lon,lat);return [x,y,s/KM,a]})};
+  geo:{lat:MC.lat,lon:MC.lon,cx:MC.x,cy:MC.y,km:KM},
+  peaks:D.peaks.map(([lon,lat,s,a])=>{const [x,y]=toCell(lon,lat);return [x,y,s/KM0,a]})};
 }
 </script>
 <script src="/vennsa-map/editor.js?v=15"></script>

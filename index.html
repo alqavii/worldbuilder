@@ -519,6 +519,7 @@ a.statsbtn{text-decoration:none}.statsbtn:hover{background:var(--hover)}.statsbt
 <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/turndown@7.2.0/dist/turndown.js"></script>
 <script src="/charts.js"></script>
+<script src="/activity.js"></script>
 <div class="drophint" id="drophint"></div>
 <script>
 {
@@ -2400,10 +2401,13 @@ async function showStats() {
   pageEl.innerHTML = '<h1 class="sth">Project stats</h1><p class="sts">Counting every page in every scrapbook…</p>';
   if (mobile()) openRail(false);
   $('main').scrollTop = 0;
+  // the writing history (words added per page per day) loads alongside, for the activity timeline
+  const actP = db && window.Activity ? fetch('/api/activity', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null) : null;
   const W = await gatherProject();
   if (!statsOpen) return;
   pageEl.innerHTML = renderStats(W);
   for (const b of pageEl.querySelectorAll('[data-exp]')) b.addEventListener('click', () => downloadBookMd(W.find(w => w.id === b.dataset.exp)));
+  if (window.Activity) Activity.mount(pageEl.querySelector('.stc'), W, actP);
 }
 function renderStats(W) {
   const all = W.flatMap(w => w.pages.map(p => ({ ...p, w })));

@@ -221,7 +221,7 @@ body.md .tb{display:none!important}
 .tl .tlt b,.tl .tlt strong,.ev .et b,.ev .et strong{font-weight:800}
 .ev .en b,.ev .en strong{font-weight:700}
 .ev .et,.ev .en{min-height:1.45em}
-.tb.inline-only .tbtn:not([data-cmd=bold]):not([data-cmd=italic]):not([data-cmd=underline]):not([data-cmd=strike]):not([data-cmd=image]):not([data-cmd=timeline]){opacity:.3;pointer-events:none}
+.tb.inline-only .tbtn:not([data-cmd=bold]):not([data-cmd=italic]):not([data-cmd=underline]):not([data-cmd=strike]):not([data-cmd=image]):not([data-cmd=timeline]):not([data-cmd=table]):not([data-cmd=chart]){opacity:.3;pointer-events:none}
 @media(max-width:520px){.ev{grid-template-columns:var(--dw,64px) 20px minmax(0,1fr) 32px}.tl .add{margin-left:calc(var(--dw,64px) + 20px)}.tl{padding:12px 10px 8px}}
 .ovsum{color:var(--mute);font-size:14.5px;margin:-6px 0 18px;display:flex;flex-wrap:wrap;gap:4px 14px}
 .ovsum b{color:var(--ink);font-weight:600}
@@ -399,6 +399,88 @@ a.statsbtn{text-decoration:none}.statsbtn:hover{background:var(--hover)}.statsbt
 .gbox button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
 .drophint{position:fixed;inset:0;border:3px dashed var(--acc);background:color-mix(in srgb,var(--acc) 8%,transparent);z-index:90;pointer-events:none;display:none}
 </style>
+<style>
+/* tables and charts (charts.js draws them). Series colours: a fixed, colour-blind-checked order, stepped for each theme */
+:root{--s1:light-dark(#257de0,#338ced);--s2:light-dark(#f47230,#e76624);--s3:light-dark(#00b894,#00a888);--s4:light-dark(#f2a600,#d28e05);--s5:light-dark(#ee7fac,#e24d8b);--s6:light-dark(#008a17,#0aac23);--s7:light-dark(#6a4ce2,#9887ef);--s8:light-dark(#ec4647,#eb6263);--sother:light-dark(#a3a3a3,#6b6b6b);--grid:light-dark(#ececec,#262930);--axis:light-dark(#c2c2c2,#474b53)}
+.dt{margin:18px 0;padding:12px 16px 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+.dth{display:flex;align-items:center;gap:8px;margin-bottom:8px;min-height:40px}
+.dtt{flex:1;border:0;background:none;font:600 17px/1.3 Inter,sans-serif;padding:4px 0;outline:none;min-width:0;color:var(--ink)}
+.dtt::placeholder{color:var(--mute);opacity:.6}
+.dtq{width:min(180px,34%);border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:6px 10px;font-size:14px}
+.dtq:focus{outline:2px solid var(--acc);outline-offset:-1px}
+.dt .dth .bx{position:static;flex:none}
+.dt .dth .bx button{background:transparent;color:var(--mute);width:auto;min-width:36px;padding:0 8px;gap:6px;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:600}
+.dt .dth .bx button:hover{background:var(--hover);color:var(--ink)}
+.dt .dth .bx .vw{border:1px solid var(--line);color:var(--ink)}
+.dt .dth .bx svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+@media(max-width:520px){.dt{padding:10px 10px 12px}.dt .dth .bx .vw span{display:none}.dt .dth .bx [data-act=up],.dt .dth .bx [data-act=down]{display:none}.dt.editing .dth .bx [data-act=up],.dt.editing .dth .bx [data-act=down]{display:inline-flex}}
+.dtc svg{display:block;width:100%;height:auto;overflow:visible;font-family:Inter,system-ui,sans-serif}
+.dtc .gr{stroke:var(--grid);stroke-width:1}.dtc .ax{stroke:var(--axis);stroke-width:1}
+.dtc .tk{font-size:12px;fill:var(--mute);font-variant-numeric:tabular-nums}.dtc .lb{fill:var(--ink);font-size:13px}
+.dtc .vl{font-size:12px;font-weight:600;fill:var(--ink);font-variant-numeric:tabular-nums}.dtc .at{font-size:12px;font-weight:600;fill:var(--mute)}
+.dtc .dot{stroke:var(--bg);stroke-width:2}.dtc .sl{stroke:var(--bg);stroke-width:2;stroke-linejoin:round}
+.dtc .pin{font-size:12px;font-weight:600;fill:#fff;pointer-events:none}.dtc .pin.dk{fill:#0b0b0b}
+.dtc .ctr{font-size:22px;font-weight:650;fill:var(--ink)}.dtc .ctr2{font-size:12px;fill:var(--mute)}
+.dtc .hit{fill:transparent;cursor:crosshair}.dtc .xh{stroke:var(--axis);stroke-width:1;display:none;pointer-events:none}
+.dtc path[data-i]{transition:opacity .1s}.dtc .hl path[data-i]:not(.on){opacity:.45}
+.dlg{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:10px;font-size:13.5px;color:var(--ink)}
+.dlg span{display:inline-flex;align-items:center;gap:7px}.dlg i{width:10px;height:10px;border-radius:2px;flex:none}.dlg i.ln{width:14px;height:2px;border-radius:1px}
+.dnote{font-size:12.5px;color:var(--mute);margin-top:6px}
+.dce{padding:26px 12px;text-align:center;color:var(--mute);font-size:14px;border:1px dashed var(--line);border-radius:10px}
+.pie{display:flex;align-items:center;gap:26px}.dtc .pie svg{width:auto;max-width:100%;flex:none}
+.pie.nar{flex-direction:column;align-items:stretch;gap:14px}.pie.nar svg{align-self:center}
+.plg{flex:1;display:flex;flex-direction:column;gap:1px;min-width:0}
+.plr{display:grid;grid-template-columns:10px minmax(0,1fr) auto 3.6em;gap:9px;align-items:center;font-size:14px;padding:5px 8px;border-radius:6px;cursor:default}
+.plr:hover{background:var(--hover)}.plr i{width:10px;height:10px;border-radius:2px}
+.plr .pn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.plr b{font-weight:600;font-variant-numeric:tabular-nums}.plr small{color:var(--mute);text-align:right;font-size:13px;font-variant-numeric:tabular-nums}
+.mtr{display:flex;flex-direction:column;gap:12px}
+.mr{display:grid;grid-template-columns:minmax(0,32%) minmax(0,1fr) auto;gap:14px;align-items:center;font-size:14.5px}
+.mr .mn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mr .mt{height:8px;border-radius:4px;background:color-mix(in srgb,var(--s1) 20%,var(--bg));overflow:hidden}.mr .mt span{display:block;height:100%;border-radius:4px;background:var(--s1)}
+.mr .mv{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}.mr .mv small{font-weight:400;color:var(--mute);font-size:13px}
+@media(max-width:520px){.mr{grid-template-columns:minmax(0,1fr) auto;gap:4px 10px}.mr .mt{grid-column:1/-1;grid-row:2}}
+.dcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));gap:10px}
+.dcard{border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.dcard span{font-size:13px;color:var(--mute)}.dcard b{font:650 24px/1.2 Inter,sans-serif;overflow-wrap:anywhere}.dcard small{font-size:12.5px;color:var(--mute)}
+.dtip{position:fixed;z-index:70;pointer-events:none;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.14);padding:8px 11px;font-size:13px;max-width:280px}
+.dtip .tt{font-weight:600;margin-bottom:3px;overflow-wrap:anywhere}.dtip .tr{display:flex;align-items:center;gap:7px;line-height:1.55}
+.dtip .tr b{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}.dtip .tr span{color:var(--mute);overflow-wrap:anywhere}
+.dtip i{width:12px;height:2px;border-radius:1px;flex:none}
+.dtg{overflow-x:auto;border:1px solid var(--line);border-radius:8px;margin-top:12px}
+.dt.tv .dtg{margin-top:0}
+.dtg table{border-collapse:collapse;width:100%;font-size:14.5px}
+.dtg th,.dtg td{border-bottom:1px solid var(--line);border-right:1px solid var(--line);padding:0;text-align:left;vertical-align:top;position:relative;min-width:84px}
+.dtg tr>:last-child{border-right:0}.dtg tbody tr:last-child td{border-bottom:0}
+.dtg thead th{background:var(--card);font-weight:600}
+.dtg .cell{padding:7px 10px;outline:none;min-height:2.3em;line-height:1.45;overflow-wrap:anywhere;cursor:text;white-space:pre-wrap}
+.dtg .cell:focus{box-shadow:inset 0 0 0 2px var(--acc);border-radius:2px}
+.dtg th .cell:empty::before{content:"Column";color:var(--mute);opacity:.55}
+.dtg .num .cell{text-align:right;font-variant-numeric:tabular-nums}
+.dtg th .cell{padding-right:30px}
+.dtg .cm{position:absolute;right:3px;top:5px;width:26px;height:26px;border:0;border-radius:6px;background:none;color:var(--mute);display:grid;place-items:center;opacity:0;padding:0}
+.dtg .cm:hover{background:var(--hover);color:var(--ink)}
+.dtg .cm svg,.dtg .rx svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round}
+.dtg th:hover .cm,.dt.editing .dtg .cm{opacity:1}
+.dtg .rx{width:34px;min-width:34px;vertical-align:middle;text-align:center}
+.dtg .rx button{width:28px;height:28px;border:0;border-radius:6px;background:none;color:var(--mute);display:none;place-items:center;padding:0;margin:auto}
+.dtg .rx button:hover{background:var(--hover);color:#e5484d}
+.dt.editing .dtg .rx button{display:grid}
+.dt:not(.editing) .dtg .rx{display:none}
+.dtg tfoot td{font-weight:650;background:var(--card);padding:7px 10px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.dtg tfoot td.num{text-align:right}
+@media(hover:none){.dtg .cm{opacity:.6}}
+.dtf{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.dtf button{border:1px dashed var(--line);background:none;border-radius:8px;min-height:36px;padding:0 12px;font-size:13.5px;color:var(--mute)}
+.dtf button:hover{border-color:var(--acc);color:var(--acc)}
+.dtf .ed{display:none}.dt.editing .dtf .ed{display:inline-block}
+.dt.tv:not(.editing) .dtf{display:none}
+.menu .ck{display:flex;align-items:center;gap:8px}.menu .ck::before{content:"";width:16px;flex:none;text-align:center;font-weight:700;color:var(--acc)}
+.menu .ck[aria-checked=true]::before{content:"✓"}
+.menu .vi{display:flex;align-items:center;gap:10px}.menu .vi svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.menu .vi small{display:block;font-size:12px;color:var(--mute)}.menu .vi[aria-checked=true]{background:var(--accsoft)}
+.menu hr{border:0;border-top:1px solid var(--line);margin:5px 0}
+.menu.wide{overflow:auto;min-width:240px;overscroll-behavior:contain}
+</style>
     <div class="hdr">
     <div class="top">
       <button class="ibtn" id="openRail" aria-label="Open page list"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
@@ -425,6 +507,8 @@ a.statsbtn{text-decoration:none}.statsbtn:hover{background:var(--hover)}.statsbt
       <span class="sep"></span>
       <button class="tbtn" data-cmd="image" title="Add images (or paste / drop them)" aria-label="Add image"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-9 9"/></svg><span class="lbl">Image</span></button>
       <button class="tbtn" data-cmd="timeline" title="Add a timeline" aria-label="Add timeline"><svg viewBox="0 0 24 24"><path d="M6 3v18"/><circle cx="6" cy="7" r="2"/><circle cx="6" cy="16" r="2"/><path d="M11 7h9M11 16h7"/></svg><span class="lbl">Timeline</span></button>
+      <button class="tbtn" data-cmd="table" title="Add a table (or paste cells from a spreadsheet)" aria-label="Add table"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9.5h18M3 15h18M9.5 4v16"/></svg><span class="lbl">Table</span></button>
+      <button class="tbtn" data-cmd="chart" title="Add a chart: columns, bars, line, area, pie, donut, scatter, progress or cards" aria-label="Add chart"><svg viewBox="0 0 24 24"><path d="M5 20V11M10 20V5M15 20v-6M20 20V8M3 20h18"/></svg><span class="lbl">Chart</span></button>
       <button class="tbtn" data-cmd="hr" title="Divider (type --- then space)" aria-label="Divider"><svg viewBox="0 0 24 24"><path d="M3 12h18"/></svg></button>
     </div>
     </div>
@@ -434,6 +518,7 @@ a.statsbtn{text-decoration:none}.statsbtn:hover{background:var(--hover)}.statsbt
 <input type="file" id="file" accept="image/*" multiple hidden>
 <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/turndown@7.2.0/dist/turndown.js"></script>
+<script src="/charts.js"></script>
 <div class="drophint" id="drophint"></div>
 <script>
 {
@@ -584,7 +669,7 @@ const UNDO_MAX = 200, undoState = new Map();
 let undoApplying = false;
 const snapStr = id => { const it = items()[idx(id)]; return JSON.stringify({ t: it ? it.title || '' : '', b: getPage(id).blocks }); };
 const cmpStr = s => s.replace(/"(asset|local|src)":("(?:[^"\\]|\\.)*"|true|false|null),?/g, '');
-const sigOf = id => getPage(id).blocks.map(b => b.id + (b.events ? ':' + b.events.map(e => e.id + '.' + (e.images || []).length).join(',') : '') + (b.type === 'image' ? ':' + (b.width || '') : '')).join('|');
+const sigOf = id => getPage(id).blocks.map(b => b.id + (b.events ? ':' + b.events.map(e => e.id + '.' + (e.images || []).length).join(',') : '') + (b.type === 'image' ? ':' + (b.width || '') : '') + (b.type === 'table' ? ':' + (b.cols || []).map(c => c.id).join(',') + ':' + (b.rows || []).length + ':' + b.view + ':' + JSON.stringify(b.opt || {}) : '')).join('|');
 function undoInit(id) { if (id && !undoState.has(id) && idx(id) >= 0) undoState.set(id, { stack: [], redo: [], base: snapStr(id), sig: sigOf(id), at: 0, from: 0 }); }
 function undoRebase(id) { const u = undoState.get(id); if (u) { u.base = snapStr(id); u.sig = sigOf(id); u.at = 0; } }
 function undoTrack(id = cur) {
@@ -779,6 +864,7 @@ function blockHtml(b) {
       ${evs.map(e => `<div class="ev" data-e="${esc(e.id)}"><input class="dt${badDate(e.date) ? ' bad' : ''}" value="${esc(e.date)}" placeholder="Date" aria-label="Date" title="${badDate(e.date) ? 'Not read as a date, so this event goes to the end' : 'For example 1.7.1889, 1 July 1889, July 1889, 1889 or 500 BC'}"><span class="rail2"></span><div class="bd"><div class="et rt" contenteditable="true" role="textbox" aria-label="Event" data-ph="What happened" spellcheck="true">${richOf(e.titleH, e.title)}</div><div class="en rt" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Notes" data-ph="Notes (paste images here too)" spellcheck="true">${richOf(e.noteH, e.note, true)}</div>${evImgsHtml(e)}<button class="evaddimg" data-act="evimg"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-9 9"/></svg>Add image</button></div><button class="x" data-act="evdel" aria-label="Remove event">${svgX}</button></div>`).join('')}
       <button class="add" data-act="evadd">+ Add event</button></section>`;
   }
+  if (b.type === 'table') return dtHtml(b);
   return `<div class="blk text" data-id="${esc(b.id)}" contenteditable="true" spellcheck="true" data-ph="Start writing… type - for a list, [] for a checklist">${isBlankHtml(b.html) ? '<p><br></p>' : sanitize(b.html)}</div>`;
 }
 function evImgsHtml(e) {
@@ -786,6 +872,328 @@ function evImgsHtml(e) {
   return '<div class="evimgs">' + list.map(m => { const src = imgSrc(m); const safe = /^(\/_blob\/|images\/|data:image\/|blob:)/.test(src) ? src : '';
     return `<div class="evimg${m.local ? ' up' : ''}" data-img="${esc(m.id)}" tabindex="0" role="button" aria-label="View image">${safe ? `<img src="${esc(safe)}" alt="" loading="lazy">` : ''}<button class="x2" data-act="evimgdel" aria-label="Remove image"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`; }).join('') + '</div>';
 }
+/* ---------- tables and charts: one block holds a grid of cells and shows it as a table or one of nine charts ----------
+   { type: 'table', title, cols: [{ id, name }], rows: [[cell, ...]], view, opt: { x, off, stack, data, totals } }
+   x: the column the labels come from (the first by default); off: number columns left out of the chart;
+   stack: stacked columns/bars/area; data: always show the cells under a chart; totals: a totals row. */
+const CH = window.SBCharts;
+const dtEditing = new Set(), dtOpen = new Set(), dtFilter = {};
+const newCol = (name = '') => ({ id: uid(), name });
+const svgGear = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
+function dtShape(b) {   // keep the grid rectangular whatever was stored
+  if (!Array.isArray(b.cols) || !b.cols.length) b.cols = [newCol('')];
+  b.cols = b.cols.map(c => c && typeof c === 'object' ? { id: c.id || uid(), name: String(c.name ?? '') } : newCol(String(c ?? '')));
+  const w = b.cols.length;
+  b.rows = (Array.isArray(b.rows) ? b.rows : []).map(r => { const a = (Array.isArray(r) ? r : []).slice(0, w).map(c => String(c ?? '')); while (a.length < w) a.push(''); return a; });
+  if (!b.rows.length) b.rows.push(b.cols.map(() => ''));
+  if (!b.opt || typeof b.opt !== 'object') b.opt = {};
+  if (!CH.VIEW_IDS.includes(b.view)) b.view = 'table';
+  return b;
+}
+/* width of the chart drawing: the page column, less the block's padding */
+function dtWidth() {
+  const pg = $('page'); if (!pg || !pg.clientWidth) return 640;
+  const cs = getComputedStyle(pg), w = pg.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  return Math.max(240, Math.min(760, w) - (innerWidth <= 520 ? 22 : 34));
+}
+const dtInfo = b => b.cols.map((c, j) => CH.colInfo(b.rows, j));
+function dtTotal(b, info, j) {
+  let s = 0, any = false; for (const r of b.rows) { const n = CH.numOf(r[j]); if (n != null) { s += n; any = true; } }
+  if (!any) return '';
+  const i = info[j], u = i.unit ? (/^[%‰°]/.test(i.unit) ? i.unit : ' ' + i.unit) : '';
+  return (s < 0 ? '−' : '') + (i.pre || '') + Math.abs(s).toLocaleString('en-US', { maximumFractionDigits: 2 }) + u;
+}
+function dtFoot(b, info) {
+  if (!b.opt.totals) return '';
+  return '<tfoot><tr>' + b.cols.map((c, j) => j === 0 && !info[0].numeric ? '<td>Total</td>' : info[j].numeric ? `<td class="num">${esc(dtTotal(b, info, j))}</td>` : '<td></td>').join('') + '<td class="rx"></td></tr></tfoot>';
+}
+function dtGrid(b, info) {
+  const q = (dtFilter[b.id] || '').trim().toLowerCase();
+  let h = '<div class="dtg"><table><thead><tr>' + b.cols.map((c, j) => `<th class="${info[j].numeric ? 'num' : ''}" data-c="${j}"><div class="cell" contenteditable="true" role="textbox" aria-label="Column ${j + 1} name" spellcheck="true">${esc(c.name)}</div><button class="cm" data-act="colmenu" aria-label="Column options" title="Sort, move, insert or delete">${svgCar}</button></th>`).join('') + '<th class="rx"></th></tr></thead><tbody>';
+  b.rows.forEach((r, i) => {
+    const hide = q && !r.join(' ').toLowerCase().includes(q);
+    h += `<tr data-r="${i}"${hide ? ' hidden' : ''}>` + r.map((c, j) => `<td class="${info[j].numeric ? 'num' : ''}"><div class="cell" contenteditable="true" role="textbox" spellcheck="false">${esc(c)}</div></td>`).join('') + `<td class="rx"><button data-act="rowdel" aria-label="Remove row ${i + 1}" title="Remove row">${svgX}</button></td></tr>`;
+  });
+  return h + '</tbody>' + dtFoot(b, info) + '</table></div>';
+}
+function dtHtml(b) {
+  dtShape(b);
+  const v = b.view, isT = v === 'table', grid = isT || b.opt.data || dtOpen.has(b.id), info = dtInfo(b);
+  const vw = CH.VIEWS.find(x => x[0] === v);
+  const flt = isT && b.rows.length > 8 ? `<input class="dtq" type="search" placeholder="Filter rows" aria-label="Filter rows" value="${esc(dtFilter[b.id] || '')}">` : '';
+  let h = `<section class="blk dt${isT ? ' tv' : ''}${dtEditing.has(b.id) ? ' editing' : ''}" data-id="${esc(b.id)}" contenteditable="false">
+    <div class="dth"><input class="dtt" value="${esc(b.title || '')}" placeholder="${isT ? 'Table' : 'Chart'} title" aria-label="Title">${flt}<div class="bx"><button class="vw" data-act="dtview" aria-haspopup="menu" aria-label="Show as: ${esc(vw[1])}" title="Show as table or chart">${vw[2]}<span>${esc(vw[1])}</span></button><button data-act="dtopt" aria-haspopup="menu" aria-label="Settings" title="Labels, columns, stacking, totals, CSV">${svgGear}</button><button data-act="up" aria-label="Move up"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button><button data-act="down" aria-label="Move down"><svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button><button data-act="del" aria-label="Remove ${isT ? 'table' : 'chart'}">${svgX}</button></div></div>`;
+  if (!isT) h += `<div class="dtc">${CH.render(b, dtWidth())}</div>`;
+  if (grid) h += dtGrid(b, info);
+  h += `<div class="dtf"><button class="ed" data-act="rowadd">+ Row</button><button class="ed" data-act="coladd">+ Column</button>${!isT && !b.opt.data ? `<button data-act="dtdata">${grid ? 'Hide data' : 'Show data'}</button>` : ''}</div></section>`;
+  return h;
+}
+/* while typing: redraw the chart, the number alignment and the totals, but never the cell being typed in */
+const dtQueued = new Map();
+function dtRefresh(blk, b) {
+  dtQueued.set(b.id, [blk, b]);
+  if (dtQueued.size > 1) return;
+  requestAnimationFrame(() => {
+    for (const [el, bb] of dtQueued.values()) {
+      if (!el.isConnected) continue;
+      const c = el.querySelector('.dtc'); if (c) c.innerHTML = CH.render(bb, dtWidth());
+      const info = dtInfo(bb);
+      for (const tr of el.querySelectorAll('.dtg thead tr, .dtg tbody tr')) [...tr.children].forEach((td, j) => { if (j < info.length) td.classList.toggle('num', info[j].numeric); });
+      const tf = el.querySelector('.dtg tfoot'); if (tf) tf.outerHTML = dtFoot(bb, info);
+    }
+    dtQueued.clear();
+  });
+}
+function dtCellEl(blk, r, c) { return r < 0 ? blk.querySelector(`.dtg thead th:nth-child(${c + 1}) .cell`) : blk.querySelector(`.dtg tr[data-r="${r}"] td:nth-child(${c + 1}) .cell`); }
+function dtFocus(blk, r, c) { const el = blk && dtCellEl(blk, r, c); if (el) { el.focus(); placeCaret(el, true); } return el; }
+function dtPos(cell) { const th = cell.closest('th'); return { r: th ? -1 : +cell.closest('tr').dataset.r, c: cell.parentElement.cellIndex }; }
+function dtRedraw(b, focus) {   // structural change: draw the block again and put the caret back
+  pageChanged();
+  const el = rerenderBlock(b);
+  if (el && focus) dtFocus(el, focus.r, focus.c);
+  return el;
+}
+function dtAddRow(b, at, c = 0) {
+  b.rows.splice(at, 0, b.cols.map(() => '')); dtEditing.add(b.id); if (b.view !== 'table') dtOpen.add(b.id);
+  const el = dtRedraw(b, { r: at, c }); if (el) { const cell = dtCellEl(el, at, c); if (cell) cell.scrollIntoView({ block: 'nearest' }); }
+}
+function dtAddCol(b, at) {
+  b.cols.splice(at, 0, newCol('')); for (const r of b.rows) r.splice(at, 0, '');
+  dtEditing.add(b.id); dtRedraw(b, { r: -1, c: at });
+}
+function dtFromGrid(grid, view = 'table') {
+  const w = Math.max(1, ...grid.map(r => r.length));
+  const pad = r => Array.from({ length: w }, (_, j) => String(r[j] ?? '').trim());
+  const head = grid.length > 1 ? pad(grid[0]) : pad([]);
+  return dtShape({ id: uid(), type: 'table', title: '', view, cols: head.map(n => newCol(n)), rows: (grid.length > 1 ? grid.slice(1) : grid).map(pad), opt: {} });
+}
+function addTable(view) {
+  const b = view === 'table'
+    ? { id: uid(), type: 'table', title: '', view, cols: [newCol(''), newCol(''), newCol('')], rows: [], opt: {} }
+    : { id: uid(), type: 'table', title: '', view, cols: [newCol('Item'), newCol('Value')], rows: [], opt: {} };
+  b.rows = [0, 1, 2].map(() => b.cols.map(() => ''));
+  dtEditing.add(b.id); if (view !== 'table') dtOpen.add(b.id);
+  const el = insertBlocks([b]);
+  if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); dtFocus(el, view === 'table' ? -1 : 0, 0); }
+}
+function dtSort(b, j, dir) {
+  const numeric = CH.colInfo(b.rows, j).numeric;
+  const key = r => { const s = String(r[j] ?? '').trim(); return s === '' ? null : numeric ? CH.numOf(s) : s; };
+  b.rows = b.rows.map((r, i) => [r, i]).sort((x, y) => {
+    const a = key(x[0]), z = key(y[0]);
+    if (a == null || z == null) return a == null && z == null ? x[1] - y[1] : a == null ? 1 : -1;   // empty cells stay last
+    const d = numeric && typeof a === 'number' && typeof z === 'number' ? a - z : String(a).localeCompare(String(z), undefined, { numeric: true, sensitivity: 'base' });
+    return d ? d * dir : x[1] - y[1];
+  }).map(x => x[0]);
+}
+function dtTranspose(b) {
+  const M = [b.cols.map(c => c.name), ...b.rows], w = M.length;
+  const T = b.cols.map((c, j) => M.map(r => r[j] ?? ''));
+  b.cols = T[0].map(n => newCol(n)); b.rows = T.slice(1).map(r => { const a = r.slice(0, w); while (a.length < w) a.push(''); return a; });
+  if (!b.rows.length) b.rows.push(b.cols.map(() => ''));
+  delete b.opt.x; delete b.opt.off;
+}
+function placeMenuAt(btn) {
+  if (!menuEl) return;
+  const r = btn.getBoundingClientRect(), below = innerHeight - r.bottom - 12, above = r.top - 12;
+  menuEl.style.maxHeight = '';
+  const mw = menuEl.offsetWidth, full = menuEl.scrollHeight;
+  const down = full <= below || below >= above, room = Math.max(160, down ? below : above);
+  if (full > room) menuEl.style.maxHeight = room + 'px';
+  const mh = menuEl.offsetHeight;
+  menuEl.style.left = Math.max(8, Math.min(r.right - mw, innerWidth - mw - 8)) + 'px';
+  menuEl.style.top = (down ? r.bottom + 4 : Math.max(8, r.top - mh - 4)) + 'px';
+}
+function popMenu(btn, html, onPick, wide) {
+  closeMenu();
+  menuEl = document.createElement('div'); menuEl.className = 'menu' + (wide ? ' wide' : ''); menuEl.setAttribute('role', 'menu');
+  menuEl.innerHTML = html; document.body.appendChild(menuEl); placeMenuAt(btn);
+  menuEl.addEventListener('click', e => { const m = e.target.closest('button'); if (m) onPick(m, e); });
+  const first = menuEl.querySelector('button[aria-checked=true], button'); if (first) first.focus({ preventScroll: true });
+}
+function dtViewMenu(btn, b) {
+  popMenu(btn, CH.VIEWS.map(([id, l, icon, d]) => `<button class="vi" role="menuitemradio" data-v="${id}" aria-checked="${b.view === id}">${icon}<span>${esc(l)}<small>${esc(d)}</small></span></button>`).join(''), m => {
+    closeMenu(); if (b.view === m.dataset.v) return;
+    const wasTable = b.view === 'table';
+    b.view = m.dataset.v;
+    if (wasTable && b.view !== 'table' && dtEditing.has(b.id)) dtOpen.add(b.id);
+    dtRedraw(b);
+  }, true);
+}
+function dtColMenu(btn, b, j) {
+  const n = b.cols.length, isX = (b.cols.findIndex(c => c.id === b.opt.x) < 0 ? 0 : b.cols.findIndex(c => c.id === b.opt.x)) === j;
+  const numeric = CH.colInfo(b.rows, j).numeric;
+  const items = [['asc', numeric ? 'Sort smallest first' : 'Sort A → Z'], ['desc', numeric ? 'Sort largest first' : 'Sort Z → A'], '-'];
+  if (!isX) items.push(['labels', 'Use for chart labels']);
+  items.push(['left', 'Insert column left'], ['right', 'Insert column right']);
+  if (j > 0) items.push(['mvl', 'Move left']); if (j < n - 1) items.push(['mvr', 'Move right']);
+  items.push('-', ['del', n > 1 ? 'Delete column' : 'Clear column']);
+  popMenu(btn, items.map(x => x === '-' ? '<hr>' : `<button role="menuitem" data-m="${x[0]}"${x[0] === 'del' ? ' class="red"' : ''}>${x[1]}</button>`).join(''), m => {
+    closeMenu(); const k = m.dataset.m; let focus = null;
+    if (k === 'asc' || k === 'desc') { dtSort(b, j, k === 'asc' ? 1 : -1); toast('Rows sorted', undoPage); }
+    else if (k === 'labels') b.opt.x = b.cols[j].id;
+    else if (k === 'left' || k === 'right') { dtAddCol(b, k === 'left' ? j : j + 1); return; }
+    else if (k === 'mvl' || k === 'mvr') { const t = k === 'mvl' ? j - 1 : j + 1; [b.cols[j], b.cols[t]] = [b.cols[t], b.cols[j]]; for (const r of b.rows) [r[j], r[t]] = [r[t], r[j]]; focus = { r: -1, c: t }; }
+    else if (k === 'del') {
+      if (n > 1) { const id = b.cols[j].id; b.cols.splice(j, 1); for (const r of b.rows) r.splice(j, 1); if (b.opt.x === id) delete b.opt.x; if (b.opt.off) b.opt.off = b.opt.off.filter(x => x !== id); toast('Column deleted', undoPage); }
+      else { b.cols[0].name = ''; for (const r of b.rows) r[0] = ''; }
+    }
+    dtRedraw(b, focus);
+  });
+}
+let csvInput = null;
+function dtImportCsv(b) {
+  if (!csvInput) { csvInput = document.createElement('input'); csvInput.type = 'file'; csvInput.accept = '.csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain'; csvInput.hidden = true; document.body.appendChild(csvInput); }
+  csvInput.onchange = async () => {
+    const f = csvInput.files[0]; csvInput.value = ''; if (!f) return;
+    if (f.size > 2e6) { toast('That file is too big for one table (2 MB at most)'); return; }
+    const grid = CH.parseDelimited(await f.text(), /\.tsv$/i.test(f.name) ? '\t' : null).slice(0, 2001);
+    const nb = dtFromGrid(grid, b.view); const live = findBlock(b.id); if (!live) return;
+    live.cols = nb.cols; live.rows = nb.rows; delete live.opt.x; delete live.opt.off;
+    if (!live.title) live.title = f.name.replace(/\.[^.]+$/, '');
+    dtRedraw(live); toast(`Imported ${nb.rows.length} row${nb.rows.length === 1 ? '' : 's'} from ${f.name}`, undoPage);
+  };
+  csvInput.click();
+}
+function dtDownloadCsv(b) {
+  const blob = new Blob(['﻿' + CH.toCSV(b)], { type: 'text/csv;charset=utf-8' }), url = URL.createObjectURL(blob), a = document.createElement('a');
+  a.href = url; a.download = ((b.title || 'table').replace(/[\\/:*?"<>|]/g, '_').trim() || 'table') + '.csv';
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+function dtOptMenu(btn, b) {
+  const draw = () => {
+    const m = CH.model(b), isT = b.view === 'table', xi = m.xi;
+    let h = `<div class="lbl">Labels from</div>` + b.cols.map((c, j) => `<button class="ck" role="menuitemradio" data-x="${esc(c.id)}" aria-checked="${j === xi}">${esc(c.name || 'Column ' + (j + 1))}</button>`).join('');
+    const nums = m.numeric;
+    if (nums.length) h += `<div class="lbl">Number columns to draw</div>` + nums.map(j => `<button class="ck" role="menuitemcheckbox" data-s="${esc(b.cols[j].id)}" aria-checked="${!(b.opt.off || []).includes(b.cols[j].id)}">${esc(b.cols[j].name || 'Column ' + (j + 1))}</button>`).join('');
+    else h += `<div class="lbl">No number columns yet: charts draw any column whose cells are numbers (1,200 · 3.5bn · 45% · $40 all count)</div>`;
+    h += '<hr>';
+    if (CH.STACKABLE[b.view]) h += `<button class="ck" role="menuitemcheckbox" data-o="stack" aria-checked="${!!b.opt.stack}">Stack the number columns</button>`;
+    if (!isT) h += `<button class="ck" role="menuitemcheckbox" data-o="data" aria-checked="${!!b.opt.data}">Always show the table under the chart</button>`;
+    h += `<button class="ck" role="menuitemcheckbox" data-o="totals" aria-checked="${!!b.opt.totals}">Totals row</button><hr>`;
+    h += `<button data-m="transpose">Swap rows and columns</button><button data-m="csv">Download as CSV</button><button data-m="import">Replace with a CSV file…</button>`;
+    return h;
+  };
+  popMenu(btn, draw(), m => {
+    const live = findBlock(b.id); if (!live) { closeMenu(); return; } b = live;
+    if (m.dataset.x) b.opt.x = m.dataset.x;
+    else if (m.dataset.s) { const off = new Set(b.opt.off || []); if (off.has(m.dataset.s)) off.delete(m.dataset.s); else off.add(m.dataset.s); b.opt.off = [...off]; if (!b.opt.off.length) delete b.opt.off; }
+    else if (m.dataset.o) { if (b.opt[m.dataset.o]) delete b.opt[m.dataset.o]; else b.opt[m.dataset.o] = true; }
+    else if (m.dataset.m === 'csv') { closeMenu(); dtDownloadCsv(b); return; }
+    else if (m.dataset.m === 'import') { closeMenu(); dtImportCsv(b); return; }
+    else if (m.dataset.m === 'transpose') { closeMenu(); dtTranspose(b); dtRedraw(b); toast('Rows and columns swapped', undoPage); return; }
+    dtRedraw(b);
+    // keep the menu open so several settings can be changed in a row
+    const top = menuEl.scrollTop; menuEl.innerHTML = draw(); menuEl.scrollTop = top;
+    const again = menuEl.querySelector(m.dataset.x ? `[data-x="${CSS.escape(m.dataset.x)}"]` : m.dataset.s ? `[data-s="${CSS.escape(m.dataset.s)}"]` : `[data-o="${m.dataset.o}"]`); if (again) again.focus({ preventScroll: true });
+  }, true);
+}
+/* clicks on a table block's buttons; returns true when handled */
+function dtAct(act, btn, blk, b) {
+  if (act === 'dtview') { dtViewMenu(btn, b); return true; }
+  if (act === 'dtopt') { dtOptMenu(btn, b); return true; }
+  if (act === 'dtdata') { if (dtOpen.has(b.id)) dtOpen.delete(b.id); else dtOpen.add(b.id); rerenderBlock(b); return true; }
+  if (act === 'rowadd') { dtAddRow(b, b.rows.length, 0); return true; }
+  if (act === 'coladd') { dtAddCol(b, b.cols.length); return true; }
+  if (act === 'colmenu') { dtColMenu(btn, b, +btn.closest('th').dataset.c); return true; }
+  if (act === 'rowdel') {
+    const r = +btn.closest('tr').dataset.r;
+    if (b.rows.length > 1) b.rows.splice(r, 1); else b.rows[0] = b.cols.map(() => '');
+    dtRedraw(b); toast('Row removed', undoPage); return true;
+  }
+  return false;
+}
+function dtInput(blk, t) {
+  const b = findBlock(blk.dataset.id); if (!b) return;
+  if (t.classList.contains('dtt')) { b.title = t.value; pageChanged(); return; }
+  if (t.classList.contains('dtq')) {
+    dtFilter[b.id] = t.value; const q = t.value.trim().toLowerCase();
+    for (const tr of blk.querySelectorAll('.dtg tbody tr')) tr.hidden = !!q && !(b.rows[+tr.dataset.r] || []).join(' ').toLowerCase().includes(q);
+    return;
+  }
+  if (!t.classList.contains('cell')) return;
+  const val = (t.innerText || '').replace(/ /g, ' ').replace(/\n+$/, '').replace(/\n/g, ' ');
+  if (!t.textContent && t.innerHTML) t.innerHTML = '';
+  const { r, c } = dtPos(t);
+  if (r < 0) { if (b.cols[c]) b.cols[c].name = val; } else if (b.rows[r] && c < b.cols.length) b.rows[r][c] = val;
+  pageChanged(); dtRefresh(blk, b);
+}
+function dtKey(e, t) {
+  const blk = t.closest('.dt'), b = blk && findBlock(blk.dataset.id); if (!b) return;
+  const { r, c } = dtPos(t), R = b.rows.length, W = b.cols.length;
+  if (e.key === 'Enter') { e.preventDefault(); if (e.shiftKey) { if (r > -1) dtFocus(blk, r - 1, c); return; } if (r + 1 >= R) dtAddRow(b, R, c); else dtFocus(blk, r + 1, c); }
+  else if (e.key === 'Tab') {
+    e.preventDefault(); let r2 = r, c2 = c + (e.shiftKey ? -1 : 1);
+    if (c2 >= W) { c2 = 0; r2++; } else if (c2 < 0) { c2 = W - 1; r2--; }
+    if (r2 < -1) return; if (r2 >= R) dtAddRow(b, R, 0); else dtFocus(blk, r2, c2);
+  }
+  else if (e.key === 'ArrowDown' && !e.shiftKey && !e.altKey) { if (r + 1 < R) { e.preventDefault(); dtFocus(blk, r + 1, c); } }
+  else if (e.key === 'ArrowUp' && !e.shiftKey && !e.altKey) { if (r > -1) { e.preventDefault(); dtFocus(blk, r - 1, c); } }
+  else if (e.key === 'Escape') t.blur();
+  else if ((e.ctrlKey || e.metaKey) && !e.altKey && /^[biu]$/i.test(e.key)) e.preventDefault();   // cells are plain text
+}
+/* pasting cells copied from a spreadsheet (or a web page table) fills the grid from the cell you're in, growing it as needed */
+function dtPaste(cell, cd) {
+  const blk = cell.closest('.dt'), b = findBlock(blk.dataset.id); if (!b) return;
+  const html = cd.getData('text/html'), txt = cd.getData('text/plain') || '';
+  let grid = null;
+  if (html && /<table/i.test(html)) { const ts = CH.tablesFromHtml(html); if (ts.length) grid = ts[0]; }
+  if (!grid && /[\t\n]/.test(txt.replace(/\s+$/, ''))) grid = CH.parseDelimited(txt, '\t');
+  if (!grid || (grid.length === 1 && grid[0].length === 1)) { document.execCommand('insertText', false, (grid ? grid[0][0] : txt).replace(/\s*\n\s*/g, ' ')); return; }
+  grid = grid.slice(0, 2000);
+  const { r: r0, c: c0 } = dtPos(cell), need = c0 + Math.max(...grid.map(x => x.length));
+  while (b.cols.length < need) { b.cols.push(newCol('')); for (const r of b.rows) r.push(''); }
+  grid.forEach((row, k) => {
+    const ri = r0 + k;
+    if (ri < 0) row.forEach((v, j) => { b.cols[c0 + j].name = v; });
+    else { while (b.rows.length <= ri) b.rows.push(b.cols.map(() => '')); row.forEach((v, j) => { b.rows[ri][c0 + j] = v; }); }
+  });
+  dtRedraw(b, { r: r0 + grid.length - 1, c: c0 });
+  toast(`Pasted ${grid.length} row${grid.length === 1 ? '' : 's'}`, undoPage);
+}
+/* pasting a table into ordinary text makes a table block, as long as the clipboard is mostly that table */
+function tablesFromClipboard(cd) {
+  const html = cd.getData('text/html'), txt = cd.getData('text/plain') || '';
+  if (html && /<table/i.test(html)) {
+    const t = document.createElement('template'); t.innerHTML = html.replace(/<!--[\s\S]*?-->/g, '');
+    for (const x of t.content.querySelectorAll('table, style, script, meta, title')) x.remove();
+    if ((t.content.textContent || '').replace(/\s+/g, '').length < 24) { const ts = CH.tablesFromHtml(html).filter(g => g.length > 1 || g[0].length > 1); if (ts.length) return ts.map(g => dtFromGrid(g.slice(0, 2001))); }
+    return null;
+  }
+  if (CH.looksLikeGrid(txt)) return [dtFromGrid(CH.parseDelimited(txt, '\t').slice(0, 2001))];
+  return null;
+}
+/* Markdown: ```table[:view,stacked,data,totals] Title, then | a | b | rows */
+function tableToMd(b) {
+  dtShape(b); const o = b.opt, info = dtInfo(b);
+  const flags = [b.view !== 'table' ? b.view : '', o.stack ? 'stacked' : '', o.data ? 'data' : '', o.totals ? 'totals' : ''].filter(Boolean);
+  const row = r => '| ' + r.map(c => String(c ?? '').replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' ').trim() || ' ').join(' | ') + ' |';
+  return '```table' + (flags.length ? ':' + flags.join(',') : '') + (b.title ? ' ' + b.title.replace(/\s*\n\s*/g, ' ') : '') + '\n'
+    + row(b.cols.map(c => c.name)) + '\n' + '| ' + info.map(i => i.numeric ? '---:' : '---').join(' | ') + ' |\n' + b.rows.map(row).join('\n') + '\n```';
+}
+const MD_SEP = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+function mdRow(l) { let s = l.trim(); if (s.startsWith('|')) s = s.slice(1); if (s.endsWith('|') && !s.endsWith('\\|')) s = s.slice(0, -1); return s.split(/(?<!\\)\|/).map(c => c.trim().replace(/\\\|/g, '|')); }
+function tableFromMd(lines, flagStr, title, base) {
+  const rowsT = lines.filter(l => l.trim() && !MD_SEP.test(l)).map(mdRow);
+  const head = rowsT.shift() || [''];
+  const w = Math.max(head.length, ...rowsT.map(r => r.length));
+  const cols = Array.from({ length: w }, (_, j) => ({ id: base && base.cols && base.cols[j] ? base.cols[j].id : uid(), name: head[j] || '' }));
+  const fl = String(flagStr || '').split(',').map(x => x.trim()).filter(Boolean);
+  const opt = { ...((base && base.opt) || {}) }; delete opt.stack; delete opt.data; delete opt.totals;
+  if (fl.includes('stacked')) opt.stack = true; if (fl.includes('data')) opt.data = true; if (fl.includes('totals')) opt.totals = true;
+  const ids = new Set(cols.map(c => c.id)); if (opt.x && !ids.has(opt.x)) delete opt.x; if (opt.off) { opt.off = opt.off.filter(x => ids.has(x)); if (!opt.off.length) delete opt.off; }
+  return dtShape({ id: base ? base.id : uid(), type: 'table', title: String(title || '').trim(), view: fl.find(f => CH.VIEW_IDS.includes(f)) || 'table', cols, rows: rowsT.map(r => Array.from({ length: w }, (_, j) => r[j] || '')), opt });
+}
+function dtCells(b) { return [b.title || '', ...(b.cols || []).map(c => (c && c.name) || ''), ...(b.rows || []).map(r => Array.isArray(r) ? r.join(' ') : '')].filter(Boolean).join(' '); }
+/* the editing controls (+ Row, column menus, row delete) show from the first tap into a cell until you tap elsewhere */
+function setDtEditing(el, on) { if (!el) return; el.classList.toggle('editing', on); if (on) dtEditing.add(el.dataset.id); else dtEditing.delete(el.dataset.id); }
+document.addEventListener('focusin', e => { const t = e.target; if (t.matches && t.matches('.dt .cell, .dt .dtt')) setDtEditing(t.closest('.dt'), true); });
+document.addEventListener('pointerdown', e => { if (e.target.closest && e.target.closest('.menu')) return; for (const el of document.querySelectorAll('.dt.editing')) if (!el.contains(e.target)) setDtEditing(el, false); }, true);
+let dtResizeT = 0, dtLastW = 0;
+addEventListener('resize', () => { clearTimeout(dtResizeT); dtResizeT = setTimeout(() => {
+  const w = dtWidth(); if (Math.abs(w - dtLastW) < 8) return; dtLastW = w;
+  for (const el of document.querySelectorAll('#page .dt .dtc')) { const b = findBlock(el.closest('.dt').dataset.id); if (b) el.innerHTML = CH.render(b, w); }
+}, 150); });
 /* Reads a timeline date and returns a sort key (year*10000 + month*100 + day). Undated or unreadable
    entries return Infinity and go to the end in their original order. Numbers with the year last are
    read day first, as in Vennsa (dd/mm/yyyy); if the middle number is over 12 it is read month first. */
@@ -868,13 +1276,14 @@ function pageToMd(p, skipImages) {
     }
     if (b.type === 'image') return skipImages ? '' : `![${(b.caption || '').replace(/[\[\]]/g, '')}](${b.asset ? 'asset:' + b.asset : b.local ? 'uploading:' + b.id : (b.src && !b.src.startsWith('data:') ? b.src : 'embedded:' + b.id)}${(+b.width || 100) < 100 ? ' "' + b.width + '%"' : ''})`;
     if (b.type === 'timeline') return '```timeline ' + mdCell(mdInline(b.titleH, b.title)) + '\n' + sortEvents(b.events || []).map(e => [e.date, mdInline(e.titleH, e.title), mdInline(e.noteH, e.note, true)].map(mdCell).join(' | ')).join('\n') + '\n```';
+    if (b.type === 'table') return tableToMd(JSON.parse(JSON.stringify(b)));
     return '';
   }).filter(Boolean).join('\n\n') + '\n';
 }
 function mdToBlocks(md, old) {
   const byKey = {}; for (const b of old) { if (b.type === 'image') byKey[b.asset ? 'asset:' + b.asset : b.local ? 'uploading:' + b.id : (b.src && !b.src.startsWith('data:') ? b.src : 'embedded:' + b.id)] = b; }
-  const oldTl = old.filter(b => b.type === 'timeline');
-  const out = []; let buf = [], tl = 0;
+  const oldTl = old.filter(b => b.type === 'timeline'), oldDt = old.filter(b => b.type === 'table');
+  const out = []; let buf = [], tl = 0, dtN = 0;
   const flush = () => {
     const text = buf.join('\n').trim(); buf = [];
     if (!text) return;
@@ -893,6 +1302,20 @@ function mdToBlocks(md, old) {
       const wd = im[3] ? Math.max(15, Math.min(100, +im[3])) : undefined;
       if (prev) { const nb = { ...prev, caption: im[1] }; if (wd) nb.width = wd; else delete nb.width; out.push(nb); }
       else if (/^(images\/|https:\/\/)/.test(im[2]) || im[2].startsWith('asset:')) out.push(im[2].startsWith('asset:') ? { id: uid(), type: 'image', asset: im[2].slice(6), caption: im[1] } : { id: uid(), type: 'image', src: im[2], caption: im[1] });
+      continue;
+    }
+    const tf = L.match(/^```table(?::([\w,-]*))?(?:[ \t]+(.*))?\s*$/);
+    if (tf) {
+      flush(); const body = [];
+      for (i++; i < lines.length && !/^```\s*$/.test(lines[i]); i++) body.push(lines[i]);
+      out.push(tableFromMd(body, tf[1], tf[2], oldDt[dtN++]));
+      continue;
+    }
+    /* a plain Markdown table (header row, then a |---| line) becomes a table block too */
+    if (L.includes('|') && (mdRow(L).length > 1 || L.trim().startsWith('|')) && MD_SEP.test(lines[i + 1] || '') && mdRow(L).length === mdRow(lines[i + 1]).length) {
+      flush(); const body = [L];
+      for (i++; i < lines.length && lines[i].includes('|') && lines[i].trim(); i++) body.push(lines[i]);
+      i--; out.push(tableFromMd(body, '', '', null));
       continue;
     }
     const fence = L.match(/^```timeline\s*(.*)$/);
@@ -950,7 +1373,7 @@ function renderEditor(focus) {
   $('tb').style.display = '';
   if (mode === 'md' && window.marked && turndown()) {
     const md = pageToMd(p);
-    pageEl.innerHTML = `<textarea class="ptitle" id="ptitle" rows="1" placeholder="Untitled" aria-label="Page title">${esc(it.title)}</textarea><p class="mdhint">Markdown: - list, - [ ] checklist, # heading, **bold**. Images are ![caption](…) lines; timelines are \`\`\`timeline blocks with date | event | notes per line.</p><textarea class="mdsrc" id="mdsrc" spellcheck="true" aria-label="Page as Markdown"></textarea>`;
+    pageEl.innerHTML = `<textarea class="ptitle" id="ptitle" rows="1" placeholder="Untitled" aria-label="Page title">${esc(it.title)}</textarea><p class="mdhint">Markdown: - list, - [ ] checklist, # heading, **bold**. Images are ![caption](…) lines; timelines are \`\`\`timeline blocks with date | event | notes per line; tables are | a | b | rows (in a \`\`\`table:pie block to draw a chart).</p><textarea class="mdsrc" id="mdsrc" spellcheck="true" aria-label="Page as Markdown"></textarea>`;
     const ta = $('mdsrc'); ta.value = md; ta.dataset.base = md; autosize(ta);
     sizeTitle(); crumb(); document.title = (it.title || 'Untitled') + ' · Scrapbook';
     if (focus === 'title') { const t = $('ptitle'); t.focus(); t.select(); }
@@ -984,14 +1407,15 @@ function timeAgo(t) {
 }
 function pageStats(id) {
   const p = getPage(id); const c = statsCache[id]; if (c && c.v === p.v && c.n === p.blocks.length) return c.s;
-  let text = '', imgs = 0, tl = 0, chk = 0, done = 0, thumb = null; const tmp = document.createElement('div');
+  let text = '', imgs = 0, tl = 0, chk = 0, done = 0, thumb = null, tables = 0, charts = 0; const tmp = document.createElement('div');
   for (const b of p.blocks || []) {
     if (b.type === 'text') { tmp.innerHTML = sanitize(b.html || ''); text += ' ' + tmp.textContent; chk += tmp.querySelectorAll('ul.check>li').length; done += tmp.querySelectorAll('ul.check>li.done').length; }
     else if (b.type === 'image') { imgs++; if (!thumb) thumb = imgSrc(b); }
+    else if (b.type === 'table') { if (b.view && b.view !== 'table') charts++; else tables++; text += ' ' + dtCells(b); }
     else if (b.type === 'timeline') { tl++; for (const e of b.events || []) { text += ' ' + (e.date || '') + ' ' + (e.title || '') + ' ' + (e.note || ''); for (const m of e.images || []) { imgs++; if (!thumb) thumb = imgSrc(m); } } }
   }
   text = text.replace(/\s+/g, ' ').trim();
-  const st = { text, words: text ? text.split(' ').length : 0, imgs, tl, chk, done, thumb: thumb && /^(\/_blob\/|images\/|data:image\/)/.test(thumb) ? thumb : null, v: p.v || 0 };
+  const st = { text, words: text ? text.split(' ').length : 0, imgs, tl, chk, done, tables, charts, thumb: thumb && /^(\/_blob\/|images\/|data:image\/)/.test(thumb) ? thumb : null, v: p.v || 0 };
   statsCache[id] = { v: p.v, n: p.blocks.length, s: st };
   return st;
 }
@@ -1025,7 +1449,7 @@ function renderOverview(i, focus) {
     ${n > 1 ? `<div class="ovbar"><label for="ovsort">Sort</label><select id="ovsort"><option value="order"${ovSort === 'order' ? ' selected' : ''}>Sidebar order</option><option value="recent"${ovSort === 'recent' ? ' selected' : ''}>Recently edited</option><option value="long"${ovSort === 'long' ? ' selected' : ''}>Longest</option><option value="az"${ovSort === 'az' ? ' selected' : ''}>A–Z</option></select></div>` : ''}
     <div class="cards">${kids.map(({ x, st }) => {
       const loading = !st.v && db && !fetched.has(BOOK + x.id);
-      const meta = [st.v ? 'Edited ' + timeAgo(st.v) : loading ? 'Loading…' : '', st.words ? st.words.toLocaleString() + ' words · ' + Math.max(1, Math.round(st.words / 230)) + ' min read' : loading ? '' : 'Empty', st.imgs ? st.imgs + ' image' + (st.imgs === 1 ? '' : 's') : '', st.chk ? '☑ ' + st.done + '/' + st.chk : '', st.tl ? 'Timeline' : ''].filter(Boolean);
+      const meta = [st.v ? 'Edited ' + timeAgo(st.v) : loading ? 'Loading…' : '', st.words ? st.words.toLocaleString() + ' words · ' + Math.max(1, Math.round(st.words / 230)) + ' min read' : loading ? '' : 'Empty', st.imgs ? st.imgs + ' image' + (st.imgs === 1 ? '' : 's') : '', st.chk ? '☑ ' + st.done + '/' + st.chk : '', st.tl ? 'Timeline' : '', st.charts ? (st.charts === 1 ? 'Chart' : st.charts + ' charts') : '', st.tables ? (st.tables === 1 ? 'Table' : st.tables + ' tables') : ''].filter(Boolean);
       return `<button class="card" data-open="${esc(x.id)}">${st.thumb ? `<div class="th"><img src="${esc(st.thumb)}" alt="" loading="lazy" decoding="async"></div>` : '<div class="nth"></div>'}
         <div class="cb"><h3>${esc(x.title || 'Untitled')}</h3>${st.text ? `<p>${esc(st.text.slice(0, 220))}</p>` : ''}<div class="mt">${meta.map(m => `<span>${esc(m)}</span>`).join('')}</div></div></button>`;
     }).join('')}<button class="card new" id="ovnew">+ New page in ${esc(sec.title || 'this section')}</button></div>`;
@@ -1271,6 +1695,7 @@ $('tb').addEventListener('click', e => {
   const cmd = b.dataset.cmd;
   if (cmd === 'image') { rememberCaret(); pickFiles(null); return; }
   if (cmd === 'timeline') { rememberCaret(); addTimeline(); return; }
+  if (cmd === 'table' || cmd === 'chart') { rememberCaret(); addTable(cmd === 'table' ? 'table' : 'bar'); return; }
   /* phones can move focus to the button when it is tapped: put the selection back where it was */
   const field = editField(document.activeElement) || restoreSel();
   if (!field) { toast('Select some words first, then tap ' + (b.getAttribute('aria-label') || 'the button').toLowerCase()); return; }
@@ -1346,6 +1771,7 @@ if (vv) { vv.addEventListener('resize', placeTb); vv.addEventListener('scroll', 
 
 /* ---------- editor events (delegated, one set for the whole page) ---------- */
 const pageEl = $('page');
+CH.attachTips(pageEl, id => (getPage(cur).blocks || []).find(b => b.id === id));
 pageEl.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'ptitle') { const it = items()[idx(cur)]; if (!it) return; it.title = t.value.replace(/\n/g, ' '); sizeTitle(); const r = $('nav').querySelector(`.row[data-id="${CSS.escape(cur)}"] .ttl`); if (r) r.textContent = it.title || 'Untitled'; document.title = (it.title || 'Untitled') + ' · Scrapbook'; treeChanged(600); undoTrack(cur); return; }
@@ -1356,6 +1782,7 @@ pageEl.addEventListener('input', e => {
     for (const li of blk.querySelectorAll('li.done')) if (!li.textContent.trim()) li.classList.remove('done');
     syncText(blk); return;
   }
+  if (blk.classList.contains('dt')) { dtInput(blk, t); return; }
   const b = findBlock(blk.dataset.id); if (!b) return;
   if (t.tagName === 'FIGCAPTION') { b.caption = t.textContent; pageChanged(); return; }
   if (b.type === 'timeline') {
@@ -1372,6 +1799,9 @@ pageEl.addEventListener('keydown', e => {
   if (statsOpen && (e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-go][role=button]')) { e.preventDefault(); e.target.click(); return; }
   if (e.target.classList && e.target.classList.contains('evimg') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); const im = e.target.querySelector('img'); if (im) lightbox(im.src); return; }
   const t = e.target;
+  if (t.classList && t.classList.contains('cell') && t.closest('.dt')) { dtKey(e, t); return; }
+  if (t.classList && t.classList.contains('dtt') && e.key === 'Enter') { e.preventDefault(); const blk = t.closest('.dt'); dtFocus(blk, blk.classList.contains('tv') || blk.querySelector('.dtg') ? -1 : 0, 0); return; }
+  if (t.classList && t.classList.contains('dtq') && e.key === 'Escape') { t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true })); return; }
   if (t.id === 'ptitle' && e.key === 'Enter') { e.preventDefault(); const f = pageEl.querySelector('.text, .mdsrc'); if (f) { f.focus(); if (f.isContentEditable) placeCaret(f, false); } return; }
   if (t.id === 'mdsrc' && e.key === 'Tab') { e.preventDefault(); document.execCommand('insertText', false, '  '); return; }
   if (t.classList && t.classList.contains('text')) {
@@ -1420,9 +1850,11 @@ pageEl.addEventListener('click', e => {
   const btn = t.closest && t.closest('button[data-act]'); if (!btn) return;
   const blk = blockOf(btn); const p = getPage(cur); const i = p.blocks.findIndex(b => b.id === blk.dataset.id); const b = p.blocks[i];
   const act = btn.dataset.act;
+  if (!b) return;
+  if (b.type === 'table' && dtAct(act, btn, blk, b)) return;
   if (act === 'del') {
     const removed = p.blocks.splice(i, 1)[0]; normalize(p); pageChanged(); renderEditor();
-    toast(removed.type === 'image' ? 'Image removed' : 'Timeline removed', undoPage);
+    toast(removed.type === 'image' ? 'Image removed' : removed.type === 'table' ? (removed.view === 'table' ? 'Table removed' : 'Chart removed') : 'Timeline removed', undoPage);
   } else if (act === 'up' || act === 'down') {
     const j = act === 'up' ? i - 1 : i + 1; if (j < 0 || j >= p.blocks.length) return;
     // hop over a neighbouring text block by splitting nothing: just swap positions
@@ -1477,6 +1909,12 @@ pageEl.addEventListener('paste', e => {
   const files = [...(e.clipboardData && e.clipboardData.files || [])].filter(f => f.type.startsWith('image/'));
   if (files.length && blk && blk.classList.contains('tl') && t.closest('.ev')) { e.preventDefault(); addEventImages(files, blk.dataset.id, t.closest('.ev').dataset.e); return; }
   if (files.length && (!blk || blk.classList.contains('text') || t.id === 'ptitle')) { e.preventDefault(); rememberCaret(); addImages(files); return; }
+  const cellEl = t.closest && t.closest('.dt .cell');
+  if (cellEl) { e.preventDefault(); dtPaste(cellEl, e.clipboardData); return; }
+  if (blk && blk.classList.contains('text') && e.clipboardData) {
+    const tbls = tablesFromClipboard(e.clipboardData);
+    if (tbls) { e.preventDefault(); rememberCaret(); const el = insertBlocks(tbls); if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); toast(tbls.length > 1 ? `Pasted ${tbls.length} tables` : 'Pasted as a table: switch it to a chart from the Table button', undoPage); return; }
+  }
   const rtEl = t.closest && t.closest('.rt');
   if (rtEl) {
     e.preventDefault(); const multi = rtEl.classList.contains('en'), html = e.clipboardData.getData('text/html');
@@ -1850,6 +2288,7 @@ function analyse(p) {
       for (const el of tmp.querySelectorAll('p,li,h2,h3,blockquote')) el.append('\n');
       const t = tmp.textContent; text += ' ' + t; lines.push(...t.split('\n'));
     } else if (b.type === 'image') imgs.push(imgSrc(b));
+    else if (b.type === 'table') { const t = dtCells(b); text += ' ' + t; lines.push(t); }
     else if (b.type === 'timeline') { tl++; for (const e of b.events || []) { events.push(e); const t = [e.date, e.title, e.note].filter(Boolean).join(' '); text += ' ' + t; lines.push(t); for (const m of e.images || []) imgs.push(imgSrc(m)); } }
   }
   const words = text.match(/[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'’\-]*/g) || [];

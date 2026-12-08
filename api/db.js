@@ -99,6 +99,7 @@ function words(d) {
   for (const b of d.blocks || []) {
     if (b.type === 'text') text += ' ' + (b.html || '');
     if (b.type === 'timeline') for (const e of b.events || []) text += ' ' + (e.title || '') + ' ' + (e.note || '');
+    if (b.type === 'table') { text += ' ' + (b.title || ''); for (const c of b.cols || []) text += ' ' + ((c && c.name) || ''); for (const r of b.rows || []) if (Array.isArray(r)) text += ' ' + r.join(' '); }
   }
   for (const it of d.items || []) text += ' ' + (it.title || '');
   const t = text.replace(/<[^>]+>/g, ' ').replace(/&[a-z#0-9]+;/gi, ' ').trim();

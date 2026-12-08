@@ -3,12 +3,13 @@
    ARSENAL (arsenal.js) on the globe and see their combat radius, ferry range, strike reach, missile rings, radar
    coverage, tanker-extended reach, and who can hit whom. Deployments are scenarios kept only in this browser;
    a scenario is shared by sending a link or a file, which adds a copy for whoever opens it.
-   Runs after the page's main script and uses its map, helpers and settings (map, O, saveO, setData, dest, circle…). */
+   Runs after core.js and registers itself as a panel tool; uses core's map, helpers and settings (map, O, saveO, setData,
+   dest, circle…) and its countries (lands.js): every country's capitals, ports and bases are bases here. */
 (()=>{
 const A=ARSENAL,W=A.weapons,PL=new Map(A.platforms.map(p=>[p.id,p])),CTY=new Map(A.countries.map(c=>[c.id,c]));
 const SIDES={blue:{n:'Blue',col:'#4da3ff'},red:{n:'Red',col:'#ff5a5a'},green:{n:'Green',col:'#5fd18b'},neutral:{n:'Neutral',col:'#d9c27a'}};
 const GROUP={icbm:'strat',bm:'bal',hgv:'bal',rkt:'bal',lacm:'cru',arm:'cru',glide:'cru',bomb:'cru',asm:'ash',sam:'ad',bmd:'ad',laser:'ad',aam:'aam',torp:'tor'};
-const KCOL={icbm:'#ff2e63',bm:'#ff5d73',hgv:'#ff7ae0',rkt:'#ff8fa3',lacm:'#ff9f45',arm:'#ffb86b',glide:'#e9c46a',bomb:'#d4a373',asm:'#4cc9f0',sam:'#80ed99',bmd:'#b8f2e6',laser:'#c7f9cc',aam:'#ffd166',torp:'#b197fc'};
+const KCOL=WEAPON_COL;
 const KLAB={icbm:'ICBM / SLBM',bm:'Ballistic missile',hgv:'Hypersonic missile',rkt:'Guided rocket',lacm:'Land-attack cruise missile',arm:'Anti-radiation missile',
   glide:'Glide bomb',bomb:'Gravity bomb',asm:'Anti-ship missile',sam:'Surface-to-air missile',bmd:'Missile-defence interceptor',laser:'Laser weapon',aam:'Air-to-air missile',torp:'Torpedo'};
 const RK=[['rad','Combat radius','#9fb0bc'],['fer','Ferry range','#9fb0bc'],['str','Strike reach','#ffb703'],['tnk','Tanker reach','#ffe066'],['wing','Carrier air wings','#9fb0bc'],
@@ -105,6 +106,33 @@ function commit(){DOC.v=Date.now();keepLocal()}
 /* someone typing in the unit card or dragging a marker keeps their view; it catches up when they stop */
 const typing=()=>{const a=document.activeElement;return !!a&&a.matches('input:not([type=checkbox]),textarea')&&!!a.closest('#fcard,#foName')};
 function show(){if(dragging||typing()){behind=true;return}behind=false;if(sel&&!byId(sel))sel=null;render()}
+const FO_HTML=`<p class="note" id="foSave" style="margin-top:0"></p>
+  <h3>Scenario</h3>
+  <select class="f" id="foScen" aria-label="Scenario"></select>
+  <input class="f" id="foName" aria-label="Scenario name" maxlength="60">
+  <div class="row" style="margin-top:6px"><button class="btn" id="foNew">New</button><button class="btn" id="foCopy">Copy</button><button class="btn" id="foDel">Delete</button><button class="btn" id="foShare" title="Copy a link that adds a copy of this scenario for whoever opens it">Share link</button></div>
+  <input class="f" id="foLink" readonly hidden aria-label="Share link"><p class="note warn" id="foLinkNote"></p>
+  <select class="f" id="foPreset" aria-label="Load a preset"></select>
+  <h3>Add a unit</h3>
+  <div class="ctys" id="foCty" role="group" aria-label="Country"></div>
+  <div class="seg" id="foTab"><button data-t="air">Aircraft</button><button data-t="tanker">Tankers</button><button data-t="sea">Ships</button><button data-t="sub">Subs</button><button data-t="land">Ground</button><button data-t="wpn">Missiles</button></div>
+  <input class="f" id="foQ" type="search" placeholder="Search this country’s kit…" aria-label="Search">
+  <ul class="lst" id="foCat"></ul>
+  <p class="note" id="foHint"></p>
+  <h3>Rings</h3>
+  <div class="seg" id="foMode"><button data-m="all">All units</button><button data-m="sel">Selected only</button><button data-m="none">None</button></div>
+  <div class="chips" id="foRings"></div>
+  <label class="ck" style="margin-top:6px"><input type="checkbox" id="foBases"> Show known bases</label>
+  <h3>Deployed <span id="foCount"></span></h3>
+  <ul class="lst" id="foDep"></ul>
+  <details><summary>Sides</summary><div id="foSides"></div><p class="note">Sides are set per scenario. Units on different sides (other than Neutral) are treated as hostile for the “can hit” checks.</p></details>
+  <details id="foBak"><summary>Files and backups</summary>
+    <div class="row" style="margin-top:6px"><button class="btn" id="foExport">Export all to a file</button><button class="btn" id="foImport">Import a file…</button><input type="file" id="foFile" accept=".json,application/json" hidden></div>
+    <p class="note">Scenarios live only in this browser, so clearing its site data deletes them: export a file now and then to keep a backup, or to share several at once. Importing adds the file’s scenarios as new ones; nothing already here is replaced.</p>
+  </details>
+  <p class="note">Aircraft rings are drawn from their base: combat radius (out and back), strike reach (radius plus their longest stand-off weapon) and, with a friendly tanker in range, reach after refuelling at the tanker’s orbit. Ships, subs and batteries show each weapon’s range. Real-world figures are open-source, unclassified approximations; “est.” marks estimates.</p>`;
+let foLive=false;
+tool({id:'fo',title:'Military forces',order:50,html:FO_HTML,toggled:on=>onToggle(on),draw:()=>{if(foLive)drawBases()}});
 document.addEventListener('focusout',()=>setTimeout(()=>{if(behind)show()},0));
 function saveNote(){const el=$('#foSave');if(!el)return;
   el.textContent=localOk?'Kept in this browser only: nobody else sees these scenarios unless you send them a share link or a file.'
@@ -125,20 +153,26 @@ function addLayers(){for(const k of ['fring','fline','fbase'])if(!map.getSource(
   map.addLayer({id:'fo-base-dot',type:'circle',source:'fbase',paint:{'circle-radius':['interpolate',['linear'],['zoom'],1,2.2,6,4.5],'circle-color':['get','col'],'circle-stroke-color':'#0b1118','circle-stroke-width':1.2,'circle-opacity':.85}});
   map.addLayer({id:'fo-base-lab',type:'symbol',source:'fbase',minzoom:4.2,layout:{'text-field':['get','n'],'text-font':FONT,'text-size':11,'text-anchor':'top','text-offset':[0,.6],'text-optional':true},paint:{'text-color':'#d7e0e6',...halo}});
   map.addLayer({id:'fo-lab',type:'symbol',source:'fring',filter:['==',['geometry-type'],'Point'],layout:{'text-field':['get','lab'],'text-font':FONT,'text-size':11.5},paint:{'text-color':['get','col'],'text-opacity':op,...halo}})}
-/* the page calls onOverlays after it re-adds its own layers (first load and every basemap change) */
-window.onOverlays=addLayers;if(ready)addLayers();
+/* core runs this after it re-adds its own layers (first load and every basemap change) */
+onOverlays(addLayers);
 map.on('click','fo-base-dot',e=>{if(arm)return;const f=e.features[0].properties;
   popup.setLngLat(e.lngLat).setHTML(`<b>${esc(f.n)}</b><br><small>${esc(f.cty)} · ${esc(f.k)} base</small>`).addTo(map)});
 map.on('mouseenter','fo-base-dot',()=>{if(!arm)map.getCanvas().style.cursor='pointer'});map.on('mouseleave','fo-base-dot',()=>{if(!arm)map.getCanvas().style.cursor=''});
 
 /* ---------- bases ---------- */
-function vennsaBases(){const out=[];if(G)for(const c of ST.cities||[])if(['base','port','capital'].includes(c.kind))out.push({n:c.name,p:geoOf(c.x,c.y),k:c.kind==='port'?'naval':c.kind==='base'?'military':'capital',c:['VNS']});
-  if(!out.length)out.push({n:'Kalon City',p:kalon(),k:'capital',c:['VNS']},{n:'Port Veridia',p:veridia(),k:'naval',c:['VNS']});return out}
-const allBases=()=>A.bases.concat(vennsaBases());
+/* every country's capitals, ports and bases (from its map editor); a country with none shows its capital */
+function landBases(){const out=[];for(const L of LANDS){const c=L.country||L.id.toUpperCase();let n=0;
+  for(const p of placesOf(L))if(['base','port','capital'].includes(p.kind)){out.push({n:p.name,p:p.p,k:p.kind==='port'?'naval':p.kind==='base'?'military':'capital',c:[c]});n++}
+  if(!n){const cap=capitalOf(L);out.push({n:cap.name,p:cap.p,k:'capital',c:[c]})}}return out}
+const allBases=()=>A.bases.concat(landBases());
 function drawBases(){if(!O.fo||!O.foBases){setData('fbase',EMPTY);return}
   setData('fbase',{type:'FeatureCollection',features:allBases().map(b=>({type:'Feature',properties:{n:b.n,k:b.k,cty:b.c.map(c=>CTY.get(c)?.n||c).join(', '),col:CTY.get(b.c[0])?.col||'#ccc'},geometry:{type:'Point',coordinates:ll(b.p)}}))})}
-function locate(w){if(Array.isArray(w))return w;if(typeof w==='string'){const b=allBases().find(b=>b.n===w);return b?b.p:kalon()}
-  let p;if(w.v==='veridia')p=veridia();else if(w.v==='port'||w.v==='base'){const L=G?(ST.cities||[]).filter(c=>c.kind===w.v):[];p=L.length?geoOf(L[(w.i||0)%L.length].x,L[(w.i||0)%L.length].y):[kalon(),veridia()][(w.i||0)%2]}else p=kalon();
+/* a preset unit's position: a base name, a point, or {v} relative to the unit's own country (lands.js):
+   v 'port' / 'base' = its i-th port or base, 'veridia' / 'island' = its outlying island, otherwise its capital; km/brg offset it */
+function locate(w,cty){if(Array.isArray(w))return w;const L=LANDS.find(L=>L.country===cty)||LANDS[0],cap=capitalOf(L).p;
+  const isle=()=>{const P=placesOf(L).filter(p=>p.region!=='main'&&p.kind!=='centre');return P.length?P[0].p:L.regionIds.filter(r=>r!=='main'&&hasRegion(L,r)).map(r=>[L.G[r].lon,L.G[r].lat])[0]||cap};
+  if(typeof w==='string'){const b=allBases().find(b=>b.n===w);return b?b.p:cap}
+  let p;if(w.v==='veridia'||w.v==='island')p=isle();else if(w.v==='port'||w.v==='base'){const P=placesOf(L).filter(p=>p.kind===w.v);p=P.length?P[(w.i||0)%P.length].p:[cap,isle()][(w.i||0)%2]}else p=cap;
   return w.km?dest(p,w.brg||0,w.km):p}
 
 /* ---------- markers ---------- */
@@ -364,7 +398,6 @@ function scenUI(){const s=scen();$('#foScen').innerHTML=DOC.scen.length?DOC.scen
   $('#foName').value=s?s.name:'Scenario 1';$('#foDel').disabled=!s}
 function render(){behind=false;const s=$('#s-fo');s.classList.toggle('on',O.fo);$('#t-fo').checked=O.fo;
   if(sel&&!byId(sel))sel=null;markers();rings();drawBases();card();scenUI();deployed();sides();catalogue();ringChips();hint();saveNote()}
-window.forcesRefresh=()=>{drawBases()};
 
 $('#foCty').innerHTML=A.countries.map(c=>`<button class="cty" data-c="${c.id}" title="${esc(c.n)}"><i style="background:${c.col}"></i>${esc(c.n)}</button>`).join('');
 $('#foCty').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;O.foCty=b.dataset.c;saveO();if(arm&&!plat(arm.t)?.c.includes(O.foCty)&&!arm.t.startsWith('w:'))setArm(null);else catalogue()});
@@ -388,12 +421,12 @@ $('#foDel').onclick=()=>{const s=scen();if(!s)return;const b=$('#foDel');
   toast(`Deleted “${s.name}”`,()=>{DOC.scen.splice(i,0,s);O.foScen=s.id;saveO();commit();render()})};
 $('#foPreset').innerHTML='<option value="">Load a preset as a new scenario…</option>'+A.presets.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('');
 $('#foPreset').onchange=e=>{const pr=A.presets.find(p=>p.id===e.target.value);e.target.value='';if(!pr)return;
-  const s={id:rid(),name:pr.name,sides:{},units:[]};for(const [t,c,where,n,lab] of pr.units){const P=plat(t);if(!P)continue;const p=locate(where),u={id:rid(),t,c,p:[p[0],p[1]],n:n||P.sq||1};
+  const s={id:rid(),name:pr.name,sides:{},units:[]};for(const [t,c,where,n,lab] of pr.units){const P=plat(t);if(!P)continue;const p=locate(where,c),u={id:rid(),t,c,p:[p[0],p[1]],n:n||P.sq||1};
     if(lab)u.lab=lab;if(typeof where==='string')u.at=where;if(P.cat==='tanker')u.o=dest(u.p,brgTo(u.p,[150,25]),Math.min(P.tk.r*.45,900));s.units.push(u)}
   DOC.scen.push(s);O.foScen=s.id;O.fo=true;if(s.units.length>20)O.foMode='sel';saveO();sel=null;commit();render();
   toast(`Loaded “${pr.name}”.${s.units.length>20?' Rings show for the unit you select (switch to All units under Rings).':''}${pr.note?' '+pr.note:''}`);
-  if(pr.id==='ven36')GO.vennsa();else map.flyTo({center:[138,28],zoom:2.6,duration:1400})};
-$('#t-fo').onchange=e=>{O.fo=e.target.checked;saveO();if(!O.fo){setArm(null);sel=null}render()};
+  const home=LANDS.find(L=>L.country&&s.units.filter(u=>u.c===L.country).length*2>=s.units.length);if(home)goLand(home.id);else map.flyTo({center:[138,28],zoom:2.6,duration:1400})};
+function onToggle(on){if(!on){setArm(null);sel=null}render()}
 
 /* ---------- sharing: links and files ---------- */
 /* add scenarios as new ones (fresh ids), never replacing anything; Undo takes them out again */
@@ -450,5 +483,5 @@ async function copyShared(){if(!hadOld||readLocal(COPIED))return;
     if(add.length){DOC.scen.push(...add);commit();render();toast(`Copied ${add.length} scenario${add.length>1?'s':''} from the old shared list into this browser`)}
     localStorage.setItem(COPIED,String(Date.now()))}catch(e){}}
 
-render();fromLink();copyShared();
+foLive=true;render();fromLink();copyShared();
 })();

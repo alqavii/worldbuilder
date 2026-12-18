@@ -1,0 +1,241 @@
+{
+ "blocks": [
+  {
+   "id": "mxscm4gy0mt04",
+   "type": "text",
+   "html": "<p><em>2026 Naval Architecture &amp; Doctrine</em></p>\n<hr>\n<h2>Strategic Mandate, Budget &amp; Demographic Constraints</h2>\n<p><strong><em>Naval Budget Allocation:</em></strong> ~$58.0–$64.0 Bln / year (45–50% of Zaraya's $128.7 Bln defense budget)</p>\n<p><strong><em>Active Sea-Going Billets:</em></strong> ~13,500–14,500 personnel (~24,000–28,000 total uniformed RZN personnel including shore staff, naval aviation squadrons, training, and rotation pools)</p>\n<p><strong><em>Primary Fleet Base &amp; Military Shipyards:</em></strong> Southern Bastion Province, Southern Island (<em>\"The Southern Twin\"</em>)</p>\n<hr>\n<p>With no land borders and no strategic nuclear triad (SSBNs or ICBMs) draining capital, the Sultanate of Zaraya concentrates nearly half of its defense expenditure into the Royal Zarayan Navy (RZN). Financially, this places the RZN ahead of the Royal Navy and French Navy combined.</p>\n<p>However, the RZN's force structure is dictated less by budget than by <strong>demographics and geography</strong>:</p>\n<ul>\n<li><strong>The Manpower Ceiling:</strong> With a population of 49.5 million, a 1.12 fertility rate, a 43.8 median age, and 3.4% unemployment in a high-wage financial and robotics economy, Zaraya cannot sustain a mass-conscript fleet. Every modern surface combatant is engineered around <em>Mogami</em>-class hyper-automation—consolidating bridges and Combat Information Centers (CICs) while pushing expendable <em>Narrows Robotics</em> unmanned systems into the forward threat ring.</li>\n<li><strong>The Damage-Control Trade-Off:</strong> Lean-manned hulls operate with thin damage-control margins; a 100-crew frigate cannot fight multi-deck fires for 48 hours after absorbing a supersonic missile hit. Doctrinally, the RZN accepts this vulnerability, mitigating it through automated fire suppression, remote bulkhead isolation, and a distributed unmanned forward screen designed to absorb the initial salvo.</li>\n</ul>\n<p><strong><em>Core Operational Missions:</em></strong></p>\n<ol>\n<li><strong>Home Bastion Security:</strong> Deny hostile submarines, mines, and cruise missiles access to the sheltered Central Graben, safeguarding offshore oil/LNG platforms, trans-oceanic fiber-optic cables, and the approaches to Samiya.</li>\n<li><strong>Blue-Water Deterrence:</strong> Overmatch rival Indian Ocean Carrier Battle Groups, track regional SSBNs, and survive saturation salvos of supersonic and hypersonic anti-ship missiles across the central Indian Ocean.</li>\n<li><strong>SLOC Sovereignty:</strong> Guarantee freedom of navigation along the Cape of Good Hope ↔ Malacca Strait and Persian Gulf ↔ Sunda Strait trade arteries without relying on foreign naval escorts.</li>\n</ol>\n<hr>\n<h2>2026 Order of Battle (ORBAT) &amp; Manpower Allocation</h2>\n<p>By pairing hyper-automated surface combatants with a unified all-SSN submarine pipeline, the RZN sustains a high-tonnage blue-water fleet on a remarkably compact personnel footprint:</p>"
+  },
+  {
+   "id": "mxscm4gy1uayb",
+   "type": "table",
+   "title": "2026 Order of Battle (ORBAT) & Manpower Allocation",
+   "view": "table",
+   "cols": [
+    {
+     "id": "mxscm4gy2t5l2",
+     "name": "Ship Class / Type"
+    },
+    {
+     "id": "mxscm4gy39jwy",
+     "name": "Active Hulls"
+    },
+    {
+     "id": "mxscm4gy4d0g0",
+     "name": "Displacement"
+    },
+    {
+     "id": "mxscm4gy5d184",
+     "name": "Est. Crew / Hull"
+    },
+    {
+     "id": "mxscm4gy6uac1",
+     "name": "Total Sea Billets"
+    },
+    {
+     "id": "mxscm4gy7t70p",
+     "name": "Core Role & Design Philosophy"
+    }
+   ],
+   "rows": [
+    [
+     "Fleet Carriers (CV / CVN)",
+     "2",
+     "62,000 t / 76,000 t",
+     "~2,050 / ~2,350*",
+     "~4,400",
+     "Staggered Generations: CV-1 (2004 Conventional Steam) + CV-2 (2026 LEU Nuclear)."
+    ],
+    [
+     "Heavy Air-Defense DDGs",
+     "8",
+     "~10,500 t",
+     "~200",
+     "~1,600",
+     "Carrier shield, BMD/anti-hypersonic, 96–112 VLS, Kharif dual-band GaN AESA."
+    ],
+    [
+     "ASW / Multirole FFGs",
+     "12",
+     "~6,500 t",
+     "~120†",
+     "~1,440",
+     "Hyper-automated IEP ASW workhorse & USV/UUV mothership (~100 core crew + ~20 air/unmanned det)."
+    ],
+    [
+     "Graben Corvettes (FSG)",
+     "8",
+     "~2,800 t",
+     "~60†",
+     "~480",
+     "High-speed Central Sea patrol, offshore rig defense, & autonomous MCM mothership (~50 core + MCM det)."
+    ],
+    [
+     "Nuclear Attack Subs (SSN)",
+     "8–10",
+     "~7,500 t",
+     "~95 (×2 crews‡)",
+     "~1,520–1,900",
+     "Indigenous LEU blue-water hunters, CSG escorts, & choke-point lurkers (Blue/Gold dual-crewed)."
+    ],
+    [
+     "Atoll Support LPDs",
+     "2",
+     "~20,000 t",
+     "~160",
+     "~320",
+     "Northern Atolls reinforcement, HADR, & auxiliary drone/helicopter decks."
+    ],
+    [
+     "Fleet Oilers (AOR)",
+     "6",
+     "~38,000 t",
+     "~75",
+     "~450",
+     "Automated commercial-standard bridge & UNREP rigs for 2,000+ nm endurance."
+    ],
+    [
+     "Unmanned Fleet (XLUUV/USV)",
+     "50+",
+     "Modular",
+     "0 embarked (~1,000 shore ops)",
+     "—",
+     "Narrows Robotics seabed cable/rig defense, forward ISR, mine warfare, & decoys."
+    ]
+   ],
+   "opt": {}
+  },
+  {
+   "id": "mxscm4gy8i3ug",
+   "type": "text",
+   "html": "<p><em>*Includes embarked Carrier Air Wing (plus drone wing on CV-2) and Flag Staff. †Includes embarked helicopter and unmanned-system mission detachments. ‡Dual-crewed (Blue/Gold) to maximize nuclear hull utilization on a compact 8–10 boat fleet. Core hull billets sum to ~10,210–10,590; adding ~800–1,000 embarked afloat-support, aviation, and Northern Atolls patrol detachments brings active sea-going billets to ~11,000–11,600.</em></p>\n<hr>\n<h2>The 80-Year Carrier Lineage &amp; The 2026 Two-Carrier Mandate</h2>\n<p>Operating 60,000-to-75,000-tonne CATOBAR aircraft carriers requires decades of unbroken institutional muscle memory. Anchored by its historic 1789 maritime nexus with the United Kingdom, Zaraya maintained a continuous <strong>One-Carrier Doctrine</strong> from 1948 until 2026—accepting 12-to-18-month carrier gaps during deep refits while land-based fighters held the central Indian Ocean.</p>\n<p><strong><em>Staggered-Generation Industrial Logic:</em></strong></p>\n<p>A nation of 49.5 million cannot efficiently construct two fleet carriers back-to-back without triggering a severe shipyard boom-and-bust cliff. Instead, the Southern Island Naval Dockyard operates on a <strong>15-to-18-year carrier drumbeat</strong> out of a single heavy graving dock. During the decade between carrier builds, the yard shifts its specialized workforce to heavy hull overhauls, LPD/AOR construction, and high-margin auxiliary marine engineering, preserving naval architectural talent without layoffs.</p>"
+  },
+  {
+   "id": "mxscm4gy9ujaj",
+   "type": "table",
+   "title": "80-Year Carrier Lineage",
+   "view": "table",
+   "cols": [
+    {
+     "id": "mxscm4gya3wzf",
+     "name": "Generation"
+    },
+    {
+     "id": "mxscm4gyb74p0",
+     "name": "Service Years"
+    },
+    {
+     "id": "mxscm4gycuxaf",
+     "name": "Hull / Origin"
+    },
+    {
+     "id": "mxscm4gydbxjx",
+     "name": "Propulsion & Deck"
+    },
+    {
+     "id": "mxscm4gyeb4pn",
+     "name": "Historical Role & Significance"
+    }
+   ],
+   "rows": [
+    [
+     "Gen 1",
+     "1948–1973",
+     "Ex-RN Colossus-class (~18,000 t)",
+     "Steam turbines; retrofitted angled deck & steam catapult (late 1950s)",
+     "Purchased surplus from Britain post-WWII; established Zaraya's Fleet Air Arm from scratch."
+    ],
+    [
+     "Gen 2",
+     "1973–2004",
+     "Modified CVA-01 Design (~55,000 t)",
+     "Steam turbines; 2× British BS-5 steam catapults",
+     "The East of Suez Pivot. When Britain cancelled CVA-01 in 1966, oil-rich Zaraya acquired the blueprints and built a refined version to fill the Indian Ocean vacuum."
+    ],
+    [
+     "Gen 3 (CV-1)",
+     "2004–~2040",
+     "Indigenous Steam CATOBAR (~62,000 t)",
+     "Automated high-pressure steam turbines; 2× indigenous steam cats",
+     "First 100% domestic hull. Modernized at mid-life (2021–2023) with Kharif GaN AESA, Sea Ceptor, and Monsoon-M."
+    ],
+    [
+     "Gen 4 (CV-2)",
+     "2026–Present",
+     "Next-Gen LEU Nuclear (CVN) (~76,000 t)",
+     "2× Indigenous LEU PWRs + Full IEP; 3× steam cats + EMCAT rail",
+     "The Two-Carrier Mandate. Commissioned in 2026 to guarantee permanent 24/7 carrier availability."
+    ]
+   ],
+   "opt": {}
+  },
+  {
+   "id": "mxscm4gyf576g",
+   "type": "text",
+   "html": "<p><strong><em>The 2026 Inflection Point:</em></strong></p>\n<p>Alarmed by expanding extra-regional Indian Ocean patrols and India's multi-carrier push in the mid-2010s, Parliament formally broke the One-Carrier Doctrine—authorizing <strong>CV-2</strong> early (keel laid ~2018) while funding a comprehensive <strong>2021–2023 Mid-Life Upgrade (MLU)</strong> for <strong>CV-1</strong> to extend its service life until <strong>CV-3</strong> arrives around 2040–2041. <strong>2026 marks the first year in Zarayan history that two active fleet carriers sail simultaneously with neither slated for retirement.</strong></p>\n<hr>\n<h2>Fleet Carrier Specifications: CV-1 (Legacy Conventional Steam)</h2>\n<p>Laid down in 1998 and commissioned in 2004 as a direct indigenous evolution of the 1973 <em>CVA-01</em> hull, CV-1 is the RZN's proven, manned-heavy workhorse.</p>\n<p><strong><em>Hull, Dimensions &amp; Propulsion:</em></strong></p>\n<ul>\n<li><strong>Displacement:</strong> 54,000 t standard | <strong>62,000 t full load</strong></li>\n<li><strong>Dimensions:</strong> <strong>278 m</strong> length × <strong>38 m</strong> waterline beam (<strong>70 m</strong> flight deck width) × <strong>10.5 m</strong> draught</li>\n<li><strong>Propulsion:</strong> 4× automated high-pressure marine boilers feeding 2× geared steam turbines; 2 shafts (~145,000 shp / 108 MW). Native steam eliminates the need for separate auxiliary catapult boilers.</li>\n<li><strong>Speed &amp; Range:</strong> <strong>29.5 knots</strong> max (28 knots in tropical waters) | <strong>8,500 nm</strong> at 18 knots</li>\n<li><strong>Complement:</strong> <strong>~2,050 total</strong> (~1,350 ship's company + ~700 air wing &amp; flag staff)</li>\n<li><strong>Protection:</strong> HY-100 steel armored flight deck, magazine splinter plating, and multi-bulkhead torpedo defense</li>\n</ul>\n<p><strong><em>Flight Deck &amp; Aviation Facilities:</em></strong></p>\n<ul>\n<li><strong>Catapults:</strong> 2× 82-meter <em>Al-Bahr</em> Indigenous Steam Catapults (1 bow, 1 waist/angled deck), evolved from British BS-5/<em>CVA-01</em> hardware (100% ITAR-free); rated for 35-tonne max launch weight.</li>\n<li><strong>Recovery:</strong> 8.5° angled flight deck (205 m strip) with 3 heavy hydraulic arrestor wires.</li>\n<li><strong>Elevators &amp; Hangar:</strong> 2× starboard deck-edge lifts (50-tonne capacity each); single hangar (165 m × 30 m × 7.2 m clear height, accommodating indoor AEW stowage).</li>\n<li><strong>Island:</strong> Single traditional starboard island housing bridge, FlyCo, and boiler exhaust uptakes.</li>\n</ul>\n<p><strong><em>Sensors, Combat Systems &amp; Self-Defense (Post-2023 MLU):</em></strong></p>\n<ul>\n<li><strong>Radars &amp; EW:</strong> <em>Kharif</em> S-band 3D volume search GaN AESA + fixed-face C/X-band multifunction AESA arrays; Combat Cloud datalink integration; sovereign ESM/ECM and towed torpedo decoys.</li>\n<li><strong>Air Defense:</strong> 32× Sea Ceptor (CAMM / CAMM-ER) in four 8-cell soft-launch sponson silos.</li>\n<li><strong>Close-In Defense:</strong> 4× 35mm programmable airburst CIWS + 4× 30mm remote weapon stations.</li>\n</ul>\n<p><strong><em>Embarked Air Wing (~46 Aircraft | Surge: ~52–54):</em></strong></p>\n<ul>\n<li>28× <em>Monsoon-M</em> (Single &amp; Two-Seat Multirole Fighters)</li>\n<li>4× <em>Monsoon-E</em> (Two-Seat Electronic Attack / SEAD)</li>\n<li>3× E-2D Hawkeye <em>(or heavy carrier AEW)</em></li>\n<li>8× AW101 Merlin / NH90 NFH (ASW &amp; Plane-Guard SAR)</li>\n<li>2× Heavy Helo / Tiltrotor (Carrier Onboard Delivery)</li>\n</ul>\n<p><strong><em>Operational Limitations:</em></strong></p>\n<ul>\n<li><strong>Two-Catapult Bottleneck:</strong> Because the waist catapult overlaps the angled landing strip, CV-1 cannot launch from the waist while recovering aircraft, capping peak output at ~80–90 sorties/day.</li>\n<li><strong>Electrical Margin:</strong> Legacy steam-turbine generators lack the spare megawatts and chilled-water cooling required for high-energy laser CIWS.</li>\n<li><strong>Crew Overhead:</strong> Four high-pressure boilers and legacy hydraulic systems require nearly as large a ship's company (~1,350) as the 23% larger nuclear CV-2 (~1,400), driving up per-sortie manpower overhead.</li>\n</ul>\n<hr>\n<h2>Fleet Carrier Specifications: CV-2 (Next-Gen LEU Nuclear)</h2>\n<p>Commissioned in 2026, CV-2 scales up Zaraya's indigenous <strong>Low-Enriched Uranium (LEU)</strong> submarine reactors into a 76,000-tonne, 100% ITAR-free flagship engineered for high-tempo manned–unmanned teaming.</p>\n<p><strong><em>Hull, Dimensions &amp; LEU Nuclear Propulsion:</em></strong></p>\n<ul>\n<li><strong>Displacement:</strong> 68,000 t standard | <strong>76,000 t full load</strong></li>\n<li><strong>Dimensions:</strong> <strong>305 m</strong> length × <strong>40 m</strong> waterline beam (<strong>84 m</strong> flight deck width) × <strong>11.5 m</strong> draught</li>\n<li><strong>Propulsion:</strong> 2× Indigenous LEU Pressurized Water Reactors (~220–240 MWth each, 5–7% civil-grade enrichment) feeding steam turbines + <strong>Full IEP</strong> turbo-generators (~90 MW electrical grid); 2 shafts.</li>\n<li><strong>Speed &amp; Endurance:</strong> <strong>27.5–28 knots</strong> max | Unlimited propulsion range | <strong>10-year reactor refueling interval</strong></li>\n<li><strong>Complement:</strong> <strong>~2,350 total</strong> (~1,400 ship's company—including multi-watch nuclear reactor crews—+ ~950 air/drone wing &amp; flag staff)</li>\n<li><strong>Internal Volume Advantage:</strong> Eliminating ship bunker fuel tanks yields <strong>+40% more aviation fuel (JP-5) and ordnance magazine capacity</strong> than CV-1.</li>\n</ul>\n<p><strong><em>Flight Deck &amp; Launch Architecture (100% ITAR-Free):</em></strong></p>\n<ul>\n<li><strong>Main Catapults:</strong> 3× 90-meter <em>Al-Bahr</em> Next-Gen Steam Catapults (2 bow, 1 waist), fed directly by native reactor steam; enables <strong>simultaneous launch and recovery</strong> (~110–120 sorties/day).</li>\n<li><strong>Heavy Drones on Steam:</strong> Ruggedized 10-to-18-tonne stealth Carrier-CCAs and tanker drones launch directly off the three main steam tracks.</li>\n<li><strong>Dedicated Light-Drone Rail:</strong> 1× compact EMCAT-derived electromagnetic launch rail on the forward starboard sponson to sling lightweight (200–1,000 kg) ISR, decoy, and loitering drones.</li>\n<li><strong>Recovery &amp; Deck Layout:</strong> 9° angled deck with 3 heavy hydraulic arrestor wires, 2× starboard deck-edge lifts (60-tonne capacity each), and a compact aft-positioned island with zero boiler exhaust uptakes.</li>\n</ul>\n<p><strong><em>Sensors, Combat Systems &amp; Self-Defense:</em></strong></p>\n<ul>\n<li><strong>Radars &amp; EW:</strong> Integrated composite mast housing fixed-face <em>Kharif</em> dual-band (S/X) GaN AESA radars, passive IRST dome, sovereign wideband ESM/ECM, and towed acoustic torpedo decoys.</li>\n<li><strong>Air Defense:</strong> 48× Sea Ceptor (CAMM / CAMM-ER) in six 8-cell soft-launch sponson silos.</li>\n<li><strong>Close-In Defense:</strong> 4× 35mm airburst CIWS + 4× 30mm remote mounts, with pre-wired power and chilled-water hardpoints for 2× 100–150 kW solid-state laser CIWS in the early 2030s.</li>\n</ul>\n<p><strong><em>Embarked Air Wing (~54 Full-Size Aircraft + 15–20 Rail UAVs | Surge: ~62):</em></strong></p>\n<ul>\n<li>24–26× <em>Monsoon-M</em> (Single &amp; Two-Seat; backseater serves as CCA Drone Mission Commander)</li>\n<li>4–5× <em>Monsoon-E</em> (Electronic Attack &amp; CCA datalink spectrum protection)</li>\n<li>12× Indigenous Heavy Carrier-CCAs (Steam-launched stealth spearhead)</li>\n<li>3× Indigenous Tanker Drones (Extends <em>Monsoon</em> combat radius by 300+ nm)</li>\n<li>3× E-2D Hawkeye <em>(or indigenous carrier AEW)</em></li>\n<li>6–8× AW101 Merlin / NH90 NFH (ASW &amp; SAR)</li>\n<li>2× Heavy Helo / Tiltrotor (COD)</li>\n</ul>\n<p><strong><em>Operational Trade-Offs:</em></strong></p>\n<ul>\n<li><strong>27.5-Knot Top Speed:</strong> Scaling submarine LEU reactors rather than funding bespoke 600+ MWth carrier reactors caps maximum speed at ~27.5–28 knots.</li>\n<li><strong>The 10-Year Refueling Tax:</strong> Civil-grade LEU cores require an <strong>18-month nuclear refueling overhaul every ~10 years</strong>—the primary operational rationale for keeping conventional CV-1 active alongside CV-2.</li>\n<li><strong>Port Access Constraints:</strong> Several neutral Indian Ocean and ASEAN ports restrict nuclear-powered warships, tying CV-2 heavily to Southern Island homeports and its 6 automated AORs.</li>\n</ul>\n<hr>\n<h2>Nuclear Propulsion &amp; The All-SSN Subsurface Doctrine</h2>\n<p><strong><em>Navigating the 1958 US–UK MDA Firewall:</em></strong></p>\n<p>Under the 1958 US–UK Mutual Defence Agreement (MDA), British Rolls-Royce naval reactors and their weapons-grade Highly Enriched Uranium (HEU) fuel are legally tied to US nuclear propulsion technology, barring London from transferring them to third nations without Washington's formal authorization.</p>\n<p>To keep Zaraya's subsurface fleet 100% immune to foreign vetoes:</p>\n<ul>\n<li><strong>Indigenous LEU Naval Reactors:</strong> Leveraging its domestic civil nuclear power base (4–6 baseload reactors), Zaraya developed an indigenous <strong>Low-Enriched Uranium (LEU)</strong> compact PWR family (5–7% enrichment, utilizing non-ITAR commercial engineering consultancy from France's TechnicAtome).</li>\n<li><strong>Unified All-SSN Fleet (8–10 Boats):</strong> Rather than splitting its small volunteer submariner pool and shore maintenance infrastructure across two incompatible propulsion pipelines (SSNs + conventional AIP SSKs), the RZN fields a <strong>Blue/Gold dual-crewed all-SSN force</strong> for high-tempo Carrier Strike Group escort and long-range patrols off rival naval bases. Shallow-water Central Graben ambush, offshore rig security, and mine-laying are delegated to <em>Narrows Robotics</em> <strong>XLUUVs</strong> tied directly into the <strong>Abyssal Observatory</strong> seabed sonar net.</li>\n</ul>\n<hr>\n<h2>Sovereign Missile &amp; Strike Architecture (100% ITAR-Free)</h2>\n<p>The RZN pairs a proven UK–Zaraya soft-launch point-defense baseline with sovereign <em>Kharif</em> GaN-seeker indigenous missile families:</p>"
+  },
+  {
+   "id": "mxscm4gyguuta",
+   "type": "table",
+   "title": "Sovereign Missile & Strike Architecture (100% ITAR-Free)",
+   "view": "table",
+   "cols": [
+    {
+     "id": "mxscm4gyhog6t",
+     "name": "Tier / Role"
+    },
+    {
+     "id": "mxscm4gyiecw9",
+     "name": "System"
+    },
+    {
+     "id": "mxscm4gyj946b",
+     "name": "Profile / Capability"
+    },
+    {
+     "id": "mxscm4gykgoqf",
+     "name": "Deployment"
+    }
+   ],
+   "rows": [
+    [
+     "Inner / Local Air Defense",
+     "Sea Ceptor (CAMM / CAMM-ER) (UK–Zaraya Co-Dev)",
+     ">25 km / >45 km; Mach 3, active RF seeker, soft vertical launch",
+     "Quad-packed in DDG/FFG VLS; standalone sponson silos on CV-1, CV-2, Corvettes, LPDs, & AORs."
+    ],
+    [
+     "Medium-Range Area Defense",
+     "Indigenous Medium SAM",
+     ">100 km; Kharif GaN active seeker",
+     "Primary fleet air-defense workhorse on FFGs and DDGs."
+    ],
+    [
+     "Heavy Area Defense & BMD",
+     "Indigenous Heavy SAM (Aster 30 Block 1NT tier)",
+     "150–250+ km; endo-atmospheric BMD & anti-hypersonic",
+     "Exclusive to the 8 Heavy Air-Defense DDGs."
+    ],
+    [
+     "Anti-Ship & Land Attack",
+     "Indigenous Dual-Track Strike",
+     "Track A: Subsonic stealth sea-skimmer | Track B: Supersonic ramjet (Mach 3–4+)",
+     "Balances mass-salvo stealth survivability with high-speed time-critical strike against supersonic rival salvos."
+    ],
+    [
+     "Anti-Submarine (ASW)",
+     "Indigenous VLS ASW Rocket",
+     "30–50+ km stand-off lightweight homing torpedo delivery",
+     "Fired from FFG/DDG VLS cells onto contacts cued by towed sonar or the Abyssal Observatory."
+    ]
+   ],
+   "opt": {}
+  },
+  {
+   "id": "mxscm4gylytmx",
+   "type": "text",
+   "html": "<hr>\n<h2>Admiralty Procurement &amp; Engineering Reviews (Archived Concepts)</h2>\n<p>Between 2010 and 2018, the Naval Staff and Parliamentary Defense Committee evaluated—and formally rejected—four alternative fleet architectures:</p>\n<ul>\n<li><strong>Indigenous Full-Scale EMALS / Converteam Acquisition (Rejected 2011):</strong> A proposal for <em>Al-Bahr Heavy Industries</em> to acquire French power-conversion firm Converteam to build an indigenous electromagnetic catapult was shelved after legal reviews confirmed both Paris and Washington (CFIUS) would block the buyout due to Converteam's <em>Zumwalt</em>-class contracts. Developing a bespoke full-scale EMALS from scratch for 1–2 hulls was projected at $6B–$9B over 15 years and rejected in favor of reactor-fed steam catapults plus a compact EMCAT drone rail.</li>\n<li><strong>Gas-Turbine IEP + Steam Catapults (Rejected 2016):</strong> Installing dedicated high-pressure auxiliary boilers and freshwater distillation plants on a gas-turbine IEP carrier solely to drive catapults consumed excessive internal volume and maintenance manpower. Transitioning CV-2 to LEU nuclear propulsion resolved both native steam generation and electrical grid capacity simultaneously.</li>\n<li><strong>100,000-Tonne Supercarriers (Rejected 2015):</strong> Developing bespoke 600+ MWth reactors for 1–2 hulls was deemed fiscally indefensible, and crewing a ~4,600-person hull would have cannibalized the RZN's escort and submarine billets. A 76,000-tonne (~2,350-crew, roughly half a supercarrier) envelope was established as the demographic ceiling.</li>\n<li><strong>Hi-Lo SSN + SSK Submarine Mix (Rejected 2014):</strong> Operating both nuclear and conventional AIP submarine fleets simultaneously was found to destroy economies of scale and split Zaraya's volunteer submariner pipeline in half, cementing the unified All-SSN + XLUUV doctrine.</li>\n</ul>"
+  }
+ ],
+ "v": 1797560808660,
+ "by": "mxb1njdpe7qsm"
+}

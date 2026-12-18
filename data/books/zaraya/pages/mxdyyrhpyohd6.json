@@ -1,0 +1,11 @@
+{
+ "blocks": [
+  {
+   "id": "mxdyyruofgwee",
+   "type": "text",
+   "html": "<h2>Royal Zarayan Health Service — $253.5B</h2>\n<ul>\n<li><p><strong>Architecture:</strong> Beveridge model (UK NHS / Nordic style). Hospitals and clinics are state-owned; doctors and nurses are salaried public employees. Emergency, trauma, oncology, maternity, and inpatient surgeries are <strong>100% free at the point of use</strong>.</p></li>\n<li><p><strong>Co-pays:</strong> Small flat fees to prevent casual overuse (capped at <strong>~$350/year per person</strong>; waived for children, pensioners, and council-housing residents): ~$15 GP visit, ~$30 specialist, ~$12 flat prescription fee (generic-first), 50% subsidized adult dental/vision (100% free for under-18s).</p></li>\n<li><p><strong>The bottleneck &amp; release valve:</strong> Strict public budgeting causes <strong>4-to-9-month waitlists for non-urgent elective surgeries</strong> and routine specialists. Roughly <strong>18% of the population</strong> (Capital Island bankers, executives, expats) buys parallel private health insurance, creating political friction when private clinics poach senior RZHS consultants for evening/weekend shifts.</p></li>\n</ul>"
+  }
+ ],
+ "v": 1796690216832,
+ "by": "claude-dossier"
+}

@@ -1,0 +1,11 @@
+{
+ "blocks": [
+  {
+   "id": "mxs8v8coq1o51",
+   "type": "text",
+   "html": "<ul>\n<li><strong>Naval Budget Share:</strong> ~$58.0–$64.0 Bln / year (45–50% of the $128.7 Bln defense budget) concentrated into the Royal Zarayan Navy.</li>\n<li><strong>85%–90% Naval Indigenization (100% ITAR-Free Fleet Architecture):</strong><ul>\n<li><em>100% Indigenous:</em> All warship hulls &amp; HY-100/titanium metallurgy (built exclusively at Southern Island military shipyards); <em>Al-Bahr</em> indigenous steam catapults (evolved from British BS-5/<em>CVA-01</em> hardware) &amp; compact EMCAT drone launch rail; indigenous <strong>Low-Enriched Uranium (LEU)</strong> compact naval PWR reactors (5–7% civil-grade enrichment, with non-ITAR commercial consultancy from France's TechnicAtome); <em>Kharif</em> GaN AESA radars, EW, and seabed/towed sonar; sovereign CMS &amp; datalinks; VLS cells, sovereign <em>Kharif</em>-seeker SAM/anti-ship/ASW missiles, torpedoes, and mines; <em>Narrows Robotics</em> USVs/UUVs/XLUUVs.</li>\n<li><em>UK Co-Development:</em> Aero-derivative naval gas turbines (Rolls-Royce + <em>Kharif</em> blades); <strong>Sea Ceptor (CAMM / CAMM-ER)</strong> point-defense missiles; land-based GCAP/Tempest. <em>(UK Rolls-Royce HEU submarine reactors are barred from third-party transfer by the 1958 US–UK MDA, driving Zaraya's sovereign LEU reactor program.)</em></li>\n<li><em>Realism Walls:</em> Fixed-wing carrier AWACS (E-2D Hawkeye pragmatic buy or co-dev); full-scale EMALS ($6B–$9B rejected in 2011) and bespoke 600+ MWth supercarrier reactors (rejected in 2015).</li>\n</ul>\n</li>\n</ul>\n"
+  }
+ ],
+ "v": 1797560070511,
+ "by": "emcat-rename"
+}

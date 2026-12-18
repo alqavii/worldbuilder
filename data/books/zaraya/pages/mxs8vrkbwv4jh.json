@@ -1,0 +1,55 @@
+{
+ "blocks": [
+  {
+   "id": "mxs8v8cehh8ny",
+   "type": "timeline",
+   "title": "Timeline",
+   "titleH": "<em><strong>Timeline</strong></em>",
+   "events": [
+    {
+     "id": "mxs8v8cegd6g3",
+     "date": "c. 1342",
+     "title": "Founding of the Sultanate",
+     "note": "Bengali and Arab maritime merchants consolidate trade settlements along the sheltered Narrows into an independent Indian Ocean Sultanate."
+    },
+    {
+     "id": "mxs8v8cexj3me",
+     "date": "1789",
+     "title": "Anglo-Zarayan Treaty",
+     "note": "Following successful Zarayan naval defense against European raids, Great Britain signs a treaty of amity and navigation recognizing Zaraya as an equal maritime partner."
+    },
+    {
+     "id": "mxs8v8ceumsaa",
+     "date": "1884",
+     "title": "The Constitutional Charter",
+     "note": "Amid the Suez Canal shipping boom, maritime guilds and shipowners negotiate a peaceful transition to a Secular Constitutional Sultanate."
+    },
+    {
+     "id": "mxs8v8ceq1g1f",
+     "date": "1939–1945",
+     "title": "World War II Neutrality",
+     "note": "Zaraya maintains strict official armed neutrality, deterring Japanese raids and emerging with its ports, drydocks, and banks intact."
+    },
+    {
+     "id": "mxs8v8ceuaxgs",
+     "date": "1947–1948",
+     "title": "Northern Atolls Transfer",
+     "note": "Britain transfers sovereignty of strategic Indian Ocean islands between Zaraya and India to the Sultanate; India contests the transfer."
+    },
+    {
+     "id": "mxs8v8cerwqdw",
+     "date": "1976",
+     "title": "Zaraya Sovereign Future Fund",
+     "note": "Established to ring-fence Central Graben offshore hydrocarbon windfalls from the 1973 and 1979 Oil Crises."
+    }
+   ]
+  },
+  {
+   "id": "mxs8v8cemvypg",
+   "type": "text",
+   "html": ""
+  }
+ ],
+ "v": 1797553399115,
+ "by": "claude-dossier"
+}

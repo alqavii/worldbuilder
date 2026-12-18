@@ -93,7 +93,7 @@
   {
    "id": "b18",
    "type": "text",
-   "html": "<p><strong>AGM-500 Hellstrike (2030-Present)</strong></p>\n<ul>\n<li>Indigenous standoff radar and IR guided tactical missile installed on rotary and fixed Wing military aircraft</li>\n<li>Boasts a maximum range of 65nmi</li>\n</ul>"
+   "html": "<p><strong>AGM-500 Hellstrike (2030-Present)</strong></p>\n<ul>\n<li>Indigenous standoff radar and IR guided tactical missile installed on rotary and fixed Wing military aircraft</li>\n<li>Boasts a maximum range of 65nmi for jet launched envelopes and 13.5 nmi for helicopter launches.</li>\n</ul>"
   },
   {
    "id": "b19",
@@ -103,7 +103,7 @@
   {
    "id": "b20",
    "type": "text",
-   "html": "<p><strong>(AN)B-33 Keystone (2033-Present)</strong></p>\n<ul>\n<li>Vennsas first dial a yield thermonuclear gravity bomb developed after the fall of Taiwan</li>\n<li>Dynamic nuclear yield ranging from 10kt-150kt</li>\n<li>Capable of being fitted into stealth weapons bays</li>\n</ul>\n<hr>\n<p><strong>Surface to Air Munitions:</strong></p>"
+   "html": "<p><strong>(AN)B-33 Keystone (2033-Present) (ignore)</strong></p>\n<ul>\n<li>Vennsas first dial a yield thermonuclear gravity bomb developed after the fall of Taiwan</li>\n<li>Dynamic nuclear yield ranging from 10kt-150kt</li>\n<li>Capable of being fitted into stealth weapons bays</li>\n</ul>\n<hr>\n<p><strong>Surface to Air Munitions:</strong></p>"
   },
   {
    "id": "b21",
@@ -143,7 +143,7 @@
   {
    "id": "b28",
    "type": "text",
-   "html": "<p><strong>TBMN-50 Tartarus (2036 Service Entry)</strong></p>\n<ul>\n<li>Originally derived from the UGM-28 program, The TBMN is Vennsas first optionally nuclear armed Ballistic missile</li>\n<li>MaRV entry vehicle installed</li>\n<li>IOC fell behind schedule as the first ballistic missile silos were being constructed</li>\n<li>Boasts a maximum range of over 1,900nmi</li>\n</ul>\n<hr>\n<p><strong>Maritime Strike Munitions:</strong></p>"
+   "html": "<p><strong>TBMN-50 Tartarus (2036 Service Entry) (ignore)</strong></p>\n<ul>\n<li>Originally derived from the UGM-28 program, The TBMN is Vennsas first optionally nuclear armed Ballistic missile</li>\n<li>MaRV entry vehicle installed</li>\n<li>IOC fell behind schedule as the first ballistic missile silos were being constructed</li>\n<li>Boasts a maximum range of over 1,900nmi</li>\n</ul>\n<hr>\n<p><strong>Maritime Strike Munitions:</strong></p>"
   },
   {
    "id": "b29",
@@ -174,7 +174,7 @@
   {
    "id": "mxciwtegygok1",
    "type": "text",
-   "html": "<ul></ul><p><b>HGM-29 Great White (2027-Present)</b></p><ul><li>First Indigenous Hypersonic Missile originally developed for Anti-Ship roles</li><li>Two stage solid rocket booster</li><li>Glide vehicle capable of reaching mach 8.4</li><li>Capable of being launched from 8x8 Mobile TELs</li><li>Active AESA radar seeker installed</li><li>Boasts an initial maximum range of 540 nmi</li><li>(2033-) BLK II missiles have an increased range of 1,100 nmi</li></ul>"
+   "html": "<ul></ul><p><b>HGM-29 Great White (2027-Present)</b></p><ul><li>First Indigenous Hypersonic Missile originally developed for Anti-Ship roles</li><li>Two stage solid rocket booster</li><li>Glide vehicle capable of reaching mach 8.4, with terminal deceleration capabilities to clear plasma attenuation</li><li>Capable of being launched from 8x8 Mobile TELs</li><li>Active AESA radar seeker installed</li><li>Boasts an initial maximum range of 540 nmi</li><li>(2033-) BLK II missiles have an increased range of 1,100 nmi</li></ul>"
   },
   {
    "id": "b33",
@@ -214,7 +214,7 @@
   {
    "id": "b40",
    "type": "text",
-   "html": "<p><strong>UGM-28 Retribution (2028-Present)</strong></p>\n<ul>\n<li>Originally nicknamed &quot;Moray&quot; during development, the UGM-28 was renamed to the retribution following the fall of Taiwan</li>\n<li>The Retribution was originally made as a sub launched conventional missile, but was later adopted as vennsas first optionally nuclear armed cruise missile</li>\n<li>Indigenous turbofan engine and satellite link suite installed</li>\n<li>Maximum range of over 1,100nmi</li>\n<li>Post 2033 Block missiles have optional nuclear warhead capabilities</li>\n</ul>\n<hr>\n<p><strong>Anti Submarine Warfare Munitions:</strong></p>"
+   "html": "<p><strong>UGM-28 Retribution (2028-Present)</strong></p>\n<ul>\n<li>Originally nicknamed \"Moray\" during development, the UGM-28 was renamed to the retribution following the fall of Taiwan</li>\n<li>The Retribution was originally made as a sub launched conventional missile, but was later adopted as vennsas first optionally nuclear armed cruise missile (ignore)</li>\n<li>Indigenous turbofan engine and satellite link suite installed</li>\n<li>Maximum range of over 1,100nmi</li>\n<li>Post 2033 Block missiles have optional nuclear warhead capabilities (ignore)</li>\n</ul>\n<hr>\n<p><strong>Anti Submarine Warfare Munitions:</strong></p>"
   },
   {
    "id": "b41",
@@ -554,7 +554,7 @@
   {
    "id": "b108",
    "type": "text",
-   "html": "<p><em><strong>CH-17B Gryphon (2003-Present)</strong></em></p>\n<ul>\n<li>Unmodified Hips had been operated since 1992</li>\n<li>The Baseline model for Utility and Transport CH-17&#39;s</li>\n<li>Shares less than 50% commonality with the Mi-17, with common parts being locally procured</li>\n<li>Replaced original Russian engines with twin Vennsan ZT-550 Engines</li>\n<li>Original drivetrain and rotary blades replaced</li>\n<li>&quot;Orion&quot; Glass Cockpit and Avionics suite installed</li>\n<li>(2026-) Rear ramp widened and floor reinforced to accommodate the JLTV</li>\n<li>(2023-) Digital Fly By Wire flight control system replaces hydraulic linkages</li>\n</ul>\n<hr>\n<p><strong>Naval Ships:</strong></p>\n<p>Aircraft Carrier:</p>"
+   "html": "<p><em><strong>CH-17B Gryphon (2003-Present)</strong></em></p>\n<ul>\n<li>Unmodified Hips had been operated since 1992</li>\n<li>The Baseline model for Utility and Transport CH-17's</li>\n<li>Shares less than 50% commonality with the Mi-17, with common parts being locally procured</li>\n<li>Replaced original Russian engines with twin Vennsan ZT-550 Engines</li>\n<li>Original drivetrain and rotary blades replaced</li>\n<li>\"Orion\" Glass Cockpit and Avionics suite installed</li>\n<li>(2026-) Rear ramp widened and floor reinforced to accommodate ultralight vehicles</li>\n<li>(2023-) Digital Fly By Wire flight control system replaces hydraulic linkages</li>\n</ul>\n<hr>\n<p><strong>Naval Ships:</strong></p>\n<p>Aircraft Carrier:</p>"
   },
   {
    "id": "b109",
@@ -564,17 +564,7 @@
   {
    "id": "b110",
    "type": "text",
-   "html": "<p><em><strong>VS “Pacifica” Aircraft Carrier (2011-Present)</strong></em></p>\n<p><em><strong>(Non-nuclear powered Charles De Gaulle Sub-class)</strong></em><br>Displacement: 42,500 Tons<br>Length: 857 ft 11 in (261.5 m)<br>Beam: 211 ft 2 in (64.36 m)<br>Aircraft: 40</p>\n<ul>\n<li>First generation design limitations and the cost of further modernization led to its scheduled retirement in late 2035</li>\n<li>Her sister ship, the VS Resolute, was built without these design limitations</li>\n</ul>"
-  },
-  {
-   "id": "b111",
-   "type": "image",
-   "src": "images/4cb5c96fbead.webp"
-  },
-  {
-   "id": "b112",
-   "type": "text",
-   "html": "<p><em><strong>VS &quot;Horizon&quot; Supercarrier (2035-Present)</strong></em></p>\n<p>Displacement: 80,000 Tons</p>\n<p>Length: 316 m (1,036 ft 9 in)</p>\n<p>Beam: 73 m (239 ft 6 in)</p>\n<p>Aircraft: 60+</p>\n<hr>\n<p>Helicopter Carriers:</p>"
+   "html": "<p><em><strong>VS “Pacifica” Aircraft Carrier (2011-Present)</strong></em></p>\n<p><em><strong>(Non-nuclear powered Charles De Gaulle Sub-class)</strong></em><br>Displacement: 48,500 Tons<br>Length: 880 ft 10 in (268.5 m)<br>Beam: 211 ft 2 in (64.36 m)<br>Aircraft: 40</p>\n<ul>\n<li>First generation design limitations and the cost of further modernization led to its scheduled retirement in late 2035</li>\n<li>Her sister ship, the VS Resolute, was built without these design limitations</li></ul>\n<hr>\n<p>Helicopter Carriers:</p>"
   },
   {
    "id": "b113",
@@ -684,7 +674,7 @@
   {
    "id": "b134",
    "type": "text",
-   "html": "<p><em><strong>&quot;Kalon&quot; Class Nuclear Attack Submarine (2012-Present)</strong></em></p>\n<p>***(<strong>Suffren class inspired)</strong>*</p>\n<p>Displacement: 4,765 Tons<br>Length: 99.5 m (326 ft 5 in)<br>Beam: 8.8 m (28 ft 10 in)<br>Draft: 7.3 m (23 ft 11 in)</p>"
+   "html": "<p><em><strong>\"Kalon\" Class Nuclear Attack Submarine (2021-Present)</strong></em></p>\n<p>*(<strong>Suffren class inspired)</strong>*</p><ul><li>While design elements were heavily shared, and Vennsa built them with French oversight, the Kalon class subs would not use the French K15 naval reactor, U.S. style highly enriched uranium, or the Suffren combat systems. Instead, Vennsa utilized its massive nuclear base to build its own naval reactor using low enriched uranium. This process started in 2013, and would not finish until 2019, as it experienced many delays and setbacks.</li></ul>\n<p>Displacement: 4,765 Tons<br>Length: 99.5 m (326 ft 5 in)<br>Beam: 8.8 m (28 ft 10 in)<br>Draft: 7.3 m (23 ft 11 in)</p>"
   },
   {
    "id": "b135",
@@ -694,7 +684,7 @@
   {
    "id": "b136",
    "type": "text",
-   "html": "<p><em><strong>\"Sovereign\" Class Attack Submarine (2021-Present)</strong></em></p>\n<p><em><strong>(Dosan Ahn Changho Sub-Class)</strong></em></p>\n<p>Displacement: 3,600 tons</p>\n<p>Length: 89.3 m (292 ft 11 in)</p>\n<p>Beam: 9.6 m (31 ft 5 in)</p>\n<p>Draft: 7.7 m (25 ft 3 in)</p>\n<hr>\n<p><strong>Ground Vehicles:</strong></p>\n<p>Tanks:</p>"
+   "html": "<p><em><strong>\"Sovereign\" Class Attack Submarine (2020-Present)</strong></em></p>\n<p><em><strong>(Dosan Ahn Changho Sub-Class)</strong></em></p><ul><li>Built tandem to Korean subs as a replacement for the slowly retiring type-209s.</li></ul>\n<p>Displacement: 3,358 tons</p>\n<p>Length: 83.5 m (273 ft 11 in)</p>\n<p>Beam: 9.6 m (31 ft 5 in)</p>\n<p>Draft: 7.7 m (25 ft 3 in)</p>\n<hr>\n<p><strong>Ground Vehicles:</strong></p>\n<p>Tanks:</p>"
   },
   {
    "id": "b137",
@@ -704,7 +694,7 @@
   {
    "id": "b138",
    "type": "text",
-   "html": "<p><em><strong>T-1 &quot;Sentinel&quot; Main Battle Tank (2000-2027)</strong></em></p>\n<ul>\n<li>Laser Range Finder and FCS Produced In Collaboration With SAGEM</li>\n<li>First Generation Night Vision Sensors</li>\n<li>Vennsan licensed Ceramic/Composite Blocks Installed</li>\n<li>Hull Made Locally Through multiple Vennsan Defense Firms</li>\n<li>First Generation T-1&#39;s Installed With Licensed 105 mm Main Gun</li>\n</ul>"
+   "html": "<p><em><strong>T-1 \"Sentinel\" Main Battle Tank (2000-2027)</strong></em></p><ul><li>Replaced the better leopard 2's for a cheaper and easily built design meant for the Vennsan army and export market</li><li>Laser Range Finder and FCS Produced In Collaboration With SAGEM</li>\n<li>First Generation Thermal Sensors</li>\n<li>Vennsan licensed Ceramic/Composite Blocks Installed</li>\n<li>Hull Made Locally Through multiple Vennsan Defense Firms</li>\n<li>First Generation T-1's Installed With Licensed 105 mm Main Gun</li>\n</ul>"
   },
   {
    "id": "b139",
@@ -714,7 +704,7 @@
   {
    "id": "b140",
    "type": "text",
-   "html": "<p><em><strong>T-1A2 &quot;Sentinel&quot; Main Battle Tank (2016-Present)</strong></em></p>\n<ul>\n<li>Laser Range Finder and FCS Produced In Collaboration With SAGEM</li>\n<li>Second Generation Night Vision Sensors</li>\n<li>Vennsan licensed Ceramic/Composite Blocks Installed</li>\n<li>Hull Made Locally Through multiple Vennsan Defense Firms</li>\n<li>Upgraded Rheinmetall 120mm Gun installed</li>\n</ul>"
+   "html": "<p><em><strong>T-1A2 \"Sentinel\" Main Battle Tank (2016-Present)</strong></em></p>\n<ul>\n<li>Laser Range Finder and FCS Produced In Collaboration With SAGEM</li>\n<li>Second Generation Thermal Vision Sensors</li>\n<li>Vennsan licensed Ceramic/Composite Blocks Installed</li>\n<li>Hull Made Locally Through multiple Vennsan Defense Firms</li>\n<li>Upgraded Rheinmetall 120mm Gun installed</li>\n</ul>"
   },
   {
    "id": "b141",
@@ -724,7 +714,7 @@
   {
    "id": "b142",
    "type": "text",
-   "html": "<p><em><strong>T-1A3 &quot;Sentinel&quot; Main Battle Tank (2032-Present)</strong></em></p>\n<ul>\n<li>Laser Range Finder and FCS Produced In Collaboration With SAGEM</li>\n<li>Second Generation Night Vision Sensors</li>\n<li>Vennsan licensed Ceramic/Composite Blocks Installed</li>\n<li>Hull Made Locally Through multiple Vennsan Defense Firms</li>\n<li>Unmanned turret installed with an armored crew capsule in the hull</li>\n<li>Main gun upgraded with an autoloader</li>\n<li>Iron Curtain Active Protection System flush mounted onto the turret armor</li>\n<li>Hybrid electric drive mode capability for Silent Watch operations and lower thermal signatures</li>\n</ul>\n<hr>\n<p>AFV&#39;s:</p>"
+   "html": "<p><em><strong>T-1A3 \"Sentinel\" Main Battle Tank (2032-Present)</strong></em></p>\n<ul>\n<li>Laser Range Finder and FCS Produced In Collaboration With SAGEM</li>\n<li>Third Generation Thermal Vision Sensors</li>\n<li>Vennsan licensed Ceramic/Composite Blocks Installed</li>\n<li>Hull Made Locally Through multiple Vennsan Defense Firms</li>\n<li>Unmanned turret installed with an armored crew capsule in the hull</li>\n<li>Main gun upgraded with an autoloader</li>\n<li>Iron Curtain Active Protection System flush mounted onto the turret armor</li>\n<li>Hybrid electric drive mode capability for Silent Watch operations and lower thermal signatures</li>\n</ul>\n<hr>\n<p>AFV's:</p>"
   },
   {
    "id": "b143",
@@ -757,6 +747,6 @@
    "html": "<p><strong>HELWS-1 Shield (2030-Present)</strong></p>\n<ul>\n<li>First Vennsan counter UAV laser weapon system</li>\n<li>Indigenous 100kw fiber laser installed</li>\n<li>EO/IR tracking and beam director turret installed</li>\n<li>Mounted on mobile containerized platforms and heavy 8x8 tactical trucks</li>\n</ul>\n<hr>"
   }
  ],
- "v": 1796603356338,
+ "v": 1797455026825,
  "by": "mxb2e1d0qonsi"
 }

@@ -1,0 +1,11 @@
+{
+ "blocks": [
+  {
+   "id": "mxs8v8cor8y20",
+   "type": "text",
+   "html": "<p>Zaraya <strong>never buys the US F-35</strong> (avoiding ITAR/software kill-switches) and skips the $10B–$15B cost of navalizing Tempest:</p>\n<ul>\n<li><strong>Inner Ring (Home Bastion &amp; Northern Atolls):</strong> ~60–72 land-based <strong>GCAP / Tempest</strong> 6th-gen fighters (~2035) operating from hardened NW Mainland and Southern Island bases alongside land-based CCAs and Saab GlobalEye AWACS.</li>\n<li><strong>Outer Ring (Over-the-Horizon Power Projection):</strong> Two staggered-generation CATOBAR fleet carriers—<strong>CV-1</strong> (62,000 t conventional steam, 2004) and <strong>CV-2</strong> (76,000 t LEU nuclear, 2026)—operating:<ul>\n<li><strong>Monsoon-M (4.9th-Gen):</strong> 100% indigenous, salt-proof workhorse (~180–200 total fleet across land/sea) with <em>Kharif</em> GaN AESA radar, GCAP Combat Cloud datalinks, and a <strong>two-seat variant</strong> with a dedicated backseat Drone Mission Commander.</li>\n<li><strong>Monsoon-E (Growler Equivalent):</strong> Dedicated two-seat carrier electronic attack variant (~90% commonality with <em>Monsoon-M</em>), carrying wingtip emitter-locators, 2–3 <em>Kharif</em> GaN AESA jamming pods, and anti-radiation missiles.</li>\n<li><strong>Indigenous Carrier-CCAs (100+ drones, ~$25M–$35M each):</strong> Catapult-launched stealth combat drones (<em>Narrows Robotics</em>) pushing 1,000+ nm ahead of the carrier for forward ISR, jamming, and internal-bay strike. <em>(Triggers domestic/UN debates over lethal autonomous AI when datalinks are jammed.)</em></li>\n</ul>\n</li>\n</ul>\n"
+  }
+ ],
+ "v": 1797559667746,
+ "by": "rzn-2026-sync"
+}

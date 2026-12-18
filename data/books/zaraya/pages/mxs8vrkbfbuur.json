@@ -1,0 +1,11 @@
+{
+ "blocks": [
+  {
+   "id": "mxs8v8codpahd",
+   "type": "text",
+   "html": "<h3>CV-1 (Legacy Conventional Steam | 62,000 t — ~46 Aircraft | Surge: ~52–54)</h3>\n<ul>\n<li><strong>28× <em>Monsoon-M</em></strong> (Single &amp; Two-Seat Multirole Fighters)</li>\n<li><strong>4× <em>Monsoon-E</em></strong> (Two-Seat Electronic Attack / SEAD)</li>\n<li><strong>3× E-2D Hawkeye</strong> <em>(or heavy carrier AEW)</em></li>\n<li><strong>8× AW101 Merlin / NH90 NFH</strong> (ASW &amp; Plane-Guard SAR)</li>\n<li><strong>2× Heavy Helo / Tiltrotor</strong> (Carrier Onboard Delivery)</li>\n</ul>\n<h3>CV-2 (Next-Gen LEU Nuclear | 76,000 t — ~54 Full-Size Aircraft + 15–20 Rail UAVs | Surge: ~62)</h3>\n<ul>\n<li><strong>24–26× <em>Monsoon-M</em></strong> (Single &amp; Two-Seat; backseater serves as CCA Drone Mission Commander)</li>\n<li><strong>4–5× <em>Monsoon-E</em></strong> (Electronic Attack &amp; CCA datalink spectrum protection)</li>\n<li><strong>12× Indigenous Heavy Carrier-CCAs</strong> (Steam-launched stealth spearhead)</li>\n<li><strong>3× Indigenous Tanker Drones</strong> (Extends <em>Monsoon</em> combat radius by 300+ nm)</li>\n<li><strong>3× E-2D Hawkeye</strong> <em>(or indigenous carrier AEW)</em></li>\n<li><strong>6–8× AW101 Merlin / NH90 NFH</strong> (ASW &amp; SAR)</li>\n<li><strong>2× Heavy Helo / Tiltrotor</strong> (COD)</li>\n<li><strong>15–20× Lightweight Rail UAVs</strong> (200–1,000 kg ISR, decoy, and loitering drones via starboard EMCAT launch rail)</li>\n</ul>\n"
+  }
+ ],
+ "v": 1797560070511,
+ "by": "emcat-rename"
+}

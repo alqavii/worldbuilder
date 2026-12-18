@@ -14,23 +14,16 @@
    "collapsed": false
   },
   {
-   "id": "p003",
-   "title": "The Vennsan Constitution",
-   "depth": 1,
-   "collapsed": false
-  },
-  {
-   "id": "p004",
-   "title": "Vennsan States and Providences",
-   "depth": 1,
-   "collapsed": false
-  },
-  {
    "id": "p008",
    "title": "Decade Snapshots",
    "depth": 0,
    "collapsed": true,
    "section": true
+  },
+  {
+   "id": "mxfk9jnar05ta",
+   "title": "Vennsa – 1960: New Beginnings",
+   "depth": 1
   },
   {
    "id": "p00c",
@@ -94,22 +87,9 @@
    "collapsed": false
   },
   {
-   "id": "p019",
-   "title": "Major Vennsan Cities",
-   "depth": 1,
-   "collapsed": false
-  },
-  {
-   "id": "p016",
-   "title": "Top Vennsan Attractions, Landmarks & Tourism",
-   "depth": 1,
-   "collapsed": false
-  },
-  {
-   "id": "p012",
-   "title": "Wildlife & Ecology",
-   "depth": 1,
-   "collapsed": false
+   "id": "mxflkyr3xwhqx",
+   "title": "Population Drivers & Immigration History",
+   "depth": 1
   },
   {
    "id": "p014",
@@ -136,6 +116,89 @@
    "collapsed": false
   },
   {
+   "id": "mxkskjjm9evs2",
+   "title": "Geography and Infrastructure",
+   "depth": 0,
+   "section": true,
+   "collapsed": true
+  },
+  {
+   "id": "p004",
+   "title": "Vennsan Provinces",
+   "depth": 1,
+   "collapsed": false
+  },
+  {
+   "id": "p019",
+   "title": "Major Vennsan Cities",
+   "depth": 1,
+   "collapsed": false
+  },
+  {
+   "id": "p016",
+   "title": "Top Vennsan Attractions, Landmarks & Tourism",
+   "depth": 1,
+   "collapsed": false
+  },
+  {
+   "id": "mxksotq09etl9",
+   "title": "National Transport and Logistics",
+   "depth": 1
+  },
+  {
+   "id": "p012",
+   "title": "Wildlife & Ecology",
+   "depth": 1,
+   "collapsed": false
+  },
+  {
+   "id": "mxksmvjh5ucbr",
+   "title": "Vennsan Climate",
+   "depth": 1
+  },
+  {
+   "id": "p00g",
+   "title": "Economy and Industry",
+   "depth": 0,
+   "collapsed": true,
+   "section": true
+  },
+  {
+   "id": "p00l",
+   "title": "Vennsan Economy",
+   "depth": 1,
+   "collapsed": false
+  },
+  {
+   "id": "p00h",
+   "title": "Major Corporations",
+   "depth": 1,
+   "collapsed": false
+  },
+  {
+   "id": "p00k",
+   "title": "The Vennsan Economic Miracle 1972-2000",
+   "depth": 1,
+   "collapsed": false
+  },
+  {
+   "id": "p00i",
+   "title": "World Crisis Management",
+   "depth": 1,
+   "collapsed": false
+  },
+  {
+   "id": "p00j",
+   "title": "Vennsan Consumer Products",
+   "depth": 1,
+   "collapsed": false
+  },
+  {
+   "id": "mxf712bejx0x9",
+   "title": "Vennsan Power generation & Electricity",
+   "depth": 1
+  },
+  {
    "id": "p005",
    "title": "Governance and Politics",
    "depth": 0,
@@ -149,47 +212,26 @@
    "collapsed": false
   },
   {
+   "id": "p003",
+   "title": "The Constitution of the Republic of Vennsa",
+   "depth": 1,
+   "collapsed": false
+  },
+  {
    "id": "p006",
    "title": "Vennsan Parliament",
    "depth": 1,
    "collapsed": false
   },
   {
-   "id": "p00g",
-   "title": "Economy and Industry",
-   "depth": 0,
-   "collapsed": true,
-   "section": true
+   "id": "mxfuafz7qo14p",
+   "title": "Domestic Policy & Welfare",
+   "depth": 1
   },
   {
-   "id": "p00l",
-   "title": "Economic Sectors",
-   "depth": 1,
-   "collapsed": false
-  },
-  {
-   "id": "p00h",
-   "title": "Major Corporations",
-   "depth": 1,
-   "collapsed": false
-  },
-  {
-   "id": "p00i",
-   "title": "World Crisis Management",
-   "depth": 1,
-   "collapsed": false
-  },
-  {
-   "id": "p00k",
-   "title": "The Vennsan Economic Miracle 1972-2000",
-   "depth": 1,
-   "collapsed": false
-  },
-  {
-   "id": "p00j",
-   "title": "Vennsan Consumer Products",
-   "depth": 1,
-   "collapsed": false
+   "id": "mxfuirb0rw5ga",
+   "title": "Civics & Judiciary",
+   "depth": 1
   },
   {
    "id": "p00m",
@@ -209,6 +251,11 @@
    "title": "The Global Strategic Partnership Accord (GSPA)",
    "depth": 1,
    "collapsed": false
+  },
+  {
+   "id": "mxfuriw7jcm4k",
+   "title": "Trade Profile",
+   "depth": 1
   },
   {
    "id": "p00p",
@@ -254,6 +301,6 @@
    "collapsed": false
   }
  ],
- "v": 1796601340563,
+ "v": 1797480903605,
  "by": "mxb2e1d0qonsi"
 }

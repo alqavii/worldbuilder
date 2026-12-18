@@ -1,0 +1,11 @@
+{
+ "blocks": [
+  {
+   "id": "mxs8v8coydbz7",
+   "type": "text",
+   "html": "<ul>\n<li><strong>Civilian Oversight:</strong> The Sultan (Ceremonial Commander-in-Chief) → Prime Minister &amp; Minister of Defense → Parliament.</li>\n<li><strong>Royal Zarayan Navy (RZN):</strong> Main Fleet HQ in Southern Bastion Province (Southern Island); ~11,000–11,600 active sea-going billets (~38,000–42,000 total uniformed personnel); 2× Carrier Strike Groups (CV-1 conventional steam + CV-2 LEU nuclear), Escort Flotillas (8 Heavy Air-Defense DDGs, 12 hyper-automated ASW/Multirole FFGs, 8 Graben Corvettes), Subsurface Command (8–10 indigenous LEU SSNs), Amphibious &amp; Logistics Group (2 Atoll Support LPDs, 6 automated Fleet Oilers), and Unmanned Fleet (50+ <em>Narrows Robotics</em> XLUUVs/USVs tied into the Abyssal Observatory).</li>\n<li><strong>Royal Zarayan Air Force (RZAF):</strong> Land-based Tempest/Typhoon &amp; <em>Monsoon</em> squadrons, Saab GlobalEye AWACS, A330 MRTT tankers, and integrated coastal/atoll GaN-radar air defense network.</li>\n<li><strong>Royal Zarayan Army &amp; Marines:</strong> Compact, elite island-defense armored/mechanized force, amphibious marine commandos, and mobile supersonic coastal anti-ship missile batteries.</li>\n</ul>\n"
+  }
+ ],
+ "v": 1797560024342,
+ "by": "rzn-2026-personnel-fix"
+}

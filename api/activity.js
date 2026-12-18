@@ -9,7 +9,7 @@
 // except the original seed. The result is kept in Redis: a request only re-reads the pages
 // changed since the last build, and rounds older than a page's kept history are carried forward,
 // so the timeline outlasts the 60-version limit.
-import { cmd, pipe, K, HIST_MAX } from '../lib/redis.js';
+import { cmd, pipe, lrange, isSizeError, K, HIST_MAX } from '../lib/redis.js';
 
 const KEY = '{sb}:activity';
 const FORMAT = 1;                  // bump to rebuild every page after changing how rounds are counted
@@ -72,7 +72,14 @@ async function build() {
   const changed = ((await cmd('ZRANGEBYSCORE', K.log, '(' + cache.seq, '+inf')) || []).filter(p => PAGE_RE.test(p));
   for (let i = 0; i < changed.length; i += BATCH) {
     const part = changed.slice(i, i + BATCH);
-    const res = await pipe(part.flatMap(p => [['LRANGE', K.hist(p), 0, -1], ['GET', K.doc(p)]]));
+    let res;
+    try {
+      res = await pipe(part.flatMap(p => [['LRANGE', K.hist(p), 0, -1], ['GET', K.doc(p)]]));
+    } catch (e) {
+      if (!isSizeError(e)) throw e;
+      res = [];
+      for (const p of part) res.push(await lrange(K.hist(p)), await cmd('GET', K.doc(p)));
+    }
     part.forEach((p, j) => {
       const r = rounds(res[j * 2] || [], res[j * 2 + 1], cache.pages[p]);
       if (r && r.length) cache.pages[p] = r; else delete cache.pages[p];

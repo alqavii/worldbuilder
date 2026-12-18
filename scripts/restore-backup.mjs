@@ -39,8 +39,18 @@ const writes = docs.map(f => {
   const data = JSON.parse(text); data.v = Date.now(); data.by = 'restore';
   return { path: path.relative(root, f).split(path.sep).join('/').replace(/\.json$/, ''), data, snap: true };
 });
-for (let i = 0; i < writes.length; i += 20) {
-  const r = await fetch(site + '/api/db', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: writes.slice(i, i + 20) }) });
+const MAX_BATCH_BYTES = 3_000_000;
+let batch = [], bytes = 16;
+async function flushBatch() {
+  if (!batch.length) return;
+  const r = await fetch(site + '/api/db', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: batch }) });
   if (!r.ok) throw new Error('restore failed: ' + r.status + ' ' + await r.text());
+  batch = []; bytes = 16;
 }
+for (const w of writes) {
+  const size = Buffer.byteLength(JSON.stringify(w), 'utf8') + 1;
+  if (batch.length && (bytes + size > MAX_BATCH_BYTES || batch.length >= 20)) await flushBatch();
+  batch.push(w); bytes += size;
+}
+await flushBatch();
 console.log(`restored ${writes.length} documents to ${site}`);

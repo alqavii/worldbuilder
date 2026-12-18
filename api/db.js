@@ -10,7 +10,7 @@
 // snapshot is over 10 minutes old (always on delete, or when snap:true).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { cmd, pipe, K, HIST_MAX, HIST_GAP } from '../lib/redis.js';
+import { cmd, pipe, mget, lrange, isSizeError, K, HIST_MAX, HIST_GAP } from '../lib/redis.js';
 
 const PATH_RE = /^[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*$/;
 const MAX_DOC = 1_000_000, MAX_WRITES = 100, CHANGES_LIMIT = 200;
@@ -42,15 +42,43 @@ for i = 0, n - 1 do
 end
 return seq`;
 
-// writes: [{path, str ('' = delete), snap}]
-async function writeMany(writes) {
-  const keys = [K.seq, K.log], args = [Date.now(), writes.length];
+const WRITE_BATCH_BYTES = 4_000_000;
+
+async function evalWrites(writes, now) {
+  const keys = [K.seq, K.log], args = [now, writes.length];
   for (const w of writes) {
     const [col, id] = split(w.path);
     keys.push(K.doc(w.path), K.col(col), K.hist(w.path), K.histAt(w.path));
     args.push(w.str, w.path, id, w.snap ? '1' : '0');
   }
-  return Number(await cmd('EVAL', WRITE, keys.length, ...keys, ...args));
+  try {
+    return Number(await cmd('EVAL', WRITE, keys.length, ...keys, ...args));
+  } catch (e) {
+    if (writes.length > 1 && isSizeError(e)) {
+      const mid = Math.ceil(writes.length / 2);
+      await evalWrites(writes.slice(0, mid), now);
+      return evalWrites(writes.slice(mid), now);
+    }
+    throw e;
+  }
+}
+
+// writes: [{path, str ('' = delete), snap}]
+async function writeMany(writes) {
+  if (!writes.length) return 0;
+  const now = Date.now();
+  let seq = 0, batch = [], bytes = WRITE.length + 256;
+  for (const w of writes) {
+    // JSON.stringify accounts for escaping when lib/redis.js serializes the EVAL args
+    const size = Buffer.byteLength(JSON.stringify(w.str), 'utf8') + w.path.length * 6 + 128;
+    if (batch.length && bytes + size > WRITE_BATCH_BYTES) {
+      seq = await evalWrites(batch, now);
+      batch = []; bytes = WRITE.length + 256;
+    }
+    batch.push(w); bytes += size;
+  }
+  if (batch.length) seq = await evalWrites(batch, now);
+  return seq;
 }
 
 /* First visit ever: fill the main scrapbook with the Vennsa notes.
@@ -90,7 +118,7 @@ async function changesSince(since, watchList) {
     if (watch.has(path)) changed.push(path);
   }
   if (!changed.length) return { seq, changes: [] };
-  const vals = await cmd('MGET', ...changed.map(K.doc));
+  const vals = await mget(changed.map(K.doc));
   return { seq, changes: changed.map((path, i) => vals[i] == null ? { path, exists: false } : { path, exists: true, data: JSON.parse(vals[i]) }) };
 }
 
@@ -123,14 +151,14 @@ export async function GET(req) {
       if (!PATH_RE.test(col)) return json({ error: 'bad path' }, 400);
       const ids = await cmd('SMEMBERS', K.col(col)) || [];
       if (!ids.length) return json({ docs: [] });
-      const vals = await cmd('MGET', ...ids.map(id => K.doc(col + '/' + id)));
+      const vals = await mget(ids.map(id => K.doc(col + '/' + id)));
       return json({ docs: ids.map((id, i) => vals[i] == null ? null : { id, data: JSON.parse(vals[i]) }).filter(Boolean) });
     }
     if (q.has('since')) return json(await changesSince(Number(q.get('since')), (q.get('watch') || '').split(',')));
     if (q.has('hist')) {
       const path = q.get('hist');
       if (!PATH_RE.test(path)) return json({ error: 'bad path' }, 400);
-      const list = (await cmd('LRANGE', K.hist(path), 0, -1) || []).map(e => { const i = e.indexOf('|'); return { t: Number(e.slice(0, i)), s: e.slice(i + 1) }; });
+      const list = (await lrange(K.hist(path))).map(e => { const i = e.indexOf('|'); return { t: Number(e.slice(0, i)), s: e.slice(i + 1) }; });
       if (q.has('t')) {
         const hit = list.find(e => e.t === Number(q.get('t')));
         return hit ? json({ t: hit.t, data: JSON.parse(hit.s) }) : json({ error: 'not found' }, 404);

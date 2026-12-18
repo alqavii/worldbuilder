@@ -6,7 +6,7 @@
 // Needs GITHUB_TOKEN: a fine-grained token with Contents read/write on this repo.
 import { createHash } from 'node:crypto';
 import { handleSchedule } from '@vercel/schedules';
-import { cmd, K, scanKeys } from '../lib/redis.js';
+import { cmd, mget, K, scanKeys } from '../lib/redis.js';
 
 const REPO = process.env.GITHUB_REPO || (process.env.VERCEL_GIT_REPO_OWNER && process.env.VERCEL_GIT_REPO_SLUG
   ? process.env.VERCEL_GIT_REPO_OWNER + '/' + process.env.VERCEL_GIT_REPO_SLUG : '');
@@ -31,12 +31,6 @@ async function gh(path, { method = 'GET', body, allow404 } = {}) {
 const gitSha = buf => createHash('sha1').update(`blob ${buf.length}\0`).update(buf).digest('hex');
 const text = s => Buffer.from(s.endsWith('\n') ? s : s + '\n');
 
-async function mget(keys) {
-  const out = [];
-  for (let i = 0; i < keys.length; i += 100) out.push(...await cmd('MGET', ...keys.slice(i, i + 100)));
-  return out;
-}
-
 const README = `# Scrapbook backups
 
 This branch is written by the site's hourly backup job (\`api/backup.js\` on \`main\`).
@@ -58,12 +52,16 @@ async function runBackup({ force = false } = {}) {
 
   const files = new Map([['README.md', text(README)]]);
   const docKeys = (await scanKeys('{sb}:doc:*')).sort();
-  (await mget(docKeys)).forEach((v, i) => {
-    if (v != null) files.set('data/' + docKeys[i].slice('{sb}:doc:'.length) + '.json', text(JSON.stringify(JSON.parse(v), null, 1)));
-  });
+  for (let i = 0; i < docKeys.length; i += 8) {
+    const slice = docKeys.slice(i, i + 8);
+    const vals = await mget(slice);
+    vals.forEach((v, j) => {
+      if (v != null) files.set('data/' + slice[j].slice('{sb}:doc:'.length) + '.json', text(JSON.stringify(JSON.parse(v), null, 1)));
+    });
+  }
   const assetKeys = (await scanKeys('{sb}:asset:*')).sort();
   const assets = {};
-  (await mget(assetKeys)).forEach((v, i) => { if (v) assets[assetKeys[i].slice('{sb}:asset:'.length)] = v; });
+  (await mget(assetKeys, 100)).forEach((v, i) => { if (v) assets[assetKeys[i].slice('{sb}:asset:'.length)] = v; });
   files.set('data/assets.json', text(JSON.stringify(assets, null, 1)));
 
   const ref = await gh(`/git/ref/heads/${BRANCH}`, { allow404: true });

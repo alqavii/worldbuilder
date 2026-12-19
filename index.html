@@ -290,6 +290,26 @@ a.statsbtn{text-decoration:none}.statsbtn:hover{background:var(--hover)}.statsbt
 .novel{display:flex;height:22px;border-radius:6px;background:var(--card);overflow:hidden;border:1px solid var(--line)}
 .novel span{height:100%}
 .novelax{display:flex;justify-content:space-between;font-size:12.5px;color:var(--mute);margin-top:6px}
+.phys{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:10px;margin-top:16px}
+.phys div{background:var(--card);border-radius:10px;padding:11px 13px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.phys b{font:650 21px/1.1 Newsreader,Georgia,serif;color:var(--ink);font-variant-numeric:tabular-nums}
+.phys span{font-size:12.5px;color:var(--ink)}.phys small{font-size:11.5px;color:var(--mute)}
+.bms{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px 18px;margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
+.bm{display:flex;flex-direction:column;gap:4px;font-size:13px}
+.bmt{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.bmt b{font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bmt span{font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
+.bm.done .bmt span{color:var(--acc);font-weight:600}
+.bmb{height:8px;background:var(--card);border-radius:999px;overflow:hidden}
+.bmb i{display:block;height:100%;border-radius:999px;background:color-mix(in srgb,var(--acc) 75%,var(--card))}
+.bm.done .bmb i{background:var(--acc)}
+.mixgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media(max-width:460px){.mixgrid{grid-template-columns:minmax(0,1fr)}}
+.mixc{background:var(--card);border-radius:10px;padding:11px 13px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.mixc b{font:650 22px/1.05 Newsreader,Georgia,serif;color:var(--ink);font-variant-numeric:tabular-nums}
+.mixc span{font-size:12.5px;color:var(--ink)}.mixc small{font-size:11.5px;color:var(--mute)}
+.mixbar{display:flex;height:5px;border-radius:999px;overflow:hidden;background:var(--line);margin-top:3px}
+.mixbar i{display:block;height:100%}
 .wgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px;margin:6px 0 18px}
 .wcard{border:1px solid var(--line);border-top:4px solid var(--w);border-radius:12px;padding:14px 16px}
 .wtop{display:flex;align-items:center;gap:8px;margin-bottom:10px}.wtop i{width:10px;height:10px;border-radius:50%;background:var(--w)}
@@ -2282,7 +2302,7 @@ const NOVEL = 90000; // a typical 300-page novel
 const NOTNAME = new Set('class million billion bln mln trillion tln circa seats fighter fighters total type block mark units unit squadron battalion aircraft present former current active inactive planned retired notes note details party term'.split(' '));
 function analyse(p) {
   const tmp = document.createElement('div'); let text = '', lines = [];
-  let imgs = [], tl = 0, events = [], chk = 0, done = 0, heads = 0, lists = 0, links = 0;
+  let imgs = [], tl = 0, events = [], chk = 0, done = 0, heads = 0, lists = 0, links = 0, tables = 0, charts = 0, rows = 0;
   for (const b of (p && p.blocks) || []) {
     if (b.type === 'text') {
       tmp.innerHTML = sanitize(b.html || '');
@@ -2291,11 +2311,14 @@ function analyse(p) {
       for (const el of tmp.querySelectorAll('p,li,h2,h3,blockquote')) el.append('\n');
       const t = tmp.textContent; text += ' ' + t; lines.push(...t.split('\n'));
     } else if (b.type === 'image') imgs.push(imgSrc(b));
-    else if (b.type === 'table') { const t = dtCells(b); text += ' ' + t; lines.push(t); }
+    else if (b.type === 'table') {
+      tables++; if (b.view && b.view !== 'table') charts++; rows += (b.rows || []).length;
+      const t = dtCells(b); text += ' ' + t; lines.push(t);
+    }
     else if (b.type === 'timeline') { tl++; for (const e of b.events || []) { events.push(e); const t = [e.date, e.title, e.note].filter(Boolean).join(' '); text += ' ' + t; lines.push(t); for (const m of e.images || []) imgs.push(imgSrc(m)); } }
   }
   const words = text.match(/[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'’\-]*/g) || [];
-  return { text, lines, words, imgs: imgs.filter(s => /^(\/_blob\/|images\/|data:image\/)/.test(s)), tl, events, chk, done, heads, lists, links, v: (p && p.v) || 0 };
+  return { text, lines, words, imgs: imgs.filter(s => /^(\/_blob\/|images\/|data:image\/)/.test(s)), tl, events, chk, done, heads, lists, links, tables, charts, rows, v: (p && p.v) || 0 };
 }
 async function gatherProject() {
   saveFocusedNow();
@@ -2424,11 +2447,27 @@ function renderStats(W) {
   const kpi = (n, l, s = '') => `<div class="kpi"><b>${n}</b><span>${l}</span>${s ? `<small>${s}</small>` : ''}</div>`;
   let h = `<h1 class="sth">Project stats</h1><p class="sts">${W.length} worlds · ${all.length} pages · ${lastEdit && lastEdit.a.v ? 'last written ' + esc(timeAgo(lastEdit.a.v)) + ' in ' + esc(lastEdit.title) + ' (' + esc(lastEdit.w.name) + ')' : 'nothing written yet'}</p>`;
   h += `<div class="kpis">${kpi(fmt(words), 'words', fmt(chars) + ' characters')}${kpi(fmt(all.length), 'pages', secN + ' sections')}${kpi(Math.max(1, Math.round(words / 230)).toLocaleString() + ' min', 'to read it all', Math.round(words / 230 / 60 * 10) / 10 + ' hours')}${kpi(fmt(imgsN), 'images')}${kpi(fmt(evN), 'timeline events', tlN + ' timeline' + (tlN === 1 ? '' : 's'))}${kpi(fmt(uniq.size), 'different words', pct(uniq.size, words) + '% of all words are unique')}</div>`;
-  // novel meter
+  // novel meter + real-world length benchmarks
   const nf = words / NOVEL;
-  h += `<section class="stc"><h2>How long is it?</h2><p class="stn">A typical 300-page novel is about ${fmt(NOVEL)} words. The whole project is <b>${nf >= 1 ? (Math.round(nf * 10) / 10) + ' novels' : pct(words, NOVEL) + '% of a novel'}</b>${nf < 1 ? `, or about ${Math.round(nf * 300)} printed pages` : ''}.</p>
+  const BMS = [
+    ['Long magazine article', 5000],
+    ['Short novella', 20000],
+    ['The Great Gatsby', 47000],
+    ['Typical novel', NOVEL],
+    ['Dune', 188000],
+    ['The Lord of the Rings', 455000]
+  ];
+  const nextBm = BMS.find(([, n]) => n > words);
+  const printPages = Math.round(words / 300);
+  const chapters = Math.round(words / 3000 * 10) / 10;
+  const readMin = Math.max(1, Math.round(words / 230));
+  const aloudMin = Math.max(1, Math.round(words / 150));
+  const dur = m => m >= 90 ? `${Math.round(m / 60 * 10) / 10} hr` : `${m} min`;
+  h += `<section class="stc"><h2>How long is it?</h2><p class="stn">A typical 300-page novel is about ${fmt(NOVEL)} words. The whole project is <b>${nf >= 1 ? (Math.round(nf * 10) / 10) + ' novels' : pct(words, NOVEL) + '% of a novel'}</b>${nf < 1 ? `, or about ${printPages} printed pages` : ''}.${nextBm ? ` <b>${fmt(nextBm[1] - words)} words</b> to pass ${esc(nextBm[0])}.` : ''}</p>
     <div class="novel">${W.map(w => { const v = w.pages.reduce((a, p) => a + p.a.words.length, 0); return `<span style="width:${Math.min(100, v / Math.max(NOVEL, words) * 100)}%;background:${w.accent}" title="${esc(w.name)}: ${fmt(v)} words"></span>`; }).join('')}</div>
-    <div class="novelax"><span>0</span><span>${fmt(Math.max(NOVEL, words) / 2)}</span><span>${fmt(Math.max(NOVEL, words))} words${words < NOVEL ? ' (one novel)' : ''}</span></div></section>`;
+    <div class="novelax"><span>0</span><span>${fmt(Math.max(NOVEL, words) / 2)}</span><span>${fmt(Math.max(NOVEL, words))} words${words < NOVEL ? ' (one novel)' : ''}</span></div>
+    <div class="phys"><div><b>${fmt(printPages)}</b><span>printed pages</span><small>at ~300 words / page</small></div><div><b>${chapters >= 10 ? Math.round(chapters) : chapters}</b><span>chapters</span><small>at ~3,000 words each</small></div><div><b>${dur(readMin)}</b><span>silent reading</span><small>at 230 words / min</small></div><div><b>${dur(aloudMin)}</b><span>read aloud</span><small>at 150 words / min</small></div></div>
+    <div class="bms">${BMS.map(([l, n]) => { const p = Math.min(100, words / n * 100); const isDone = words >= n; return `<div class="bm${isDone ? ' done' : ''}"><div class="bmt"><b>${esc(l)}</b><span>${isDone ? '✓ passed · ' + fmt(n) : pct(words, n) + '% · ' + fmt(n)}</span></div><div class="bmb"><i style="width:${Math.max(words ? 1.5 : 0, p).toFixed(1)}%"></i></div></div>`; }).join('')}</div></section>`;
   // world cards + donuts
   const wstats = W.map(w => {
     const wd = w.pages.reduce((a, p) => a + p.a.words.length, 0); const wu = new Set(w.pages.flatMap(p => p.a.words.map(x => x.toLowerCase())));
@@ -2454,6 +2493,37 @@ function renderStats(W) {
     const inner = squarify(o.kids, o.x, o.y, o.w, o.h);
     return inner.map(r => `<div class="tmb" style="left:${r.x}%;top:${r.y}%;width:${r.w}%;height:${r.h}%;background:color-mix(in srgb,${o.world.accent} ${Math.round(45 + 55 * r.v / Math.max(...o.kids.map(k => k.v), 1))}%,var(--bg))" title="${esc(o.world.name)} › ${esc(r.l)}: ${fmt(r.v)} words, ${r.n} page${r.n === 1 ? '' : 's'}">${r.w * r.h > 60 ? `<b>${esc(r.l)}</b><span>${fmt(r.v)}</span>` : ''}</div>`).join('') + `<div class="tmw" style="left:${o.x}%;top:${o.y}%;width:${o.w}%;height:${o.h}%"><span>${esc(o.world.name)}</span></div>`;
   }).join('')}</div></section>`;
+  // section depth + content mix
+  const secDepth = [];
+  for (const s of wstats) {
+    const gm = {};
+    for (const p of s.w.pages) {
+      if (!p.section) continue;
+      const g = gm[p.section] = gm[p.section] || { l: p.section, w: s.w, words: 0, n: 0 };
+      g.words += p.a.words.length; g.n++;
+    }
+    for (const g of Object.values(gm)) if (g.words > 0) secDepth.push({ l: g.l, v: Math.round(g.words / g.n), c: g.w.accent, dot: g.w.accent, words: g.words, n: g.n, wn: g.w.name });
+  }
+  secDepth.sort((a, b) => b.v - a.v);
+  const topDepth = secDepth.slice(0, 10);
+  const depthMax = Math.max(1, ...topDepth.map(x => x.v));
+  const mixMetric = (label, fn, subFn) => {
+    const byW = W.map(w => ({ name: w.name, c: w.accent, n: w.pages.reduce((a, p) => a + fn(p.a), 0) }));
+    const tot = byW.reduce((a, x) => a + x.n, 0);
+    return `<div class="mixc"><b>${fmt(tot)}</b><span>${esc(label)}</span><small>${esc(subFn ? subFn(tot) : (tot ? byW.filter(x => x.n).map(x => x.name + ' ' + fmt(x.n)).join(' · ') : 'none yet'))}</small>${tot ? `<div class="mixbar">${byW.filter(x => x.n).map(x => `<i style="flex:${x.n} 0 0;background:${x.c}"></i>`).join('')}</div>` : ''}</div>`;
+  };
+  const totalRows = all.reduce((a, p) => a + p.a.rows, 0);
+  const avgPageAll = all.length ? Math.round(words / all.length) : 0;
+  const filledPages = all.filter(p => p.a.words.length >= 40).length;
+  h += `<section class="stc two"><div><h2>Deepest sections</h2><p class="stn">Average words per page in each section (overall average: <b>${fmt(avgPageAll)}</b> words/page; <b>${filledPages} of ${all.length}</b> pages have 40+ words).</p>${topDepth.length ? `<div class="hb">${topDepth.map(r => `<div class="hbr" title="${esc(r.wn)} › ${esc(r.l)}: ${fmt(r.words)} words across ${r.n} page${r.n === 1 ? '' : 's'}"><span class="hbl"><i style="background:${r.dot}"></i><span style="overflow:hidden;text-overflow:ellipsis">${esc(r.l)}</span></span><span class="hbt"><span class="hbf" style="width:${Math.max(1.5, r.v / depthMax * 100)}%;background:${r.c}"></span></span><span class="hbv">${fmt(r.v)}/pg</span></div>`).join('')}</div>` : '<p class="stn">No sections with content yet.</p>'}</div>
+    <div><h2>What's inside the pages</h2><p class="stn">How the project breaks down across tables, charts, timelines, images, checklists and links.</p><div class="mixgrid">
+      ${mixMetric('tables', a => a.tables, t => totalRows ? `${fmt(totalRows)} rows total` : 'no rows yet')}
+      ${mixMetric('charts', a => a.charts, t => t ? 'tables drawn as charts' : 'none yet')}
+      ${mixMetric('timelines', a => a.tl, () => `${fmt(evN)} dated events`)}
+      ${mixMetric('images', a => a.imgs.length)}
+      ${mixMetric('checklist items', a => a.chk, t => t ? `${done} done (${pct(done, t)}%)` : 'none yet')}
+      ${mixMetric('links', a => a.links, () => `${fmt(all.reduce((a, p) => a + p.a.heads, 0))} headings`)}
+    </div></div></section>`;
   // biggest pages
   const top = all.slice().sort((a, b) => b.a.words.length - a.a.words.length).slice(0, 12).filter(p => p.a.words.length);
   h += `<section class="stc two"><div><h2>Longest pages</h2>${hbars(top.map(p => ({ l: p.title, v: p.a.words.length, c: p.w.accent, dot: p.w.accent, go: p.w.id + '|' + p.id })), 0, '')}</div>`;

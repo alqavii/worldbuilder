@@ -134,15 +134,23 @@
 
   /* ---------- GPU renderer + vector coastline ---------- */
   const KINDS = ['blank','grass','farm','forest','tropical','wetland','sand','hills','mountain','volcanic','scrub','urban','reclaimed','water','generic','snow','alpine','plateau','canyon','valley','volcano','dunes','downtown','suburbs','taiga','tundra','snowplain','ice','woodland'];
-  const CITYD = {11:.64, 22:1, 23:.38};
   const KIND = {}; KINDS.forEach((n,i) => KIND[n] = i);
-  const RP = [[0,0,0,0,0],[0,.14,0,0,0],[0,.05,0,0,0],[0,.3,0,0,0],[0,.42,0,0,0],[0,0,-.03,0,0],[0,0,0,.25,0],[.04,1,.05,0,0],[.75,.35,.12,0,0],[0,.18,0,0,0],[0,.22,0,0,0],[0,.03,0,0,0],[0,0,0,0,0],[0,0,-.06,0,0],[0,.12,0,0,0],[.3,.25,.18,0,0],[1,.3,.32,0,0],[0,.12,.45,0,0],[.5,.1,-.22,0,0],[0,.08,-.12,0,0],[0,.1,0,0,1],[0,0,0,1,0],[0,.02,0,0,0],[0,.04,0,0,0],[0,.28,.02,0,0],[.04,.18,.04,0,0],[0,.10,.02,0,0],[.06,.08,.04,0,0],[0,.24,0,0,0]];
+  /* what each kind of terrain is made of (0..1). look: trees, farmland, bare rock, wet ground, ice, water, sand, painted town, lava;
+     relief: mountains, hills, base height, dunes. The shader blends these numbers across borders, so any two kinds meet naturally */
+  const MATS = {
+    grass:[[.05],[0,.12]], farm:[[.03,1],[0,.06]], forest:[[.94],[0,.3]], tropical:[[1],[0,.36]], wetland:[[.16,0,0,1],[0,0,-.03]], sand:[[0,0,0,0,0,0,.5],[0,.04,0,.25]],
+    hills:[[.22,0,.1],[.04,1,.05]], mountain:[[.26,0,.9],[.75,.35,.12]], volcanic:[[.02,0,.45,0,0,0,0,0,1],[.05,.35]], scrub:[[.17,0,.12],[0,.22]], urban:[[0,0,0,0,0,0,0,.62],[0,.02]], reclaimed:[[0,0,0,0,0,0,.2],[0,0]],
+    water:[[0,0,0,0,0,1],[0,0,-.06]], generic:[[.05],[0,.12]], snow:[[0,0,.35,0,.6],[.3,.25,.18]], alpine:[[.06,0,1],[1,.3,.32]], plateau:[[.05,0,.35],[0,.14,.45]], canyon:[[.04,0,.7],[.5,.1,-.22]],
+    valley:[[.22,.22],[0,.1,-.12]], volcano:[[.12,0,.6,0,0,0,0,0,.35],[0,.1]], dunes:[[0,0,0,0,0,0,1],[0,0,0,1]], downtown:[[0,0,0,0,0,0,0,1],[0,.02]], suburbs:[[.1,0,0,0,0,0,0,.36],[0,.04]],
+    taiga:[[.9],[0,.28,.02]], tundra:[[0,0,.28,.16],[.04,.18,.04]], snowplain:[[0,0,0,0,.45],[0,.1,.02]], ice:[[0,0,0,0,1],[.06,.08,.04]], woodland:[[.72],[0,.24]]
+  };
+  /* the same kinds in the map view: flat pale tints */
+  const MAP_TINT = {grass:[.90,.93,.85],farm:[.94,.93,.84],forest:[.80,.89,.74],tropical:[.73,.86,.66],wetland:[.82,.89,.86],sand:[.97,.92,.77],valley:[.93,.93,.82],hills:[.87,.90,.80],mountain:[.86,.85,.82],snow:[.95,.97,.99],alpine:[.90,.91,.93],dunes:[.96,.90,.74],water:[.67,.83,.91],urban:[.90,.885,.86],downtown:[.88,.865,.84],suburbs:[.915,.905,.88],volcanic:[.82,.79,.76],canyon:[.86,.80,.73],scrub:[.92,.88,.79],plateau:[.92,.87,.77],taiga:[.73,.84,.76],tundra:[.86,.87,.80],snowplain:[.93,.96,.99],ice:[.81,.91,.96],woodland:[.83,.89,.76]};
 
   const SH = VMShaders.build(HX, HY);
   const glc = $('#gl'), gl = glc.getContext('webgl2', {antialias:false, alpha:false, powerPreference:'high-performance'});
-  let PField=null, UF={}, fieldBuf=null, fieldCount=0, fieldFB=null, fieldTex=null, fieldTex2=null, fieldDepth=null, fieldW=0, fieldH=0, fieldBad=false;
-  let PT=null, PR=null, PRoad=null, PPoly=null, U={}, UR={}, URd={}, UP={}, tTerr, tProv, tSdf, tRelA, tRelB, tPal, tBlend, tEnv, tEnv2, rbuf, roadBuf, parkBuf, bldBuf, vao, vaoRoad, vaoPoly, glErr='';
-  let roadCount=0, parkCount=0, bldCount=0, roadDirty=true, polyDirty=true, envDirty=true, roadLabelsCache=null;
+  let PT = null, PM = null, PR = null, PC = null, U = {}, UM = {}, UR = {}, UC = {}, tTerr, tProv, tSdf, tMat, tVol, tTown, townRect = null, tNoise, tPal, tBlend, tEnv, tEnv2, matFB, rbuf, vao, vaoRiver, glErr = '';
+  let cityDirty = true, cityLast = 0, cityCost = 0, cityT = 0, cityWait = false, envDirty = true, volDirty = true, matRect = null, roadLabelsCache = null;
 
   let coast = VMCoast.buildCoast(land, W, H, HX, HY);
   let sdfArr = coast.coarseSdf;
@@ -187,7 +195,7 @@
       gl.bindTexture(gl.TEXTURE_2D, tSdf);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, coast.W2, coast.H2, gl.RED, gl.FLOAT, coast.sdf2x);
     }
-    relAll(); roadDirty = true; polyDirty = true;
+    relAll(); cityDirty = true;
     raster(); stats(); postState();
   }
 
@@ -221,12 +229,6 @@
     const a = sdfArr[i] + (sdfArr[i + 1] - sdfArr[i]) * fx, b = sdfArr[i + W] + (sdfArr[i + W + 1] - sdfArr[i + W]) * fx;
     return a + (b - a) * fy;
   }
-  function mkProg(vs, fs) {
-    const mk = (t, s) => { const sh = gl.createShader(t); gl.shaderSource(sh, s); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh)); return sh; };
-    const p = gl.createProgram(); gl.attachShader(p, mk(gl.VERTEX_SHADER, vs)); gl.attachShader(p, mk(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
-    return p;
-  }
   function mkTex(fmt, f2, type, w, h, filter, data) {
     const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
@@ -234,16 +236,13 @@
     gl.texImage2D(gl.TEXTURE_2D, 0, fmt, w, h, 0, f2, type, data);
     return t;
   }
-  /* The terrain is drawn by four small programs (heights, terrain surfaces, city detail, final picture) that
-     hand exact float results to each other through textures. As one shader it took Windows (Direct3D)
-     drivers minutes to build, long enough for Chrome to reset the GPU process. Browsers that can't render
-     to float textures use the one-shader version. Where the browser builds shaders in the background
-     (KHR_parallel_shader_compile) the page stays usable meanwhile. */
-  let glPending = false, glLost = false, glGen = 0, PPass = null, UPs = [], IT = null;
+  /* The browser builds shaders in the background where it can (KHR_parallel_shader_compile): the terrain is shown as soon
+     as its own two small programs are ready, and rivers, roads and buildings join in as theirs finish. */
+  let glPending = false, glLost = false, glGen = 0;
   function startProg(vs, fs) {
     const mk = (t, src) => { const sh = gl.createShader(t); gl.shaderSource(sh, src); gl.compileShader(sh); return sh; };
     const p = gl.createProgram(), a = mk(gl.VERTEX_SHADER, vs), b = mk(gl.FRAGMENT_SHADER, fs);
-    gl.attachShader(p, a); gl.attachShader(p, b); gl.linkProgram(p); return {p, a, b};
+    gl.attachShader(p, a); gl.attachShader(p, b); for (const n in VMCityGL.SLOTS) gl.bindAttribLocation(p, VMCityGL.SLOTS[n], n); gl.linkProgram(p); return {p, a, b};
   }
   function endProg(o) {
     if (!gl.getProgramParameter(o.p, gl.LINK_STATUS)) {
@@ -252,100 +251,79 @@
     }
     return o.p;
   }
+  const uniformsOf = p => { const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); for (let i = 0; i < n; i++) { const k = gl.getActiveUniform(p, i).name; u[k] = gl.getUniformLocation(p, k); } return u; };
+
+  /* blocks, lots and buildings between the roads (fabric.js), and the code that draws them (citygl.js) */
+  const landV = (x, y) => { const s = sdfFine(x, y), r = (S.env && S.env.coastRough) || 0, a = Math.abs(s); return a > .5 * r + .4 ? s : s + VMPlan.coastNoise(x, y) * r; };
+  const riverCourses = () => S.lines.filter(L => L.kind === 'river' && L.pts && L.pts.length > 1).map(L => { const b = riverGeom(L).base; return {id:L.id, course:b.course || (b.course = b.p.map((p, i) => [p[0], p[1], b.hw[i]]))}; });
+  const fabric = VMFabric.create({landV, rivers:riverCourses, triangulate:VMStreets.triangulate, cityReach:VMStreets.cityReach, fringeE:VMStreets.fringeE, validFringe:VMStreets.validFringe, nearWater:() => true});
+  const cityGL = gl && VMCityGL.create(gl, fabric, {streets:VMStreets, noise:() => tNoise, sdf:() => tSdf, empty:() => vao, common:(u, v) => viewUni(u, v)});
+
   /* Create every GPU object and start building the shaders. Runs at start-up and again whenever the browser
      hands back a lost context (driver reset / GPU process restart); glReady then re-uploads all map data. */
   function initGL() {
     const gen = ++glGen, t0 = performance.now();
-    PT = PR = PRoad = PPoly = PPass = IT = null; U = {}; UR = {}; URd = {}; UP = {}; UPs = []; glErr = '';
-    PField = null; UF = {}; fieldFB = fieldTex = fieldDepth = null; fieldW = fieldH = 0; fieldBad = false;
+    PT = PM = PR = PC = null; U = {}; UM = {}; UR = {}; UC = {}; glErr = ''; cityGL.reset();
     try {
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
       const pext = gl.getExtension('KHR_parallel_shader_compile');
-      const terr = floatTargetsOk() ? SH.TERRAIN_PASSES.map(fs => startProg(SH.VS_FULL, fs)) : [startProg(SH.VS_FULL, SH.FS_TERRAIN)];
-      const jobs = [...terr, startProg(SH.VS_RIVER, SH.FS_RIVER), startProg(SH.VS_ROAD, SH.FS_ROAD), startProg(SH.VS_POLY, SH.FS_POLY), startProg(SH.VS_FIELD, SH.FS_FIELD)];
+      const jobs = {terrain:[SH.VS_FULL, SH.FS_TERRAIN], material:[SH.VS_FULL, SH.FS_MATERIAL], copy:[SH.VS_FULL, VMCityGL.FS_COPY], river:[SH.VS_RIVER, SH.FS_RIVER], ground:[SH.VS_GROUND, SH.FS_GROUND], road:[SH.VS_ROAD, SH.FS_ROAD], solid:[SH.VS_SOLID, SH.FS_SOLID], flat:[SH.VS_FLAT, SH.FS_FLAT], tree:[SH.VS_TREE, SH.FS_TREE], poly:[SH.VS_POLY, SH.FS_POLY]};
+      const wait = new Map(); for (const n in jobs) wait.set(n, startProg(...jobs[n])); const got = {};
       glPending = true;
-      const finish = () => {
-        glPending = false;
-        try {
-          const ps = jobs.map(endProg);
-          setupPrograms(ps);
-          console.info(`map renderer ready in ${Math.round(performance.now() - t0)} ms (${PPass ? 'split' : 'single'} terrain shader)`);
-          glReady();
-        } catch (e) { PT = null; glErr = String(e && e.message || e); askO(); postState(); }
-      };
       const poll = () => {
         if (gen !== glGen || gl.isContextLost()) return; // superseded, or lost: the restore handler starts over
-        if (pext && !jobs.every(j => gl.getProgramParameter(j.p, pext.COMPLETION_STATUS_KHR))) { setTimeout(poll, 60); return; }
-        finish();
+        try {
+          let fresh = false;
+          for (const [n, j] of wait) {
+            if (pext && !gl.getProgramParameter(j.p, pext.COMPLETION_STATUS_KHR)) continue;
+            const p = got[n] = endProg(j); wait.delete(n); fresh = true;
+            if (n === 'river') { PR = p; UR = uniformsOf(p); } else if (n === 'material') { PM = p; UM = uniformsOf(p); } else if (n === 'copy') { cityGL.link('copy', p); PC = p; UC = uniformsOf(p); } else if (n !== 'terrain') cityGL.link(n, p);
+          }
+          if (!PT && got.terrain && PM && PC) {
+            PT = got.terrain; U = uniformsOf(PT); gl.useProgram(PT); TERR_TEX.forEach((n, i) => gl.uniform1i(U[n], i)); glPending = false;
+            console.info(`map terrain ready in ${Math.round(performance.now() - t0)} ms`); glReady();
+          } else if (fresh && PT) ask();
+          if (wait.size) setTimeout(poll, 40); else console.info(`map renderer ready in ${Math.round(performance.now() - t0)} ms`);
+        } catch (e) { glPending = false; PT = null; glErr = String(e && e.message || e); console.error(glErr); askO(); postState(); }
       };
       setTimeout(poll, 0); // after start-up, so the rest of the editor is ready either way
       tTerr = mkTex(gl.R8UI, gl.RED_INTEGER, gl.UNSIGNED_BYTE, W, H, gl.NEAREST, new Uint8Array(N));
       tProv = mkTex(gl.R8UI, gl.RED_INTEGER, gl.UNSIGNED_BYTE, W, H, gl.NEAREST, new Uint8Array(N));
       tSdf = mkTex(gl.R16F, gl.RED, gl.FLOAT, coast.W2, coast.H2, gl.LINEAR, coast.sdf2x);
-      tRelA = mkTex(gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, W, H, gl.LINEAR, null);
-      tRelB = mkTex(gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, W, H, gl.LINEAR, null);
-      tPal = mkTex(gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, 256, 3, gl.NEAREST, null);
+      tPal = mkTex(gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, 256, 7, gl.NEAREST, null);
       tBlend = mkTex(gl.R8, gl.RED, gl.UNSIGNED_BYTE, W, H, gl.LINEAR, new Uint8Array(N));
-      tEnv = mkTex(gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, EW, EH, gl.LINEAR, null);
+      tEnv = mkTex(gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, EW, EH, gl.LINEAR, null); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
       tEnv2 = mkTex(gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, EW, EH, gl.LINEAR, null);
-      vao = gl.createVertexArray(); vaoRoad = gl.createVertexArray(); vaoPoly = gl.createVertexArray();
-      rbuf = gl.createBuffer(); roadBuf = gl.createBuffer(); parkBuf = gl.createBuffer(); bldBuf = gl.createBuffer(); fieldBuf = gl.createBuffer();
+      tVol = mkTex(gl.RG8, gl.RG, gl.UNSIGNED_BYTE, 1, 1, gl.LINEAR, new Uint8Array(2)); volOn = false;
+      tTown = mkTex(gl.R8, gl.RED, gl.UNSIGNED_BYTE, W, H, gl.LINEAR, new Uint8Array(N)); townRect = null;
+      const nz = VMShaders.makeNoise(); tNoise = mkTex(gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, nz.size, nz.size, gl.LINEAR, nz.data);
+      gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+      tMat = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D_ARRAY, tMat); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 8, gl.RGBA8, W, H, 6);
+      gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      matFB = gl.createFramebuffer(); vao = gl.createVertexArray(); vaoRiver = gl.createVertexArray(); rbuf = gl.createBuffer();
     } catch (e) { glPending = false; glErr = String(e && e.message || e); }
   }
   if (gl) {
-    initGL();
+    setTimeout(initGL, 0); // once the rest of this file has run
+    glPending = true;
     glc.addEventListener('webglcontextlost', e => {
       e.preventDefault(); // ask the browser to give the context back, instead of leaving the map dead until a reload
       console.warn('map renderer: graphics context lost; waiting for the browser to restore it');
       glLost = true; glPending = false; PT = null; glGen++; askO(); postState();
     });
     glc.addEventListener('webglcontextrestored', () => {
-      // everything below belonged to the old context (initGL clears the terrain programs and their intermediate textures)
-      glLost = false; PC = null; UC = {}; fbA = fbB = fbL = null; cacheOk = false; rivMesh = {pc:-1, gs:[]};
+      glLost = false; fbA = fbB = fbL = null; cacheOk = false; rivMesh = {pc:-1, gs:[], runs:[]}; // all of these belonged to the old context
       initGL(); askO(); postState();
     });
   } else glErr = 'WebGL2 is not available';
-  /* can this browser draw into the float textures the terrain programs pass between them? */
-  function floatTargetsOk() {
-    if (/[?&]renderer=single(&|$)/.test(location.search)) return false; // force the one-shader version (troubleshooting)
-    if (!gl.getExtension('EXT_color_buffer_float') || gl.getParameter(gl.MAX_DRAW_BUFFERS) < 3 || gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) < 14) return false;
-    const t = [0, 1, 2].map(() => mkTex(gl.RGBA32F, gl.RGBA, gl.FLOAT, 4, 4, gl.NEAREST, null)), fb = gl.createFramebuffer();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fb); t.forEach((x, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, x, 0));
-    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fb); t.forEach(x => gl.deleteTexture(x));
-    return ok;
-  }
-  const TERR_U = ['uRes','uOrigin','uView','uScale','uWorldScale','uMap','uSdf','uTerr','uProv','uRelA','uRelB','uPal','uFlags','uMapI','uBorderPx','uBlend','uShowBlend','uEnv','uEnv2','uViewMode','uSun','uStyle','uGeo','uGeoBox','uGeoRef','uGeoKm'];
-  const TERR_TEX = ['uSdf','uTerr','uProv','uRelA','uRelB','uPal','uBlend','uEnv','uEnv2']; // texture units 0-8, in every terrain program
-  /* texture units 9+ of each pass program: the intermediate results it reads */
-  const PASS_IN = [[], ['uIH'], ['uIR','uIM'], ['uIH','uIS','uIR','uIM','uIC']];
-  function setupPrograms(ps) {
-    const nT = ps.length - 4;
-    [PR, PRoad, PPoly, PField] = ps.slice(nT);
-    for (const n of ['uRes','uOrigin','uView','uScale','uFieldP','uFieldE']) UF[n] = gl.getUniformLocation(PField, n);
-    if (nT === 4) {
-      PPass = ps.slice(0, 4); PT = PPass[3];
-      UPs = PPass.map((P, i) => {
-        const u = {}; for (const n of TERR_U.concat(['uFC','uIO'], PASS_IN[i])) u[n] = gl.getUniformLocation(P, n);
-        gl.useProgram(P); TERR_TEX.forEach((n, k) => gl.uniform1i(u[n], k)); PASS_IN[i].forEach((n, k) => gl.uniform1i(u[n], 9 + k));
-        return u;
-      });
-      U = UPs[3];
-    } else {
-      PT = ps[0];
-      for (const n of TERR_U) U[n] = gl.getUniformLocation(PT, n);
-    }
-      for (const n of ['uRes','uOrigin','uView','uScale','uWorldScale','uMap','uSdf','uSeed','uPart','uViewMode','uCoastRough','uGeo','uGeoBox','uGeoRef','uGeoKm']) UR[n] = gl.getUniformLocation(PR, n);
-      for (const n of ['uRes','uOrigin','uView','uScale','uWorldScale','uMap','uSdf','uViewMode','uPass','uCoastRough','uGeo','uGeoBox','uGeoRef','uGeoKm']) URd[n] = gl.getUniformLocation(PRoad, n);
-      for (const n of ['uRes','uOrigin','uView','uScale','uWorldScale','uMap','uSdf','uCoastRough','uViewMode','uGeo','uGeoBox','uGeoRef','uGeoKm','uField','uField2','uFieldOn','uFieldP','uFieldE']) UP[n] = gl.getUniformLocation(PPoly, n);
-  }
-  /* once the shaders exist, upload everything that changed meanwhile and draw */
+  const TERR_TEX = ['uSdf','uProv','uPal','uBlend','uEnv','uEnv2','uVol','uN','uMat','uTown']; // texture units 0-9 of the terrain program
+  /* once the terrain shader exists, upload everything that changed meanwhile and draw */
   function glReady() {
     gl.bindTexture(gl.TEXTURE_2D, tSdf); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, coast.W2, coast.H2, gl.RED, gl.FLOAT, coast.sdf2x);
-    initCopyProg(); raster(); envDirty = true; relAll(); markRoads(); askO(); postState();
+    raster(); envDirty = true; relAll(); markRoads(); fabric.reset(); askO(); postState();
   }
 
-  let dirty = null, palDirty = true, envRect = null, polyLast = 0, polyT = 0;
+  let dirty = null, palDirty = true, envRect = null;
   function raster(x0 = 0, y0 = 0, x1 = W - 1, y1 = H - 1) {
     x0 = Math.max(0, (x0 | 0) - 6); y0 = Math.max(0, (y0 | 0) - 6); x1 = Math.min(W - 1, (x1 | 0) + 6); y1 = Math.min(H - 1, (y1 | 0) + 6);
     const full = x0 === 0 && y0 === 0 && x1 === W - 1 && y1 === H - 1;
@@ -360,7 +338,7 @@
     envRect = envRect ? {x0:Math.min(envRect.x0,ex0),y0:Math.min(envRect.y0,ey0),x1:Math.max(envRect.x1,ex1),y1:Math.max(envRect.y1,ey1)} : {x0:ex0,y0:ey0,x1:ex1,y1:ey1};
     askRect(ex0 * 2, ey0 * 2, ex1 * 2 + 1, ey1 * 2 + 1);
   }
-  function markRoads() { roadDirty = true; polyDirty = true; roadLabelsCache = null; ask(); }
+  function markRoads() { cityDirty = true; roadLabelsCache = null; ask(); }
   let upBuf = new Uint8Array(0);
   const upTmp = n => upBuf.length >= n ? upBuf : (upBuf = new Uint8Array(n));
   function upload(t, A, r) {
@@ -369,103 +347,117 @@
     gl.bindTexture(gl.TEXTURE_2D, t); gl.texSubImage2D(gl.TEXTURE_2D, 0, r.x0, r.y0, w, h, gl.RED_INTEGER, gl.UNSIGNED_BYTE, b);
   }
   const envBuf = new Uint8Array(EN * 4), envBuf2 = new Uint8Array(EN * 4);
+  /* Heights are kept as 256 whole levels, which would show as terraces on gentle ground. The renderer gets a copy with 8 more
+     bits: smoothed again and again, wide strokes first, but never more than half a level from the stored height, so slopes
+     come out even and nothing that was generated or sculpted moves. Only land counts, so the coast isn't pulled down. */
+  function boxOn(a, on, w, h, r, sum, num) {
+    for (let y = 0; y < h; y++) { const o = y * w; let s = 0, n = 0; for (let x = 0; x < Math.min(r, w); x++) if (on[o + x]) { s += a[o + x]; n++; } for (let x = 0; x < w; x++) { if (x + r < w && on[o + x + r]) { s += a[o + x + r]; n++; } if (x > r && on[o + x - r - 1]) { s -= a[o + x - r - 1]; n--; } sum[o + x] = s; num[o + x] = n; } }
+    const cs = new Float64Array(w), cn = new Int32Array(w); for (let y = 0; y < Math.min(r, h); y++) for (let x = 0, o = y * w; x < w; x++) { cs[x] += sum[o + x]; cn[x] += num[o + x]; }
+    for (let y = 0; y < h; y++) { const o = y * w, i1 = o + r * w, i0 = o - (r + 1) * w, add = y + r < h, sub = y > r; for (let x = 0; x < w; x++) { if (add) { cs[x] += sum[i1 + x]; cn[x] += num[i1 + x]; } if (sub) { cs[x] -= sum[i0 + x]; cn[x] -= num[i0 + x]; } if (on[o + x] && cn[x]) a[o + x] = cs[x] / cn[x]; } }
+  }
+  function smoothElev(r) {
+    const M = 20, x0 = Math.max(0, r.x0 - M), y0 = Math.max(0, r.y0 - M), x1 = Math.min(EW - 1, r.x1 + M), y1 = Math.min(EH - 1, r.y1 + M), w = x1 - x0 + 1, h = y1 - y0 + 1, n = w * h, a = new Float32Array(n), v = new Uint8Array(n), on = new Uint8Array(n); let flat = true;
+    for (let y = 0; y < h; y++) for (let x = 0, i = (y0 + y) * EW + x0, o = y * w; x < w; x++, i++, o++) { a[o] = v[o] = elevL[i]; on[o] = landHalf[i]; if (v[o] !== v[0]) flat = false; }
+    if (!flat) { const sum = new Float64Array(n), num = new Int32Array(n); for (const q of [7, 7, 4, 4, 2, 2, 1]) { boxOn(a, on, w, h, q, sum, num); for (let i = 0; i < n; i++) { const d = a[i] - v[i]; if (d > .5) a[i] = v[i] + .5; else if (d < -.5) a[i] = v[i] - .5; } } boxOn(a, on, w, h, 1, sum, num); boxOn(a, on, w, h, 1, sum, num); }
+    for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0, o = (y * EW + x) * 4, q = (y - y0) * w + x - x0; x <= r.x1; x++, o += 4, q++) { const t = Math.max(0, Math.min(65535, Math.round(a[q] * 256))); envBuf[o] = t >> 8; envBuf[o + 3] = t & 255; }
+  }
   function uploadEnv(r) {
+    r = {x0:Math.max(0, r.x0 - 16), y0:Math.max(0, r.y0 - 16), x1:Math.min(EW - 1, r.x1 + 16), y1:Math.min(EH - 1, r.y1 + 16)}; smoothElev(r);
     for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0, i = y * EW + r.x0, o = i * 4; x <= r.x1; x++, i++, o += 4) {
-      envBuf[o] = elevL[i]; envBuf[o + 1] = moistL[i]; envBuf[o + 2] = varL[i]; envBuf[o + 3] = 255;
+      envBuf[o + 1] = moistL[i]; envBuf[o + 2] = varL[i];
       envBuf2[o] = tempL[i]; envBuf2[o + 1] = snowL[i]; envBuf2[o + 2] = 128; envBuf2[o + 3] = 255;
     }
     const w = r.x1 - r.x0 + 1, h = r.y1 - r.y0 + 1;
     gl.pixelStorei(gl.UNPACK_ROW_LENGTH, EW); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, r.x0); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, r.y0);
-    gl.bindTexture(gl.TEXTURE_2D, tEnv); gl.texSubImage2D(gl.TEXTURE_2D, 0, r.x0, r.y0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, envBuf);
     gl.bindTexture(gl.TEXTURE_2D, tEnv2); gl.texSubImage2D(gl.TEXTURE_2D, 0, r.x0, r.y0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, envBuf2);
+    gl.bindTexture(gl.TEXTURE_2D, tEnv); gl.texSubImage2D(gl.TEXTURE_2D, 0, r.x0, r.y0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, envBuf); gl.generateMipmap(gl.TEXTURE_2D);
     gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+  }
+  /* the palette: rows 0-5 are the material layers of each terrain id (see FS_MATERIAL), row 6 the province colours */
+  function uploadPalette() {
+    const b = new Uint8Array(256 * 7 * 4), v = V.mode, sat = v === 'sat' || v === 'hybrid', put = (row, id, r, g, bl, a) => b.set([r, g, bl, a].map(x => Math.max(0, Math.min(255, Math.round(x)))), (row * 256 + id) * 4), mix = (a, c, t) => a.map((x, i) => x + (c[i] - x) * t);
+    const bare = sat ? [139, 143, 104] : [242, 240, 232];
+    for (let i = 0; i < 256; i++) { put(0, i, ...bare, 255); put(1, i, 158, 150, 114, 130); put(5, i, 0, 10, 127.5, 0); }
+    for (const t of S.terrains) {
+      if (!t.id) continue; const kn = KIND[t.tex] != null ? t.tex : 'generic', c = rgb(t.color), c2 = rgb(t.color2 || DEFAULT_C2[t.tex] || t.color), [m, r] = MATS[kn] || MATS.generic, g = i => (m[i] || 0) * 255, ca = m[0] || 0;
+      const forest = ca > .5, lawn = [118, 122, 82], base = sat ? forest ? mix(c, lawn, .6) : c : (MAP_TINT[kn] || mix([.92, .91, .88], c.map(x => x / 255), .25)).map(x => x * 255), second = forest ? mix(c2, lawn, .5) : c2, can = forest ? mix(c, c2, .25).map((x, i, a) => x * Math.pow(Math.max(1, 58 / Math.max(8, a[0] * .3 + a[1] * .59 + a[2] * .11)), .75)) : [58, 68, 42]; // from above, no forest is near-black
+      put(0, t.id, ...base, 255); put(1, t.id, ...second, (t.variance ?? .45) * 255); put(2, t.id, can[0] * ca, can[1] * ca, can[2] * ca, ca * 255);
+      put(3, t.id, g(1), g(2), g(3), g(4)); put(4, t.id, g(5), g(6), g(7), g(8)); put(5, t.id, (r[0] || 0) * 255, (r[1] || 0) * 255, (.5 + (r[2] || 0)) * 255, (r[3] || 0) * 255);
+    }
+    for (const p of S.provinces) put(6, p.id, ...rgb(p.color), 255);
+    gl.bindTexture(gl.TEXTURE_2D, tPal); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 7, gl.RGBA, gl.UNSIGNED_BYTE, b);
+  }
+  /* terrain ids → material textures, only over the patch that changed */
+  function drawMaterials(r) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, matFB); gl.useProgram(PM); gl.bindVertexArray(vao); gl.viewport(0, 0, W, H); gl.disable(gl.BLEND); gl.enable(gl.SCISSOR_TEST); gl.scissor(r.x0, r.y0, r.x1 - r.x0 + 1, r.y1 - r.y0 + 1);
+    [tTerr, tPal, tSdf].forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); }); gl.uniform1i(UM.uTerr, 0); gl.uniform1i(UM.uPal, 1); gl.uniform1i(UM.uSdf, 2); gl.uniform2f(UM.uMap, W, H);
+    gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
+    for (let l = 0; l < 6; l++) { gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, tMat, 0, l); gl.uniform1i(UM.uRow, l); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.disable(gl.SCISSOR_TEST); gl.bindTexture(gl.TEXTURE_2D_ARRAY, tMat); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); gl.activeTexture(gl.TEXTURE0);
   }
   function flushGL() {
     if (!PT) return;
-    flushRelief();
+    const pm = V.mode === 'sat' || V.mode === 'hybrid' ? 1 : 2; if (palMode !== pm) { palMode = pm; palDirty = true; }
     if (dirty) {
       upload(tTerr, terr, dirty); upload(tProv, prov, dirty);
       const r = dirty, w = r.x1 - r.x0 + 1, h = r.y1 - r.y0 + 1;
       gl.pixelStorei(gl.UNPACK_ROW_LENGTH, W); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, r.x0); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, r.y0);
       gl.bindTexture(gl.TEXTURE_2D, tBlend); gl.texSubImage2D(gl.TEXTURE_2D, 0, r.x0, r.y0, w, h, gl.RED, gl.UNSIGNED_BYTE, blendL);
       gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
-      dirty = null;
+      matRect = matRect ? {x0:Math.min(matRect.x0, r.x0), y0:Math.min(matRect.y0, r.y0), x1:Math.max(matRect.x1, r.x1), y1:Math.max(matRect.y1, r.y1)} : r; dirty = null;
     }
+    if (volDirty) { volDirty = false; uploadVolcanoes(); }
     if (envDirty) { envDirty = false; envRect = null; uploadEnv({x0:0, y0:0, x1:EW - 1, y1:EH - 1}); }
     else if (envRect) { uploadEnv(envRect); envRect = null; }
-    if (palDirty) {
-      palDirty = false;
-      const b = new Uint8Array(256 * 3 * 4);
-      for (const t of S.terrains) {
-        const c = rgb(t.color), c2 = rgb(t.color2 || DEFAULT_C2[t.tex] || t.color), o = t.id * 4;
-        b[o] = c[0]; b[o + 1] = c[1]; b[o + 2] = c[2]; b[o + 3] = KIND[t.tex] ?? 14;
-        const o2 = 2048 + t.id * 4;
-        b[o2] = c2[0]; b[o2 + 1] = c2[1]; b[o2 + 2] = c2[2]; b[o2 + 3] = Math.round((t.variance ?? 0.45) * 255);
-      }
-      for (const p of S.provinces) { const c = rgb(p.color), o = 1024 + p.id * 4; b.set(c, o); b[o + 3] = 255; }
-      gl.bindTexture(gl.TEXTURE_2D, tPal); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 3, gl.RGBA, gl.UNSIGNED_BYTE, b);
-    }
-    if (roadDirty) {
-      roadDirty = false;
-      const data = VMStreets.buildRoadMesh(S.roads, land, S.lines, W, H, { showRoads: V.roads, showRail: V.rail });
-      roadCount = data.length / 9;
-      gl.bindBuffer(gl.ARRAY_BUFFER, roadBuf); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-      const fd = VMStreets.buildStreetFieldMesh(S.roads);
-      fieldCount = fd.length / 9;
-      gl.bindBuffer(gl.ARRAY_BUFFER, fieldBuf); gl.bufferData(gl.ARRAY_BUFFER, fd, gl.STATIC_DRAW);
-    }
-    /* building footprints are the slowest thing to rebuild: while a road is being dragged, at most every 150 ms */
-    if (polyDirty) {
-      const wait = mode === 'dragPt' && !exporting ? 150 - (performance.now() - polyLast) : 0;
-      if (wait > 0) { clearTimeout(polyT); polyT = setTimeout(ask, wait); }
+    if (palDirty) { palDirty = false; uploadPalette(); matRect = {x0:0, y0:0, x1:W - 1, y1:H - 1}; }
+    if (matRect) { drawMaterials(matRect); matRect = null; }
+    /* cities whose streets changed are rebuilt, a few per frame; while something is being dragged, at most every 120 ms,
+       and never for more than about a third of the time */
+    if (cityDirty) {
+      const wait = (mode === 'dragPt' || mode === 'drag') && !exporting ? Math.max(120, cityCost * 2) - (performance.now() - cityLast) : 0;
+      if (wait > 0) { clearTimeout(cityT); cityT = setTimeout(ask, wait); }
       else {
-        polyDirty = false; polyLast = performance.now();
-        const res = VMStreets.deriveBuildingsAndParks(S.roads, S.parks, S.cities, S.districts, land, W, H);
-        parkCount = res.parkData.length / 9; bldCount = res.bldData.length / 9;
-        gl.bindBuffer(gl.ARRAY_BUFFER, parkBuf); gl.bufferData(gl.ARRAY_BUFFER, res.parkData, gl.STATIC_DRAW);
-        gl.bindBuffer(gl.ARRAY_BUFFER, bldBuf); gl.bufferData(gl.ARRAY_BUFFER, res.bldData, gl.STATIC_DRAW);
+        const t0 = performance.now(), ids = fabric.update(S, exporting ? 0 : 40, toMap(cw / 2, ch / 2)); cityGL.upload(ids); if (ids.length) uploadTown(); cityLast = performance.now(); if (ids.length) cityCost = cityLast - t0; cityDirty = ids.left > 0; cityWait = cityDirty;
       }
     }
   }
-
-  /* ---------- relief fields: windowed, incremental, reusing its buffers ----------
-     A terrain edit only changes the relief within REL_SUP cells of it (the widest blur), so only that
-     neighbourhood is recomputed, inside a window REL_PAD wider so the window's own edges never reach it. */
-  const REL_SUP = 20, REL_PAD = 24, GL_PAD = 30;
-  const relA = new Uint8Array(N * 4), relB = new Uint8Array(N * 4);
-  let relRect = null, rs = null, rsN = 0, rsFree = 0, vstamp = null, vq = null, vsid = 0;
-  const clampR = (x0, y0, x1, y1) => ({x0:Math.max(0, Math.floor(x0)), y0:Math.max(0, Math.floor(y0)), x1:Math.min(W - 1, Math.ceil(x1)), y1:Math.min(H - 1, Math.ceil(y1))});
-  function relMark(x0, y0, x1, y1) {
-    const r = clampR(x0 - REL_SUP, y0 - REL_SUP, x1 + REL_SUP, y1 + REL_SUP);
-    if (r.x0 > r.x1 || r.y0 > r.y1) return;
-    relRect = relRect ? {x0:Math.min(relRect.x0, r.x0), y0:Math.min(relRect.y0, r.y0), x1:Math.max(relRect.x1, r.x1), y1:Math.max(relRect.y1, r.y1)} : r;
-    needGL = true;
+  /* how built-up each map cell is: the area of its city blocks, shared out between the nearest cells */
+  function uploadTown() {
+    const a = new Float32Array(N); let x0 = W, y0 = H, x1 = -1, y1 = -1;
+    for (const G of fabric.groups.values()) for (const b of G.blocks) {
+      if (b.cx < 1 || b.cy < 1 || b.cx > W - 2 || b.cy > H - 2) continue; const x = b.cx - .5, y = b.cy - .5, ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, i = iy * W + ix, m = Math.min(1, b.area);
+      a[i] += m * (1 - fx) * (1 - fy); a[i + 1] += m * fx * (1 - fy); a[i + W] += m * (1 - fx) * fy; a[i + W + 1] += m * fx * fy;
+      if (ix < x0) x0 = ix; if (iy < y0) y0 = iy; if (ix + 1 > x1) x1 = ix + 1; if (iy + 1 > y1) y1 = iy + 1;
+    }
+    /* what was there before has to be cleared too */
+    const now = x1 < 0 ? null : {x0, y0, x1, y1}, r = now && townRect ? {x0:Math.min(x0, townRect.x0), y0:Math.min(y0, townRect.y0), x1:Math.max(x1, townRect.x1), y1:Math.max(y1, townRect.y1)} : now || townRect; townRect = now; if (!r) return;
+    const w = r.x1 - r.x0 + 1, h = r.y1 - r.y0 + 1, b = new Uint8Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) b[y * w + x] = Math.min(255, a[(y + r.y0) * W + x + r.x0] * 255);
+    gl.bindTexture(gl.TEXTURE_2D, tTown); gl.texSubImage2D(gl.TEXTURE_2D, 0, r.x0, r.y0, w, h, gl.RED, gl.UNSIGNED_BYTE, b);
   }
-  function relAll() { relRect = {x0:0, y0:0, x1:W - 1, y1:H - 1}; ask(); }
-  const polyBox = pts => { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const p of pts || []) { if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; } return [x0, y0, x1, y1]; };
-  const relPoly = pts => { if (pts && pts.length) { const b = polyBox(pts); relMark(b[0], b[1], b[2], b[3]); } };
-  const relCity = (c, r) => { const rad = Math.ceil(r || Math.max(c.radius || 12, c.fringe ? VMStreets.cityReach(c) : 0)) + 1; relMark(c.x - rad, c.y - rad, c.x + rad, c.y + rad); };
-  /* what the relief depends on besides the painted layers: terrain kinds, city styles/extents, districts */
-  /* after the document changed from o to n: recompute the relief only around the cities / districts that differ */
-  function relDiff(o, n) {
-    const tk = x => JSON.stringify((x.terrains || []).map(t => [t.id, t.tex]));
-    if (tk(o) !== tk(n)) { relAll(); return; }
-    const by = (a, sig, mark) => {
-      const m = new Map(); for (const v of a.o) m.set(v.id, v);
-      const seen = new Set();
-      for (const v of a.n) { seen.add(v.id); const w = m.get(v.id); if (!w || sig(w) !== sig(v)) { if (w) mark(w); mark(v); } }
-      for (const w of a.o) if (!seen.has(w.id)) mark(w);
-    };
-    by({o:o.cities || [], n:n.cities || []}, c => JSON.stringify([c.x, c.y, c.radius, c.style]), c => relCity(c));
-    by({o:o.districts || [], n:n.districts || []}, d => JSON.stringify([d.style, d.pts]), d => relPoly(d.pts));
-  }
-  function flushRelief() { if (!relRect) return; const r = relRect; relRect = null; reliefCalc(r); }
+  let palMode = 0, volOn = false;
 
-  function relScratch(n) {
-    clearTimeout(rsFree);
-    if (rsN < n) { rsN = n; rs = {a:new Float32Array(n), t:new Float32Array(n), s:new Float32Array(n), w:new Float32Array(n), kk:new Uint8Array(n), seen:new Uint8Array(n), st:new Int32Array(n), cs:new Float64Array(W)}; }
-    if (n > 200000) rsFree = setTimeout(() => { rs = null; rsN = 0; }, 5000); // big whole-map buffers aren't kept around
-    return rs;
+  /* ---------- volcano cones: distance to the cone's edge, normalised per cone, for terrain painted as a volcano ---------- */
+  const GL_PAD = 14;
+  const hasVolcano = () => S.terrains.some(t => t.tex === 'volcano');
+  function relMark() { if (volOn || hasVolcano()) volDirty = true; needGL = true; }
+  function relAll() { volDirty = true; ask(); }
+  function uploadVolcanoes() {
+    const ids = new Set(S.terrains.filter(t => t.tex === 'volcano').map(t => t.id)); let x0 = W, y0 = H, x1 = -1, y1 = -1;
+    if (ids.size) for (let y = 0; y < H; y++) for (let x = 0, i = y * W; x < W; x++, i++) if (ids.has(terr[i]) && land[i]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 < 0) { if (volOn) { gl.deleteTexture(tVol); tVol = mkTex(gl.RG8, gl.RG, gl.UNSIGNED_BYTE, 1, 1, gl.LINEAR, new Uint8Array(2)); volOn = false; } return; }
+    x0 = Math.max(0, x0 - 8); y0 = Math.max(0, y0 - 8); x1 = Math.min(W - 1, x1 + 8); y1 = Math.min(H - 1, y1 + 8);
+    const w = x1 - x0 + 1, h = y1 - y0 + 1, n = w * h, d = new Float32Array(n), on = new Uint8Array(n), a = new Float32Array(n), b = new Float32Array(n);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y + y0) * W + x + x0, j = y * w + x; if (ids.has(terr[i]) && land[i]) { on[j] = 1; d[j] = 1e6; } }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const j = y * w + x; let v = d[j]; if (!v) continue; if (x) v = Math.min(v, d[j - 1] + 1); if (y) { v = Math.min(v, d[j - w] + 1); if (x) v = Math.min(v, d[j - w - 1] + 1.414); if (x < w - 1) v = Math.min(v, d[j - w + 1] + 1.414); } d[j] = v; }
+    for (let y = h - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--) { const j = y * w + x; let v = d[j]; if (!v) continue; if (x < w - 1) v = Math.min(v, d[j + 1] + 1); if (y < h - 1) { v = Math.min(v, d[j + w] + 1); if (x < w - 1) v = Math.min(v, d[j + w + 1] + 1.414); if (x) v = Math.min(v, d[j + w - 1] + 1.414); } d[j] = v; }
+    for (let i = 0; i < n; i++) {
+      if (on[i] !== 1) continue; let c = 0, mx = 1; const cone = [i]; on[i] = 2;
+      while (c < cone.length) { const j = cone[c++], x = j % w; if (d[j] > mx) mx = d[j]; if (x > 0 && on[j - 1] === 1) { on[j - 1] = 2; cone.push(j - 1); } if (x < w - 1 && on[j + 1] === 1) { on[j + 1] = 2; cone.push(j + 1); } if (j >= w && on[j - w] === 1) { on[j - w] = 2; cone.push(j - w); } if (j < n - w && on[j + w] === 1) { on[j + w] = 2; cone.push(j + w); } }
+      const size = Math.min(1, mx / 40); for (const j of cone) { a[j] = d[j] / mx; b[j] = size; }
+    }
+    const t = new Float32Array(n), cs = new Float64Array(w); for (const [f, r] of [[a, 3], [a, 3], [b, 2]]) { boxH(f, t, w, h, r); boxV(t, f, w, h, r, cs); }
+    const out = new Uint8Array(N * 2); for (let y = 0; y < h; y++) for (let x = 0, j = y * w, o = ((y + y0) * W + x0) * 2; x < w; x++, j++, o += 2) { out[o] = a[j] * 255; out[o + 1] = b[j] * 255; }
+    gl.deleteTexture(tVol); tVol = mkTex(gl.RG8, gl.RG, gl.UNSIGNED_BYTE, W, H, gl.LINEAR, out); volOn = true;
   }
   /* sliding box blurs over a ww×wh window, clamped at the window edges */
   function boxH(a, b, ww, wh, r) {
@@ -483,136 +475,6 @@
       const o = y * ww, ya = y + r + 1, ys = y - r, oa = (ya >= wh ? wh - 1 : ya) * ww, os = (ys < 0 ? 0 : ys) * ww;
       for (let x = 0; x < ww; x++) { b[o + x] = cs[x] / n; cs[x] += a[oa + x] - a[os + x]; }
     }
-  }
-  const styleIdOf = s => {
-    if (s === 'cbd') return 6;
-    if (s === 'historic' || s === 'european') return 2;
-    if (s === 'asian') return 3;
-    if (s === 'port' || s === 'coastal') return 4;
-    if (s === 'industrial' || s === 'transit') return 5;
-    if (s === 'residential' || s === 'suburbs') return 7;
-    if (s === 'civic') return 8;
-    if (s === 'airport') return 9;
-    if (s === 'commercial') return 10;
-    return 1;
-  };
-  function reliefCalc(R) {
-    if (!PT) return;
-    R = R || {x0:0, y0:0, x1:W - 1, y1:H - 1};
-    const kd = new Uint8Array(256), vf = new Uint8Array(256);
-    for (const t of S.terrains) kd[t.id] = KIND[t.tex] ?? 14;
-    for (let i = 0; i < 256; i++) vf[i] = RP[kd[i]][4] > 0 ? 1 : 0;
-    let x0 = Math.max(0, R.x0 - REL_PAD), y0 = Math.max(0, R.y0 - REL_PAD), x1 = Math.min(W - 1, R.x1 + REL_PAD), y1 = Math.min(H - 1, R.y1 + REL_PAD);
-    /* volcano cones are normalised per cone, so any cone reaching the window is taken in whole */
-    let anyV = false;
-    for (let pass = 0; pass < 6; pass++) {
-      let gx0 = x0, gy0 = y0, gx1 = x1, gy1 = y1;
-      for (let y = y0; y <= y1; y++) for (let x = x0, i = y * W + x0; x <= x1; x++, i++) {
-        if (!vf[terr[i]] || !land[i] || (vstamp && vstamp[i] === vsid)) continue;
-        if (!vstamp) { vstamp = new Uint32Array(N); vq = new Int32Array(N); }
-        if (!anyV) { anyV = true; vsid++; }
-        let n = 0, cx0 = x, cy0 = y, cx1 = x, cy1 = y; vq[n++] = i; vstamp[i] = vsid;
-        while (n) {
-          const j = vq[--n], jx = j % W, jy = (j / W) | 0;
-          if (jx < cx0) cx0 = jx; if (jx > cx1) cx1 = jx; if (jy < cy0) cy0 = jy; if (jy > cy1) cy1 = jy;
-          if (jx > 0) { const q = j - 1; if (vstamp[q] !== vsid && land[q] && vf[terr[q]]) { vstamp[q] = vsid; vq[n++] = q; } }
-          if (jx < W - 1) { const q = j + 1; if (vstamp[q] !== vsid && land[q] && vf[terr[q]]) { vstamp[q] = vsid; vq[n++] = q; } }
-          if (j >= W) { const q = j - W; if (vstamp[q] !== vsid && land[q] && vf[terr[q]]) { vstamp[q] = vsid; vq[n++] = q; } }
-          if (j < N - W) { const q = j + W; if (vstamp[q] !== vsid && land[q] && vf[terr[q]]) { vstamp[q] = vsid; vq[n++] = q; } }
-        }
-        gx0 = Math.min(gx0, cx0 - 8); gy0 = Math.min(gy0, cy0 - 8); gx1 = Math.max(gx1, cx1 + 8); gy1 = Math.max(gy1, cy1 + 8);
-      }
-      gx0 = Math.max(0, gx0); gy0 = Math.max(0, gy0); gx1 = Math.min(W - 1, gx1); gy1 = Math.min(H - 1, gy1);
-      if (gx0 === x0 && gy0 === y0 && gx1 === x1 && gy1 === y1) break;
-      x0 = gx0; y0 = gy0; x1 = gx1; y1 = gy1;
-    }
-    const ww = x1 - x0 + 1, wh = y1 - y0 + 1, wn = ww * wh, sc = relScratch(wn);
-    const a = sc.a, t = sc.t, s = sc.s, bw = sc.w, kk = sc.kk, cs = sc.cs;
-    let anyB = false;
-    for (let y = 0, j = 0; y < wh; y++) for (let x = 0, i = (y0 + y) * W + x0; x < ww; x++, i++, j++) {
-      kk[j] = land[i] ? kd[terr[i]] : 255; const b = blendL[i]; bw[j] = b / 255; if (b) anyB = true;
-    }
-    if (anyB) { boxH(bw, t, ww, wh, 3); boxV(t, bw, ww, wh, 3, cs); }
-    const field = (tab, r, passes) => {
-      for (let j = 0; j < wn; j++) a[j] = kk[j] === 255 ? 0 : tab[kk[j]];
-      if (anyB) { s.set(a.subarray(0, wn)); for (let p = 0; p < 2; p++) { boxH(s, t, ww, wh, 9); boxV(t, s, ww, wh, 9, cs); } }
-      for (let p = 0; p < passes; p++) { boxH(a, t, ww, wh, r); boxV(t, a, ww, wh, r, cs); }
-      if (anyB) for (let j = 0; j < wn; j++) a[j] += (s[j] - a[j]) * bw[j];
-    };
-    const ox = R.x0 - x0, oy = R.y0 - y0, rw = R.x1 - R.x0 + 1, rh = R.y1 - R.y0 + 1;
-    const pack = (dst, ch, add) => { for (let y = 0; y < rh; y++) { let j = (oy + y) * ww + ox, o = ((R.y0 + y) * W + R.x0) * 4 + ch; for (let x = 0; x < rw; x++, j++, o += 4) dst[o] = (a[j] + add) * 255; } };
-    [[0,4,2],[1,3,2],[2,2,2],[3,2,2]].forEach(([c, r, passes]) => { field(RP.map(v => v[c]), r, passes); pack(relA, c, c === 2 ? .5 : 0); });
-    field(RP.map((v, i) => CITYD[i] || 0), 1, 1); pack(relB, 2, 0);
-    /* volcano cones: distance to the cone edge, normalised per cone */
-    if (anyV) {
-      const vm = sc.seen; vm.fill(0, 0, wn);
-      for (let j = 0; j < wn; j++) { const q = kk[j]; if (q !== 255 && RP[q][4] > 0) vm[j] = 1; a[j] = vm[j] ? 1e6 : 0; }
-      for (let y = 0; y < wh; y++) for (let x = 0; x < ww; x++) {
-        const i = y * ww + x; let v = a[i]; if (!v) continue;
-        if (x) v = Math.min(v, a[i - 1] + 1);
-        if (y) { v = Math.min(v, a[i - ww] + 1); if (x) v = Math.min(v, a[i - ww - 1] + 1.414); if (x < ww - 1) v = Math.min(v, a[i - ww + 1] + 1.414); }
-        a[i] = v;
-      }
-      for (let y = wh - 1; y >= 0; y--) for (let x = ww - 1; x >= 0; x--) {
-        const i = y * ww + x; let v = a[i]; if (!v) continue;
-        if (x < ww - 1) v = Math.min(v, a[i + 1] + 1);
-        if (y < wh - 1) { v = Math.min(v, a[i + ww] + 1); if (x < ww - 1) v = Math.min(v, a[i + ww + 1] + 1.414); if (x) v = Math.min(v, a[i + ww - 1] + 1.414); }
-        a[i] = v;
-      }
-      s.fill(0, 0, wn); bw.fill(0, 0, wn);
-      const st = sc.st;
-      for (let i = 0; i < wn; i++) {
-        if (vm[i] !== 1) continue;
-        let n = 0, cnt = 0, mx = 1; st[n++] = i; vm[i] = 2;
-        /* collect the cone into the tail of st (grows downward from wn) while the stack grows up from 0 */
-        while (n) {
-          const j = st[--n]; st[wn - 1 - cnt++] = j; if (a[j] > mx) mx = a[j]; const x = j % ww;
-          if (x > 0 && vm[j - 1] === 1) { vm[j - 1] = 2; st[n++] = j - 1; }
-          if (x < ww - 1 && vm[j + 1] === 1) { vm[j + 1] = 2; st[n++] = j + 1; }
-          if (j >= ww && vm[j - ww] === 1) { vm[j - ww] = 2; st[n++] = j - ww; }
-          if (j < wn - ww && vm[j + ww] === 1) { vm[j + ww] = 2; st[n++] = j + ww; }
-        }
-        const vsv = Math.min(1, mx / 40);
-        for (let q = 0; q < cnt; q++) { const j = st[wn - 1 - q]; s[j] = a[j] / mx; bw[j] = vsv; }
-      }
-      for (let p = 0; p < 2; p++) { boxH(s, t, ww, wh, 3); boxV(t, s, ww, wh, 3, cs); }
-      boxH(bw, t, ww, wh, 2); boxV(t, bw, ww, wh, 2, cs);
-      a.set(s.subarray(0, wn)); pack(relB, 0, 0); a.set(bw.subarray(0, wn)); pack(relB, 1, 0);
-    } else for (let y = 0; y < rh; y++) for (let x = 0, o = ((R.y0 + y) * W + R.x0) * 4; x < rw; x++, o += 4) { relB[o] = 0; relB[o + 1] = 0; }
-    for (let y = 0; y < rh; y++) for (let x = 0, o = ((R.y0 + y) * W + R.x0) * 4 + 3; x < rw; x++, o += 4) relB[o] = 1;
-    for (const c of S.cities) {
-      const sid = styleIdOf(c.style); if (sid === 1) continue;
-      const rad = Math.ceil(c.radius || 12), r2 = rad * rad;
-      const cx0 = Math.max(R.x0, Math.floor(c.x - rad)), cx1 = Math.min(R.x1, Math.ceil(c.x + rad));
-      const cy0 = Math.max(R.y0, Math.floor(c.y - rad)), cy1 = Math.min(R.y1, Math.ceil(c.y + rad));
-      for (let y = cy0; y <= cy1; y++) for (let x = cx0; x <= cx1; x++) if ((x - c.x) ** 2 + (y - c.y) ** 2 <= r2) relB[(y * W + x) * 4 + 3] = sid;
-    }
-    for (const D of S.districts || []) {
-      const pts = D.pts; if (!pts || pts.length < 3) continue;
-      const zKey = D.zone || D.style || 'midrise';
-      const sid = styleIdOf(zKey);
-      const zMeta = VMStreets.DISTRICT_ZONES[zKey];
-      const zDens = zMeta ? Math.round(zMeta.density * 255) : 0;
-      let pa = H, pb = 0; for (const p of pts) { pa = Math.min(pa, p[1]); pb = Math.max(pb, p[1]); }
-      for (let y = Math.max(R.y0, Math.floor(pa)); y <= Math.min(R.y1, Math.ceil(pb)); y++) {
-        const yc = y + .5, xs = [];
-        for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xa,ya] = pts[j], [xb,yb] = pts[i]; if ((ya <= yc) !== (yb <= yc)) xs.push(xa + (yc - ya) / (yb - ya) * (xb - xa)); }
-        xs.sort((m,n) => m - n);
-        for (let q = 0; q + 1 < xs.length; q += 2) {
-          const xa = Math.max(R.x0, Math.ceil(xs[q] - .5)), xb = Math.min(R.x1, Math.floor(xs[q + 1] - .5));
-          for (let x = xa; x <= xb; x++) {
-            const idx = (y * W + x) * 4;
-            relB[idx + 3] = sid;
-            if (zDens && relB[idx + 2] > 20) relB[idx + 2] = Math.max(relB[idx + 2], zDens);
-          }
-        }
-      }
-    }
-    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, W); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, R.x0); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, R.y0);
-    gl.bindTexture(gl.TEXTURE_2D, tRelA); gl.texSubImage2D(gl.TEXTURE_2D, 0, R.x0, R.y0, rw, rh, gl.RGBA, gl.UNSIGNED_BYTE, relA);
-    gl.bindTexture(gl.TEXTURE_2D, tRelB); gl.texSubImage2D(gl.TEXTURE_2D, 0, R.x0, R.y0, rw, rh, gl.RGBA, gl.UNSIGNED_BYTE, relB);
-    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
-    askRect(R.x0, R.y0, R.x1, R.y1);
   }
 
   /* ---------- rivers: a natural channel built from the drawn line ----------
@@ -680,12 +542,16 @@
     return {p, al, hw};
   }
   function riverGeom(L) {
-    let g = riverCache.get(L); if (g && g.src === L.pts && g.w === L.width) return g;
+    /* its points can be dragged in place, so compare them and not just the list */
+    let sig = L.pts.length; for (const q of L.pts) sig = Math.imul(Math.imul(sig ^ (q[0] * 1024 | 0), 16777619) ^ (q[1] * 1024 | 0), 16777619);
+    let g = riverCache.get(L); if (g && g.sig === sig && g.w === L.width) return g;
     const seed = [...String(L.id)].reduce((a, c) => a * 31 + c.charCodeAt(0) & 65535, 7) / 97;
     let p = splineRiver(L.pts, .15);
-    if (p.length > 1 && sdfBil(p[0][0], p[0][1]) < sdfBil(p[p.length - 1][0], p[p.length - 1][1])) p.reverse();   // source first
+    if (!L.dir && p.length > 1 && sdfBil(p[0][0], p[0][1]) < sdfBil(p[p.length - 1][0], p[p.length - 1][1])) p.reverse();   // source first (rivers the generator made are already drawn that way: dir)
     let cum = cumOf(p); const len = cum[cum.length - 1] || 1;
-    const hw = cum.map(c => L.width / 2 * (.18 + .82 * Math.pow(c / len, .6)));
+    /* wider downstream, and flaring into an estuary over the last stretch if it ends in the sea */
+    let shore = Infinity; if (sdfBil(p[p.length - 1][0], p[p.length - 1][1]) < .3) { let i = p.length - 1; while (i > 0 && sdfBil(p[i][0], p[i][1]) <= 0) i--; shore = cum[i]; }
+    const flare = 1.5 + 2.4 * L.width, hw = cum.map(c => { const t = Math.max(0, 1 - Math.max(0, shore - c) / flare); return L.width / 2 * (.18 + .82 * Math.pow(c / len, .6)) * (1 + .95 * t * t); });
     /* meanders: displace the spline sideways along its own normal */
     const nrm0 = p.map((_, i) => { const a = p[Math.max(0, i - 2)], b = p[Math.min(p.length - 1, i + 2)], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1; return [-dy / l, dx / l]; });
     let ph = noise1(seed, 3) * 6.283; const mp = [];
@@ -704,12 +570,12 @@
     const fine = coarse.p.length > 1 ? splineRiver(coarse.p, .05, true) : [];
     const base = fine.length > 1 ? {p:fine.map(q => [q[0], q[1]]), al:fine.map(q => coarse.al[q[2]] + (coarse.al[Math.min(q[2] + 1, coarse.al.length - 1)] - coarse.al[q[2]]) * q[3]),
       hw:fine.map(q => coarse.hw[q[2]] + (coarse.hw[Math.min(q[2] + 1, coarse.hw.length - 1)] - coarse.hw[q[2]]) * q[3])} : coarse;
-    g = {src:L.pts, w:L.width, base, seed, lod:new Map()};
+    /* from here on `al` counts half-widths, not cells: the wobble of the banks keeps pace with the channel as it widens */
+    { let q = 0, was = base.al[0]; base.al = base.al.map((a, i) => { q += (a - was) / (base.hw[i] + .03); was = a; return q; }); }
+    g = {sig, w:L.width, base, seed, lod:new Map()};
     riverCache.set(L, g);
     return g;
   }
-  /* estuary widening near the coast, as the shader does it */
-  const estAt = (x, y) => { const s = sdfBil(x, y), t = Math.max(0, Math.min(1, s / 2.5)); return 1 - t * t * (3 - 2 * t); };
   /* one ribbon (triangle strip) along a line: x, y, along, across, half width of the channel, curvature × half width */
   function riverStrip(line, half) {
     const {p, al, hw} = line, n = p.length, v = new Float32Array(n * 12), cum = cumOf(p), sp = (cum[n - 1] || 1) / Math.max(1, n - 1);
@@ -733,66 +599,14 @@
       m = {water:wl, corr:relaxLine(g.base, cNeed, sp, sp * 2)};
       if (g.lod.size > 12) g.lod.clear(); g.lod.set(b, m);
     }
-    const wv = riverStrip(m.water, i => { const h = m.water.hw[i], e = estAt(m.water.p[i][0], m.water.p[i][1]); return h * (1 + 1.3 * e) * 1.35 + 1.6 * pc; });
+    const wv = riverStrip(m.water, i => { return m.water.hw[i] * 1.35 + 1.6 * pc; });
     const cv = riverStrip(m.corr, i => { const h = m.corr.hw[i]; return h * 1.3 + Math.max(h * 2.6, .14) + 1.6 * pc; });
     return {wv, cv};
   }
   function geoUni(u, g) { gl.uniform4f(u.uGeo, g ? 1 : 0, g ? g.region : 0, g ? g.pc : 0, 0); if (g) { gl.uniform4f(u.uGeoBox, ...g.box); gl.uniform4f(u.uGeoRef, ...g.ref); gl.uniform1f(u.uGeoKm, g.km); } }
   const viewModeNum = () => V.mode === 'map' ? 1 : V.mode === 'hybrid' ? 2 : V.mode === 'topo' ? 3 : V.mode === 'pol' ? 4 : 0;
-
-  /* the street field (see VS_FIELD in shaders.js), drawn at the size of the picture being made, into its own
-     colour + depth target; only when zoomed in far enough for lots to show, and only on the flat map */
-  let fieldOn = false;
-  function drawField(w, h, vx, vy, vk, sc, geo, fb, clip, ox, oy) {
-    fieldOn = false;
-    if (!PField || !fieldCount || geo || fieldBad || !S.districts || !S.districts.length) return;
-    const pxm = 713 * ((S.env && S.env.worldScale) || 1) / (vk * sc);
-    if (pxm > 60) return;
-    if (fieldW !== w || fieldH !== h || !fieldFB) {
-      if (fieldFB) { gl.deleteFramebuffer(fieldFB); gl.deleteTexture(fieldTex); gl.deleteTexture(fieldTex2); gl.deleteRenderbuffer(fieldDepth); }
-      fieldTex = mkTex(gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, w, h, gl.NEAREST, null);
-      fieldTex2 = mkTex(gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, w, h, gl.NEAREST, null);
-      fieldDepth = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, fieldDepth); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
-      fieldFB = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fieldFB);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, fieldTex, 0);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, fieldTex2, 0);
-      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
-      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, fieldDepth);
-      fieldW = w; fieldH = h;
-      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) { fieldBad = true; gl.bindFramebuffer(gl.FRAMEBUFFER, fb); return; }
-    }
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fieldFB); gl.viewport(0, 0, w, h);
-    gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true);
-    gl.clearBufferfv(gl.COLOR, 0, [0, 0, 1, 1]); gl.clearBufferfv(gl.COLOR, 1, [0, 0, 0, 0]); gl.clearBufferfv(gl.DEPTH, 0, [1]);
-    gl.useProgram(PField); gl.bindVertexArray(vaoPoly); gl.bindBuffer(gl.ARRAY_BUFFER, fieldBuf);
-    const lP = gl.getAttribLocation(PField, 'aPos'), lA = gl.getAttribLocation(PField, 'aA'), lS = gl.getAttribLocation(PField, 'aSeg'), lI = gl.getAttribLocation(PField, 'aId');
-    [lP, lA, lS, lI].forEach(l => gl.enableVertexAttribArray(l));
-    gl.vertexAttribPointer(lP, 2, gl.FLOAT, false, 36, 0); gl.vertexAttribPointer(lA, 2, gl.FLOAT, false, 36, 8); gl.vertexAttribPointer(lS, 4, gl.FLOAT, false, 36, 16); gl.vertexAttribPointer(lI, 1, gl.FLOAT, false, 36, 32);
-    gl.uniform2f(UF.uRes, w, h); gl.uniform2f(UF.uOrigin, ox, oy); gl.uniform3f(UF.uView, vx, vy, vk); gl.uniform1f(UF.uScale, sc);
-    gl.uniform1f(UF.uFieldP, VMStreets.FIELD_P); gl.uniform1f(UF.uFieldE, VMStreets.FIELD_E);
-    gl.drawArrays(gl.TRIANGLES, 0, fieldCount);
-    [lP, lA, lS, lI].forEach(l => gl.disableVertexAttribArray(l));
-    gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, w, h);
-    fieldOn = true;
-  }
-  function drawPolyPass(buf, count, w, h, vx, vy, vk, sc, geo, vm, ox, oy) {
-    if (!PPoly || !count) return;
-    gl.useProgram(PPoly); gl.bindVertexArray(vaoPoly); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    const lPos = gl.getAttribLocation(PPoly, 'aPos'), lCol = gl.getAttribLocation(PPoly, 'aCol'), lKind = gl.getAttribLocation(PPoly, 'aKind'), lUV = gl.getAttribLocation(PPoly, 'aUV');
-    gl.enableVertexAttribArray(lPos); gl.enableVertexAttribArray(lCol); gl.enableVertexAttribArray(lKind); gl.enableVertexAttribArray(lUV);
-    gl.vertexAttribPointer(lPos, 2, gl.FLOAT, false, 36, 0); gl.vertexAttribPointer(lCol, 4, gl.FLOAT, false, 36, 8); gl.vertexAttribPointer(lKind, 1, gl.FLOAT, false, 36, 24); gl.vertexAttribPointer(lUV, 2, gl.FLOAT, false, 36, 28);
-    gl.uniform2f(UP.uRes, w, h); gl.uniform2f(UP.uOrigin, ox, oy); gl.uniform3f(UP.uView, vx, vy, vk); gl.uniform1f(UP.uScale, sc); gl.uniform1f(UP.uViewMode, vm); geoUni(UP, geo);
-    const E = S.env || defaultEnv();
-    gl.uniform1f(UP.uWorldScale, E.worldScale || 1.0); gl.uniform2f(UP.uMap, W, H); gl.uniform1f(UP.uCoastRough, E.coastRough);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tSdf); gl.uniform1i(UP.uSdf, 0);
-    gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D, fieldOn ? fieldTex : null); gl.uniform1i(UP.uField, 10);
-    gl.activeTexture(gl.TEXTURE11); gl.bindTexture(gl.TEXTURE_2D, fieldOn ? fieldTex2 : null); gl.uniform1i(UP.uField2, 11);
-    gl.uniform1f(UP.uFieldOn, fieldOn ? 1 : 0); gl.uniform1f(UP.uFieldP, VMStreets.FIELD_P); gl.uniform1f(UP.uFieldE, VMStreets.FIELD_E);
-    gl.drawArrays(gl.TRIANGLES, 0, count);
-    gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE11); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0);
-    gl.disableVertexAttribArray(lPos); gl.disableVertexAttribArray(lCol); gl.disableVertexAttribArray(lKind); gl.disableVertexAttribArray(lUV);
-  }
+  /* the uniforms every map program shares */
+  function viewUni(u, v) { gl.uniform2f(u.uRes, v.w, v.h); gl.uniform2f(u.uOrigin, v.ox, v.oy); gl.uniform3f(u.uView, 0, 0, v.k); gl.uniform1f(u.uScale, v.sc); gl.uniform2f(u.uMap, W, H); geoUni(u, v.geo); }
 
   function activeOverlay() {
     if (exporting) return 0;
@@ -805,126 +619,65 @@
     return V.overlay;
   }
 
-  /* intermediate textures for one band of TB rows (plus a row above and below, so slopes and contour widths
-     at a band's edge see the same neighbours as in one draw): heights; terrain colour + kind, the city request
-     (tint, density), water share + city zone; the city picture */
-  const TB = 128;
-  function passTargets(w) {
-    if (IT && IT.w >= w) return IT;
-    if (IT) { for (const t of IT.tex) gl.deleteTexture(t); for (const f of IT.fbs) gl.deleteFramebuffer(f); IT = null; }
-    const ih = TB + 2, tex = [0, 1, 2, 3, 4].map(() => mkTex(gl.RGBA32F, gl.RGBA, gl.FLOAT, w, ih, gl.NEAREST, null));
-    const [tH, tS, tR, tM, tC] = tex;
-    const mk = ts => {
-      const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
-      ts.forEach((t, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0));
-      gl.drawBuffers(ts.map((_, i) => gl.COLOR_ATTACHMENT0 + i));
-      const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE; gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      return ok ? fb : null;
-    };
-    const fbs = [mk([tH]), mk([tS, tR, tM]), mk([tC])];
-    IT = {w, ih, tex, fbs, tH, tS, tR, tM, tC};
-    if (fbs.some(f => !f)) { console.error('map renderer: float render targets incomplete'); for (const t of tex) gl.deleteTexture(t); for (const f of fbs) if (f) gl.deleteFramebuffer(f); IT = null; }
-    return IT;
+  /* rivers, in two parts: 0 the green banks (under the city), 1 the water (over it, under the bridges) */
+  function drawRivers(part, v) {
+    if (!PR) return; const E = S.env || defaultEnv(), pcell = v.geo ? v.geo.pc : 1 / (v.k * v.sc);
+    const gs = []; for (const L of S.lines) if (L.kind === 'river' && L.pts && L.pts.length > 1) gs.push(riverGeom(L)); if (!gs.length) return;
+    gl.useProgram(PR); viewUni(UR, v); gl.uniform1f(UR.uViewMode, v.mode); gl.uniform1f(UR.uCoastRough, E.coastRough); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tSdf); gl.uniform1i(UR.uSdf, 0);
+    gl.bindVertexArray(vaoRiver); gl.bindBuffer(gl.ARRAY_BUFFER, rbuf);
+    /* every river's two ribbons in one buffer, rebuilt only when the rivers or the zoom change */
+    if (rivMesh.pc !== pcell || rivMesh.gs.length !== gs.length || gs.some((g, i) => g !== rivMesh.gs[i])) {
+      const ms = gs.map(g => riverMeshes(g, pcell)); let tot = 0; for (const m of ms) tot += m.wv.length + m.cv.length;
+      const a = new Float32Array(tot), runs = []; let o = 0;
+      for (let i = 0; i < ms.length; i++) { a.set(ms[i].cv, o); runs.push([0, gs[i].seed, o / 6, ms[i].cv.length / 6]); o += ms[i].cv.length; }
+      for (let i = 0; i < ms.length; i++) { a.set(ms[i].wv, o); runs.push([1, gs[i].seed, o / 6, ms[i].wv.length / 6]); o += ms[i].wv.length; }
+      gl.bufferData(gl.ARRAY_BUFFER, a, gl.DYNAMIC_DRAW); rivMesh = {pc:pcell, gs, runs};
+      const A = VMCityGL.SLOTS; for (const [s, n, off] of [[A.aPos, 2, 0], [A.aUV, 2, 8], [A.aHw, 1, 16], [A.aK, 1, 20]]) { gl.enableVertexAttribArray(s); gl.vertexAttribPointer(s, n, gl.FLOAT, false, 24, off); }
+    }
+    const run = mode => { gl.uniform1f(UR.uPart, mode); for (const [p, seed, first, count] of rivMesh.runs) if (p === part) { gl.uniform1f(UR.uSeed, seed); gl.drawArrays(gl.TRIANGLE_STRIP, first, count); } };
+    if (!part) return run(0);
+    /* first settle which river owns each pixel (in the depth buffer), then colour each pixel once */
+    gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LESS); gl.colorMask(false, false, false, false); run(2);
+    gl.colorMask(true, true, true, true); gl.depthMask(false); gl.depthFunc(gl.LEQUAL); run(1);
+    gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.DEPTH_TEST);
   }
-  /* the terrain into framebuffer fb (limited to clip = [x, y, w, h] in GL pixels, or all of it), band by band:
-     heights -> terrain surface (+ where a city goes) -> city picture -> final picture */
-  function drawTerrainPasses(w, h, setU, fb, clip) {
-    const x0 = clip ? Math.max(0, clip[0]) : 0, y0 = clip ? Math.max(0, clip[1]) : 0, x1 = clip ? Math.min(w, clip[0] + clip[2]) : w, y1 = clip ? Math.min(h, clip[1] + clip[3]) : h;
-    if (x1 <= x0 || y1 <= y0) return;
-    const it = passTargets(w); if (!it) return;
-    PPass.forEach((P, i) => { gl.useProgram(P); setU(UPs[i]); });
-    const unitTex = (unit, t) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); };
-    const ix0 = Math.max(0, x0 - 1), ix1 = Math.min(w, x1 + 1);
+
+  /* Draw the map into framebuffer fb (null = the screen), limited to rects rs [x0, y0, x1, y1] (top-left origin, px).
+     The terrain goes first, in bands so that no single draw keeps the card busy for long, then everything on top of it
+     once per rect. budget: ms to spend on new building tiles (0 = make all of them now). Returns the tiles still to come. */
+  function paint(fb, rs, w, h, vx, vy, vk, sc, geo, budget = 0) {
+    if (!PT) return [];
+    const E = S.env || defaultEnv(), az = E.sunAz * Math.PI / 180, alt = E.sunAlt * Math.PI / 180, ov = activeOverlay(), left = [];
+    const v = {w, h, fb, ox:-vx / vk, oy:-vy / vk, k:vk, sc, geo, mode:viewModeNum(), rough:E.coastRough, budget, lpc:geo ? geo.pc : 1 / (vk * (exporting ? sc : dpr)), show:{roads:V.roads, rail:V.rail, buildings:V.buildings, rivers:V.lines && S.lines.length > 0}, river:p => drawRivers(p, v)};
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, w, h); gl.disable(gl.BLEND); gl.useProgram(PT); gl.bindVertexArray(vao); viewUni(U, v);
+    [tSdf, tProv, tPal, tBlend, tEnv, tEnv2, tVol, tNoise].forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); }); gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D_ARRAY, tMat); gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, tTown); gl.activeTexture(gl.TEXTURE0);
+    gl.uniform2i(U.uMapI, W, H); gl.uniform1f(U.uBorderPx, 1.15 * sc); gl.uniform4f(U.uFlags, V.terrain ? 1 : 0, showProv() ? 1 : 0, V.alpha, V.borders ? 1 : 0); gl.uniform1f(U.uViewMode, v.mode);
+    gl.uniform4f(U.uSun, Math.cos(alt) * Math.sin(az), -Math.cos(alt) * Math.cos(az), Math.sin(alt), E.relief); gl.uniform4f(U.uStyle, E.softness, E.contours ? 1 : 0, E.coastRough, ov); gl.uniform1f(U.uShowBlend, tool === 'blend' && !exporting ? 1 : 0);
     gl.enable(gl.SCISSOR_TEST);
-    for (let y = y0; y < y1; y += TB) {
-      const yb = Math.min(y1, y + TB), off = Math.max(0, y - 1), ihb = Math.min(h, yb + 1) - off; // intermediate row 0 = picture row off
-      const pass = (i, target, ins) => {
-        gl.bindFramebuffer(gl.FRAMEBUFFER, target); gl.useProgram(PPass[i]); const u = UPs[i];
-        gl.uniform2f(u.uFC, 0, off); gl.uniform2f(u.uIO, 0, 0);
-        ins.forEach((t, k) => unitTex(9 + k, t)); gl.drawArrays(gl.TRIANGLES, 0, 3);
-      };
-      gl.viewport(0, 0, it.w, it.ih); gl.scissor(ix0, 0, ix1 - ix0, ihb);
-      pass(0, it.fbs[0], []);
-      pass(1, it.fbs[1], [it.tH]);
-      pass(2, it.fbs[2], [it.tR, it.tM]);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, w, h); gl.scissor(x0, y, x1 - x0, yb - y);
-      gl.useProgram(PPass[3]); const u = UPs[3]; gl.uniform2f(u.uFC, 0, 0); gl.uniform2f(u.uIO, 0, off);
-      [it.tH, it.tS, it.tR, it.tM, it.tC].forEach((t, k) => unitTex(9 + k, t));
-      gl.drawArrays(gl.TRIANGLES, 0, 3); gl.flush();
-    }
-    for (let k = 9; k < 14; k++) unitTex(k, null);
-    gl.activeTexture(gl.TEXTURE0);
-    if (clip) gl.scissor(clip[0], clip[1], clip[2], clip[3]); else gl.disable(gl.SCISSOR_TEST);
-  }
-
-  /* fb / clip: the framebuffer the caller bound and the scissor box it set (null = none); the split terrain
-     draws elsewhere in between and restores both */
-  function drawGL(w, h, vx, vy, vk, sc, geo, fb = null, clip = null) {
-    if (!PT) return;
-    const vm = viewModeNum(), E = S.env || defaultEnv();
-    const ox = -vx / vk, oy = -vy / vk, ws = E.worldScale || 1.0;
-    const az = E.sunAz * Math.PI / 180, alt = E.sunAlt * Math.PI / 180;
-    const sx = Math.cos(alt) * Math.sin(az), sy = -Math.cos(alt) * Math.cos(az), sz = Math.sin(alt);
-    const ov = activeOverlay();
-    gl.viewport(0, 0, w, h); gl.bindVertexArray(vao);
-    const bind = (u, t, unit) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(u, unit); };
-    const setU = u => {
-      gl.uniform2f(u.uRes, w, h); gl.uniform2f(u.uOrigin, ox, oy); gl.uniform3f(u.uView, vx, vy, vk); gl.uniform1f(u.uScale, sc); gl.uniform1f(u.uWorldScale, ws); gl.uniform2f(u.uMap, W, H); gl.uniform2i(u.uMapI, W, H); gl.uniform1f(u.uBorderPx, 1.15 * sc);
-      gl.uniform4f(u.uFlags, V.terrain ? 1 : 0, showProv() ? 1 : 0, V.alpha, V.borders ? 1 : 0);
-      gl.uniform1f(u.uViewMode, vm); gl.uniform4f(u.uSun, sx, sy, sz, E.relief); gl.uniform4f(u.uStyle, E.softness, E.contours ? 1 : 0, E.coastRough, ov);
-      gl.uniform1f(u.uShowBlend, tool === 'blend' && !exporting ? 1 : 0); geoUni(u, geo);
-    };
-    [tSdf, tTerr, tProv, tRelA, tRelB, tPal, tBlend, tEnv, tEnv2].forEach((t, k) => { gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, t); });
-    if (PPass) drawTerrainPasses(w, h, setU, fb, clip);
-    else { gl.useProgram(PT); setU(U); TERR_TEX.forEach((n, k) => gl.uniform1i(U[n], k)); gl.drawArrays(gl.TRIANGLES, 0, 3); }
-
-    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    if ((V.roads || V.rail) && parkCount) { drawField(w, h, vx, vy, vk, sc, geo, fb, clip, ox, oy); drawPolyPass(parkBuf, parkCount, w, h, vx, vy, vk, sc, geo, vm, ox, oy); fieldOn = false; }
-    if (V.lines && S.lines.length) {
-      gl.useProgram(PR); gl.uniform2f(UR.uRes, w, h); gl.uniform2f(UR.uOrigin, ox, oy); gl.uniform3f(UR.uView, vx, vy, vk); gl.uniform1f(UR.uScale, sc); gl.uniform1f(UR.uWorldScale, ws); gl.uniform2f(UR.uMap, W, H);
-      gl.uniform1f(UR.uViewMode, vm); gl.uniform1f(UR.uCoastRough, E.coastRough); bind(UR.uSdf, tSdf, 0); geoUni(UR, geo);
-      gl.bindBuffer(gl.ARRAY_BUFFER, rbuf);
-      const lp = gl.getAttribLocation(PR, 'aPos'), lu = gl.getAttribLocation(PR, 'aUV'), lh = gl.getAttribLocation(PR, 'aHw'), lk = gl.getAttribLocation(PR, 'aK');
-      gl.enableVertexAttribArray(lp); gl.enableVertexAttribArray(lu); gl.enableVertexAttribArray(lh); gl.enableVertexAttribArray(lk);
-      gl.vertexAttribPointer(lp, 2, gl.FLOAT, false, 24, 0); gl.vertexAttribPointer(lu, 2, gl.FLOAT, false, 24, 8); gl.vertexAttribPointer(lh, 1, gl.FLOAT, false, 24, 16); gl.vertexAttribPointer(lk, 1, gl.FLOAT, false, 24, 20);
-      const pcell = geo ? geo.pc : 1 / (vk * sc);
-      /* every river's two ribbons in one buffer, rebuilt only when the rivers or the zoom change */
-      const gs = []; for (const L of S.lines) if (L.kind === 'river' && L.pts && L.pts.length > 1) gs.push(riverGeom(L));
-      if (rivMesh.pc !== pcell || rivMesh.gs.length !== gs.length || gs.some((g, i) => g !== rivMesh.gs[i])) {
-        const ms = gs.map(g => riverMeshes(g, pcell)); let tot = 0; for (const m of ms) tot += m.wv.length + m.cv.length;
-        const v = new Float32Array(tot), runs = []; let o = 0;
-        for (let i = 0; i < ms.length; i++) { v.set(ms[i].cv, o); runs.push([0, gs[i].seed, o / 6, ms[i].cv.length / 6]); o += ms[i].cv.length; }
-        for (let i = 0; i < ms.length; i++) { v.set(ms[i].wv, o); runs.push([1, gs[i].seed, o / 6, ms[i].wv.length / 6]); o += ms[i].wv.length; }
-        gl.bufferData(gl.ARRAY_BUFFER, v, gl.DYNAMIC_DRAW); rivMesh = {pc:pcell, gs, runs};
-      }
-      /* bankside vegetation first, then the water over it */
-      for (const [part, seed, first, count] of rivMesh.runs) { gl.uniform1f(UR.uPart, part); gl.uniform1f(UR.uSeed, seed); gl.drawArrays(gl.TRIANGLE_STRIP, first, count); }
-      gl.disableVertexAttribArray(lp); gl.disableVertexAttribArray(lu); gl.disableVertexAttribArray(lh); gl.disableVertexAttribArray(lk);
-    }
-    if ((V.roads || V.rail) && roadCount && PRoad) {
-      gl.useProgram(PRoad); gl.bindVertexArray(vaoRoad); gl.bindBuffer(gl.ARRAY_BUFFER, roadBuf);
-      const lC = gl.getAttribLocation(PRoad, 'aCenter'), lN = gl.getAttribLocation(PRoad, 'aNormal'), lS = gl.getAttribLocation(PRoad, 'aSide'), lA = gl.getAttribLocation(PRoad, 'aAlong'), lM = gl.getAttribLocation(PRoad, 'aMeta');
-      gl.enableVertexAttribArray(lC); gl.enableVertexAttribArray(lN); gl.enableVertexAttribArray(lS); gl.enableVertexAttribArray(lA); gl.enableVertexAttribArray(lM);
-      gl.vertexAttribPointer(lC, 2, gl.FLOAT, false, 36, 0); gl.vertexAttribPointer(lN, 2, gl.FLOAT, false, 36, 8); gl.vertexAttribPointer(lS, 1, gl.FLOAT, false, 36, 16); gl.vertexAttribPointer(lA, 1, gl.FLOAT, false, 36, 20); gl.vertexAttribPointer(lM, 4, gl.FLOAT, false, 36, 24);
-      gl.uniform2f(URd.uRes, w, h); gl.uniform2f(URd.uOrigin, ox, oy); gl.uniform3f(URd.uView, vx, vy, vk); gl.uniform1f(URd.uScale, sc); gl.uniform1f(URd.uWorldScale, ws); gl.uniform2f(URd.uMap, W, H);
-      gl.uniform1f(URd.uViewMode, vm); gl.uniform1f(URd.uCoastRough, E.coastRough); bind(URd.uSdf, tSdf, 0); geoUni(URd, geo);
-      if (vm > .5) { gl.uniform1f(URd.uPass, 0); gl.drawArrays(gl.TRIANGLES, 0, roadCount); gl.uniform1f(URd.uPass, 1); gl.drawArrays(gl.TRIANGLES, 0, roadCount); }
-      else { gl.uniform1f(URd.uPass, 1); gl.drawArrays(gl.TRIANGLES, 0, roadCount); }
-      gl.disableVertexAttribArray(lC); gl.disableVertexAttribArray(lN); gl.disableVertexAttribArray(lS); gl.disableVertexAttribArray(lA); gl.disableVertexAttribArray(lM);
-    }
-    if (V.roads && V.buildings && bldCount) drawPolyPass(bldBuf, bldCount, w, h, vx, vy, vk, sc, geo, vm, ox, oy);
-    gl.disable(gl.BLEND);
+    for (const [x0, y0, x1, y1] of rs) for (let y = y0; y < y1; y += 384) { const yb = Math.min(y1, y + 384); gl.scissor(x0, h - yb, x1 - x0, yb - y); gl.drawArrays(gl.TRIANGLES, 0, 3); if (y1 - y0 > 384) gl.flush(); }
+    gl.disable(gl.SCISSOR_TEST);
+    const B = 2048; for (const [x0, y0, x1, y1] of rs) for (let y = y0; y < y1; y += B) for (let x = x0; x < x1; x += B * 2) { const xb = Math.min(x1, x + B * 2), yb = Math.min(y1, y + B); left.push(...cityGL.draw({...v, x, y:h - yb, rw:xb - x, rh:yb - y})); }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    if (exporting && !geo) { gl.colorMask(false, false, false, true); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.colorMask(true, true, true, true); } // alpha held the hill shade
+    return left;
   }
   const showProv = () => V.provFill || V.mode === 'pol' || tab === 'prov';
   let lowQ = false, lowT = 0; function interact() { lowQ = true; clearTimeout(lowT); lowT = setTimeout(() => { lowQ = false; needGL = true; }, 220); }
   let exporting = false;
+  /* the picture in the bound framebuffer as a canvas */
+  function readCanvas(w, h) {
+    const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'), rows = 512, a = new Uint8Array(w * rows * 4);
+    for (let y = 0; y < h; y += rows) { const n = Math.min(rows, h - y), id = x.createImageData(w, n); gl.readPixels(0, y, w, n, gl.RGBA, gl.UNSIGNED_BYTE, a); for (let r = 0; r < n; r++) id.data.set(a.subarray((n - 1 - r) * w * 4, (n - r) * w * 4), r * w * 4); x.putImageData(id, 0, h - y - n); }
+    return c;
+  }
+  function offscreen(w, h, fn) {
+    const fb = gl.createFramebuffer(), rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, w, h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, rb);
+    try { fn(fb); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); return readCanvas(w, h); } finally { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fb); gl.deleteRenderbuffer(rb); cityGL.trim(); }
+  }
   function exportGL(s) {
-    exporting = true; const w = Math.round(W * s), h = Math.round(H * s), fb = gl.createFramebuffer(), rb = gl.createRenderbuffer();
-    gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, w, h); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, rb);
-    flushGL(); gl.enable(gl.SCISSOR_TEST); for (let y = 0; y < h; y += 384) { const cl = [0, y, w, Math.min(384, h - y)]; gl.scissor(...cl); drawGL(w, h, 0, 0, s, 1, undefined, fb, cl); gl.flush(); } gl.disable(gl.SCISSOR_TEST);
-    const px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fb); gl.deleteRenderbuffer(rb);
-    const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'), id = x.createImageData(w, h); for (let y = 0; y < h; y++) id.data.set(px.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4); x.putImageData(id, 0, 0);
-    exporting = false; needGL = true; ask(); return c;
+    exporting = true; const w = Math.round(W * s), h = Math.round(H * s);
+    try { return offscreen(w, h, fb => { flushGL(); paint(fb, [[0, 0, w, h]], w, h, 0, 0, s, 1); }); } finally { exporting = false; needGL = true; ask(); }
   }
   function exportGeo(q) {
     const mx = Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), gl.getParameter(gl.MAX_VIEWPORT_DIMS)[0], gl.getParameter(gl.MAX_VIEWPORT_DIMS)[1]);
@@ -932,17 +685,9 @@
     exporting = true; tab = 'view';
     const mode = (q.style === 'streets' || q.style === 'dark') ? 'map' : q.style === 'topo' ? 'topo' : q.style === 'pol' ? 'pol' : 'sat';
     Object.assign(V, {mode, terrain:true, lines:q.rivers !== false, roads:q.roads !== false, buildings:q.roads !== false, provFill:!!q.provFill, borders:!!q.borders});
-    const fb = gl.createFramebuffer(), rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, w, h);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, rb);
     const geo = {region:q.region === 'harper' ? 1 : 0, box:q.box, ref:q.ref, km:q.km, pc:q.pc * (q.w / w)};
-    try {
-      flushGL(); gl.enable(gl.SCISSOR_TEST); for (let y = 0; y < h; y += 384) { const cl = [0, y, w, Math.min(384, h - y)]; gl.scissor(...cl); drawGL(w, h, 0, 0, 1, 1, geo, fb, cl); gl.flush(); } gl.disable(gl.SCISSOR_TEST);
-      const px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
-      const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'), id = x.createImageData(w, h); for (let y = 0; y < h; y++) id.data.set(px.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4); x.putImageData(id, 0, 0);
-      return new Promise(r => c.toBlob(r, 'image/png'));
-    } finally {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fb); gl.deleteRenderbuffer(rb); Object.assign(V, V0); tab = t0; exporting = false; needGL = true;
-    }
+    try { const c = offscreen(w, h, fb => { flushGL(); paint(fb, [[0, 0, w, h]], w, h, 0, 0, 1, 1, geo); }); return new Promise(r => c.toBlob(r, 'image/png')); }
+    finally { Object.assign(V, V0); tab = t0; exporting = false; needGL = true; ask(); }
   }
 
   /* ---------- view ---------- */
@@ -958,68 +703,52 @@
   /* The finished terrain picture is kept in a texture (cache). An edit redraws only the patch it touched,
      a pan slides the cached picture and draws only the strip that came into view; zooming draws a
      half-resolution preview until it settles, then one full-quality frame. */
-  let PC = null, UC = {}, fbA = null, fbB = null, fbL = null, cacheOk = false, cV = {px:0, py:0, k:0};
-  function initCopyProg() {
-    try {
-      PC = mkProg('#version 300 es\nvoid main(){vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);gl_Position=vec4(p,0.,1.);}',
-        '#version 300 es\nprecision highp float;uniform sampler2D uTex;uniform vec2 uOff,uDst;out vec4 o;void main(){o=vec4(texture(uTex,(gl_FragCoord.xy-uOff)/uDst).rgb,1.);}');
-      for (const n of ['uTex','uOff','uDst']) UC[n] = gl.getUniformLocation(PC, n);
-    } catch (e) { PC = null; }
-  }
+  let fbA = null, fbB = null, fbL = null, cacheOk = false, cV = {px:0, py:0, k:0}, PB = null, UB = {};
   function mkFbo(w, h) {
     const tex = mkTex(gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, w, h, gl.LINEAR, null), fb = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE; gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    if (!ok) { gl.deleteFramebuffer(fb); gl.deleteTexture(tex); return null; }
     return {fb, tex, w, h};
   }
   const dropFbo = f => { if (f) { gl.deleteFramebuffer(f.fb); gl.deleteTexture(f.tex); } return null; };
-  function blitTex(src, dst, w, h, ox, oy) {
-    gl.bindFramebuffer(gl.FRAMEBUFFER, dst ? dst.fb : null); gl.viewport(0, 0, w, h); gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND);
-    gl.useProgram(PC); gl.bindVertexArray(vao); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, src.tex); gl.uniform1i(UC.uTex, 0);
-    gl.uniform2f(UC.uOff, ox, oy); gl.uniform2f(UC.uDst, w, h); gl.drawArrays(gl.TRIANGLES, 0, 3);
-  }
-  /* draw the map into the bound target, limited to screen rects (top-left origin, device px), in bands so no single draw runs long */
-  function drawRects(fb, rs, w, h, vx, vy, vk, sc) {
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.enable(gl.SCISSOR_TEST);
-    for (const [x0, y0, x1, y1] of rs) for (let y = y0; y < y1; y += 256) {
-      const yb = Math.min(y1, y + 256), cl = [x0, h - yb, x1 - x0, yb - y]; gl.scissor(...cl); drawGL(w, h, vx, vy, vk, sc, undefined, fb, cl); gl.flush();
-    }
-    gl.disable(gl.SCISSOR_TEST);
+  /* copy a finished picture to another target, moved by (dx, dy) GL pixels, or stretched to fill it */
+  function blit(src, dst, w, h, dx = 0, dy = 0) {
+    gl.disable(gl.SCISSOR_TEST); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, src.fb); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, dst ? dst.fb : null);
+    if (src.w !== w || src.h !== h) gl.blitFramebuffer(0, 0, src.w, src.h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+    else { const x0 = Math.max(0, dx), y0 = Math.max(0, dy), x1 = Math.min(w, w + dx), y1 = Math.min(h, h + dy); if (x1 > x0 && y1 > y0) gl.blitFramebuffer(x0 - dx, y0 - dy, x1 - dx, y1 - dy, x0, y0, x1, y1, gl.COLOR_BUFFER_BIT, gl.NEAREST); }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
   function renderGL() {
     const w = Math.max(1, Math.round(cw * dpr)), h = Math.max(1, Math.round(ch * dpr));
     if (glc.width !== w || glc.height !== h) { glc.width = w; glc.height = h; }
     flushGL();
-    if (!PC) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); drawGL(w, h, px, py, k, dpr); return; }
     if (!fbA || fbA.w !== w || fbA.h !== h) { fbA = dropFbo(fbA); fbB = dropFbo(fbB); fbA = mkFbo(w, h); fbB = mkFbo(w, h); cacheOk = false; }
-    if (!fbA || !fbB) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); drawGL(w, h, px, py, k, dpr); return; }
     const full = glFull || !cacheOk, rects = glRects; glFull = false; glRects = [];
     const toScreen = r => { const x0 = Math.max(0, Math.floor((px + r[0] * k) * dpr) - 2), y0 = Math.max(0, Math.floor((py + r[1] * k) * dpr) - 2), x1 = Math.min(w, Math.ceil((px + (r[2] + 1) * k) * dpr) + 2), y1 = Math.min(h, Math.ceil((py + (r[3] + 1) * k) * dpr) + 2); return x1 > x0 && y1 > y0 ? [x0, y0, x1, y1] : null; };
     const dx = Math.round((px - cV.px) * dpr), dy = Math.round((py - cV.py) * dpr);
     const same = !full && cV.k === k && cV.px === px && cV.py === py;
     const slide = !full && !same && cV.k === k && Math.abs((px - cV.px) * dpr - dx) < 1e-3 && Math.abs((py - cV.py) * dpr - dy) < 1e-3 && Math.abs(dx) < w && Math.abs(dy) < h;
-    let scr = rects.map(toScreen).filter(Boolean), area = 0; for (const r of scr) area += (r[2] - r[0]) * (r[3] - r[1]);
+    let scr = rects.map(toScreen).filter(Boolean), area = 0, todo = []; for (const r of scr) area += (r[2] - r[0]) * (r[3] - r[1]);
     if (scr.length > 6 || area > w * h) { let a0 = w, b0 = h, a1 = 0, b1 = 0; for (const r of scr) { a0 = Math.min(a0, r[0]); b0 = Math.min(b0, r[1]); a1 = Math.max(a1, r[2]); b1 = Math.max(b1, r[3]); } scr = [[a0, b0, a1, b1]]; area = (a1 - a0) * (b1 - b0); }
-    if (same && !(lowQ && area > w * h * .35)) {
-      if (scr.length) drawRects(fbA.fb, scr, w, h, px, py, k, dpr);
+    if (same && !(lowQ && area > w * h * .5)) {
+      if (scr.length) todo = paint(fbA.fb, scr, w, h, px, py, k, dpr, undefined, 10);
     } else if (slide) {
-      blitTex(fbA, fbB, w, h, dx, -dy); const t = fbA; fbA = fbB; fbB = t;
+      blit(fbA, fbB, w, h, dx, -dy); const t = fbA; fbA = fbB; fbB = t;
       const strips = [];
       if (dx > 0) strips.push([0, 0, dx, h]); else if (dx < 0) strips.push([w + dx, 0, w, h]);
       if (dy > 0) strips.push([0, 0, w, dy]); else if (dy < 0) strips.push([0, h + dy, w, h]);
-      drawRects(fbA.fb, strips.concat(scr), w, h, px, py, k, dpr); cV = {px, py, k};
+      todo = paint(fbA.fb, strips.concat(scr), w, h, px, py, k, dpr, undefined, 5); cV = {px, py, k};
     } else if (lowQ) {
       /* moving fast: a quarter-cost preview; the full-quality frame follows when it settles */
       const sl = Math.max(.5, dpr * .5), lw = Math.max(1, Math.round(cw * sl)), lh = Math.max(1, Math.round(ch * sl));
       if (!fbL || fbL.w !== lw || fbL.h !== lh) { fbL = dropFbo(fbL); fbL = mkFbo(lw, lh); }
-      cacheOk = false;
-      if (fbL) { gl.bindFramebuffer(gl.FRAMEBUFFER, fbL.fb); drawGL(lw, lh, px, py, k, lw / cw, undefined, fbL.fb); blitTex(fbL, null, w, h, 0, 0); return; }
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null); drawGL(w, h, px, py, k, dpr); return;
+      cacheOk = false; paint(fbL.fb, [[0, 0, lw, lh]], lw, lh, px, py, k, lw / cw, undefined, 4); blit(fbL, null, w, h); return;
     } else {
-      drawRects(fbA.fb, [[0, 0, w, h]], w, h, px, py, k, dpr); cacheOk = true; cV = {px, py, k};
+      todo = paint(fbA.fb, [[0, 0, w, h]], w, h, px, py, k, dpr, undefined, 14); cacheOk = true; cV = {px, py, k};
     }
-    blitTex(fbA, null, w, h, 0, 0);
+    blit(fbA, null, w, h);
+    /* building tiles still to be made: carry on next frame, redrawing only where they go */
+    if (todo.length) { for (const b of todo) glRects.push([b[0] - .4, b[1] - .4, b[2] - .6, b[3] - .6]); needGL = need = true; }
+    if (cityWait) { cityWait = false; setTimeout(ask, 0); }
   }
   function updateZoomRead() { const el = $('#zread'); if (el) el.textContent = k >= 100 ? `${Math.round(k)}×` : k >= 10 ? `${k.toFixed(1)}×` : `${k.toFixed(2)}×`; }
   function fit() { k = Math.min(cw / W, ch / H) * .94; px = snapPx((cw - W * k) / 2); py = snapPx((ch - H * k) / 2); updateZoomRead(); ask(); }
@@ -1082,42 +811,50 @@
     c.restore();
   }
   function halo(c, txt, x, y, fill, hw) { c.lineWidth = hw; c.strokeStyle = 'rgba(6,10,16,.7)'; c.lineJoin = 'round'; c.strokeText(txt, x, y); c.fillStyle = fill; c.fillText(txt, x, y); }
+  /* ---- room for labels ----
+     Every label and marker claims its place on the screen, the most important first (cities, then what you placed
+     yourself, stations and ports, districts, streets), and one that would land on another is left out. */
+  let taken = new Map(); const GRID = 72;
+  const cells = (b, f) => { const x1 = Math.floor(b[2] / GRID), y1 = Math.floor(b[3] / GRID); for (let y = Math.floor(b[1] / GRID); y <= y1; y++) for (let x = Math.floor(b[0] / GRID); x <= x1; x++) if (f(x * 8192 + y)) return true; return false; };
+  const isFree = b => !cells(b, k => { const a = taken.get(k); if (a) for (const q of a) if (b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1]) return true; return false; });
+  const claim = b => { cells(b, k => { const a = taken.get(k); if (a) a.push(b); else taken.set(k, [b]); return false; }); };
+  const claimIf = bs => { for (const b of bs) if (!isFree(b)) return false; for (const b of bs) claim(b); return true; };
+  /* a tilted label as a row of small boxes */
+  const alongBoxes = (x, y, a, w, h) => { const n = Math.max(1, Math.ceil(w / (h * 1.6))), r = h * .62, o = [], ca = Math.cos(a), sa = Math.sin(a); for (let i = 0; i < n; i++) { const d = n > 1 ? (i / (n - 1) - .5) * (w - h) : 0; o.push([x + ca * d - r, y + sa * d - r, x + ca * d + r, y + sa * d + r]); } return o; };
+  /* measuring text is the slow part of drawing labels, and the answer never changes */
+  const widths = new Map(), widthOf = (c, txt) => { const key = c.font + (c.letterSpacing || '') + txt; let w = widths.get(key); if (w === undefined) { if (widths.size > 8000) widths.clear(); widths.set(key, w = c.measureText(txt).width); } return w; };
+  const lightMap = () => V.mode === 'map' || V.mode === 'topo' || V.mode === 'pol';
+
   function drawRoadLabels(c, t) {
-    if (!V.roads || !S.roads.length) return;
-    if (!roadLabelsCache) roadLabelsCache = VMStreets.buildRoadLabels(S.roads);
-    const isLight = V.mode === 'map' || V.mode === 'topo' || V.mode === 'pol';
-    const placed = new Map(), G = 62, near = (sx, sy) => { const gx = Math.floor(sx / G), gy = Math.floor(sy / G); for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const a = placed.get((gx + i) * 65536 + gy + j); if (a) for (const q of a) if (Math.hypot(q[0] - sx, q[1] - sy) < G) return true; } return false; };
-    const put = (sx, sy) => { const key = Math.floor(sx / G) * 65536 + Math.floor(sy / G); let a = placed.get(key); if (!a) placed.set(key, a = []); a.push([sx, sy]); };
-    const shieldAt = new Map();
+    if (!V.roads || !S.roads.length || t.k < 1.6) return;
+    if (!roadLabelsCache) { const rank = {highway:0, hsr:1, rail:1, arterial:2, collector:3, local:4}; roadLabelsCache = VMStreets.buildRoadLabels(S.roads).filter(r => r.name || r.shield).sort((a, b) => (rank[a.kind] ?? 5) - (rank[b.kind] ?? 5) || b.len - a.len); }
+    const light = lightMap(), at = new Map(), again = (key, x, y, r) => { const l = at.get(key); if (l) { for (const q of l) if ((q[0] - x) ** 2 + (q[1] - y) ** 2 < r * r) return true; l.push([x, y]); } else at.set(key, [[x, y]]); return false; };
+    const from = {arterial:14, collector:44, local:110, rail:24, hsr:14, metro:60, ferry:8, highway:14};
     c.save(); c.textAlign = 'center'; c.textBaseline = 'middle';
     for (const rl of roadLabelsCache) {
-      if (rl.kind === 'arterial' && t.k < 2.2) continue;
-      if (rl.kind === 'collector' && t.k < 6) continue;
-      if (rl.kind === 'local' && t.k < 18) continue;
-      if (rl.kind === 'rail' && t.k < 3) continue;
-      const sx = t.x + rl.x * t.k, sy = t.y + rl.y * t.k;
-      if (offView(sx, sy, 120) || near(sx, sy)) continue;
-      if (rl.shield && rl.kind === 'highway') {
-        /* a ring road is many short graph edges: show each shield at most once per ~280px */
-        const prev = shieldAt.get(rl.shield);
-        if (prev && prev.some(([px, py]) => (px - sx) * (px - sx) + (py - sy) * (py - sy) < 280 * 280)) continue;
-        if (prev) prev.push([sx, sy]); else shieldAt.set(rl.shield, [[sx, sy]]);
-        put(sx, sy);
-        c.font = '700 10.5px "Barlow Condensed",Barlow,sans-serif';
-        const tw = Math.max(22, c.measureText(rl.shield).width + 10);
-        c.fillStyle = '#d1495b'; c.strokeStyle = '#fff'; c.lineWidth = 1.4;
-        c.beginPath(); c.roundRect(sx - tw / 2, sy - 8.5, tw, 17, 4); c.fill(); c.stroke();
-        c.fillStyle = '#fff'; c.fillText(rl.shield, sx, sy + 0.5);
-      } else if (rl.name && rl.len * t.k > 34) {
-        put(sx, sy);
-        c.save(); c.translate(sx, sy); c.rotate(rl.angle);
-        c.font = '600 10.5px Barlow,sans-serif';
-        if (isLight) { c.lineWidth = 2.8; c.strokeStyle = 'rgba(255,255,255,.88)'; c.strokeText(rl.name, 0, 0); c.fillStyle = '#2d3740'; c.fillText(rl.name, 0, 0); }
-        else halo(c, rl.name, 0, 0, '#eef4f8', 2.6);
-        c.restore();
+      const shield = rl.shield && rl.kind === 'highway'; if (!shield && t.k < (from[rl.kind] ?? 30)) continue;
+      const sx = t.x + rl.x * t.k, sy = t.y + rl.y * t.k; if (offView(sx, sy, 60)) continue;
+      if (shield) {
+        c.font = '700 10px "Barlow Condensed",Barlow,sans-serif'; const tw = Math.max(22, widthOf(c, rl.shield) + 10), box = [sx - tw / 2 - 3, sy - 11, sx + tw / 2 + 3, sy + 11];
+        if (!isFree(box) || again(rl.shield, sx, sy, 300)) continue; claim(box);
+        c.fillStyle = '#d1495b'; c.strokeStyle = '#fff'; c.lineWidth = 1.3; c.beginPath(); c.roundRect(sx - tw / 2, sy - 8, tw, 16, 4); c.fill(); c.stroke(); c.fillStyle = '#fff'; c.fillText(rl.shield, sx, sy + .5); continue;
       }
+      /* a street's name goes on it only where the street is long enough to carry it */
+      if (!rl.name || rl.len * t.k < 30) continue; c.font = `600 ${rl.kind === 'local' ? 10 : 10.5}px Barlow,sans-serif`;
+      const w = widthOf(c, rl.name); if (rl.len * t.k < w * .95 + 8) continue; const bs = alongBoxes(sx, sy, rl.angle, w + 8, 14); if (!bs.every(isFree) || again(rl.name, sx, sy, 420)) continue; bs.forEach(claim);
+      c.save(); c.translate(sx, sy); c.rotate(rl.angle);
+      if (light) { c.lineJoin = 'round'; c.lineWidth = 2.8; c.strokeStyle = 'rgba(255,255,255,.9)'; c.strokeText(rl.name, 0, 0); c.fillStyle = '#3d4852'; c.fillText(rl.name, 0, 0); } else halo(c, rl.name, 0, 0, '#eef4f8', 2.6);
+      c.restore();
     }
     c.restore();
+  }
+  /* the room a place name takes; used both to keep other labels off it and to draw it */
+  let nameLeft = new Set(); // places whose name goes left of the dot, because a neighbour's name has the right side
+  function cityBox(c, C, t, left = nameLeft.has(C.id)) { const [,r0,f0,wt] = CK[C.kind] || CK.city, s = fs(t), r = r0 * s, x = t.x + C.x * t.k, y = t.y + C.y * t.k; c.font = `${wt} ${f0 * s}px "Barlow Condensed",Barlow,sans-serif`; const txt = C.kind === 'capital' ? C.name.toUpperCase() : C.name; const w = r + 5 * s + widthOf(c, txt) + 4; return [x - (left ? w : r + 3), y - Math.max(r + 3, f0 * s * .6), x + (left ? r + 3 : w), y + Math.max(r + 3, f0 * s * .6)]; }
+  function placeCityNames(c, t) {
+    nameLeft = new Set(); const set = [], hits = (a, me) => set.some(([b, C]) => C !== me && a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1]);
+    for (const C of S.cities) { const dot = CK[C.kind] ? CK[C.kind][1] * fs(t) + 3 : 8, text = (b, left) => left ? [b[0], b[1], b[2] - 2 * dot, b[3]] : [b[0] + 2 * dot, b[1], b[2], b[3]]; let b = cityBox(c, C, t, false), q = text(b, false); if (offView(b[0], b[1], 300)) continue;
+      if (hits(q, C)) { const l = cityBox(c, C, t, true), ql = text(l, true); if (!hits(ql, C)) { nameLeft.add(C.id); b = l; q = ql; } } set.push([q, C]); claim(b); }
   }
   function drawCity(c, C, t, hi) {
     const [,r0,f0,wt] = CK[C.kind] || CK.city, s = fs(t), r = r0 * s, x = t.x + C.x * t.k, y = t.y + C.y * t.k;
@@ -1133,57 +870,42 @@
     else { c.beginPath(); c.arc(x, y, r, 0, 7); c.fillStyle = C.kind === 'port' ? '#8fd0ff' : C.kind === 'town' ? '#e8e4dc' : '#fff'; c.fill(); c.stroke(); }
     c.globalAlpha = t.k > 30 ? Math.max(0.45, 1 - (t.k - 30) / 40) : 1;
     c.font = `${wt} ${f0 * s}px "Barlow Condensed",Barlow,sans-serif`; c.textBaseline = 'middle'; c.textAlign = 'left';
-    halo(c, C.kind === 'capital' ? C.name.toUpperCase() : C.name, x + r + 5 * s, y, '#fff', 3.4 * s);
+    const left = nameLeft.has(C.id); if (left) c.textAlign = 'right'; halo(c, C.kind === 'capital' ? C.name.toUpperCase() : C.name, left ? x - r - 5 * s : x + r + 5 * s, y, '#fff', 3.4 * s);
     c.restore();
   }
   function drawDistrictLabels(c, t) {
-    if (!V.districtLabels || t.k < 10 || !S.districts || !S.districts.length) return;
-    const isLight = V.mode === 'map' || V.mode === 'topo' || V.mode === 'pol';
-    const placed = [];
-    c.save(); c.textAlign = 'center'; c.textBaseline = 'middle';
-    const z = Math.min(13, Math.max(9.5, 8.5 + Math.log2(t.k) * 0.7));
-    c.font = `600 ${z}px "Barlow Condensed",Barlow,sans-serif`;
-    if ('letterSpacing' in c) c.letterSpacing = '1.4px';
+    if (!V.districtLabels || t.k < 20 || t.k > 1400 || !S.districts || !S.districts.length) return;
+    const light = lightMap(); c.save(); c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = `600 ${Math.min(13, Math.max(9.5, 8.5 + Math.log2(t.k) * .6))}px "Barlow Condensed",Barlow,sans-serif`; if ('letterSpacing' in c) c.letterSpacing = '1.4px';
     for (const D of S.districts) {
       if (!D.pts || D.pts.length < 3 || !D.name) continue;
-      let cx = 0, cy = 0; for (const p of D.pts) { cx += p[0]; cy += p[1]; } cx /= D.pts.length; cy /= D.pts.length;
-      const sx = t.x + cx * t.k, sy = t.y + cy * t.k;
-      if (offView(sx, sy, 140)) continue;
-      if (placed.some(q => Math.hypot(q[0] - sx, q[1] - sy) < 76)) continue;
-      placed.push([sx, sy]);
-      const txt = D.name.toUpperCase();
-      if (isLight) { c.lineWidth = 2.5; c.strokeStyle = 'rgba(255,255,255,.85)'; c.strokeText(txt, sx, sy); c.fillStyle = '#4a5562'; c.fillText(txt, sx, sy); }
-      else halo(c, txt, sx, sy, 'rgba(240,244,248,.86)', 2.4);
+      let cx = 0, cy = 0, x0 = 1e9, x1 = -1e9; for (const p of D.pts) { cx += p[0]; cy += p[1]; if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; } cx /= D.pts.length; cy /= D.pts.length;
+      const sx = t.x + cx * t.k, sy = t.y + cy * t.k; if (offView(sx, sy, 140)) continue; const txt = D.name.toUpperCase(), w = widthOf(c, txt);
+      if ((x1 - x0) * t.k < w * .8 || !claimIf([[sx - w / 2 - 6, sy - 9, sx + w / 2 + 6, sy + 9]])) continue;
+      if (light) { c.lineJoin = 'round'; c.lineWidth = 2.5; c.strokeStyle = 'rgba(255,255,255,.85)'; c.strokeText(txt, sx, sy); c.fillStyle = '#5a6673'; c.fillText(txt, sx, sy); } else halo(c, txt, sx, sy, 'rgba(240,244,248,.86)', 2.4);
     }
-    if ('letterSpacing' in c) c.letterSpacing = '0px';
-    c.restore();
+    if ('letterSpacing' in c) c.letterSpacing = '0px'; c.restore();
   }
+  const INFRA_RANK = {airport_intl:0, airport_reg:1, airbase:1, port_major:1, naval_base:1, station_main:2, dam:3, marina:4, ferry_term:5, station_local:7};
   function drawInfra(c, t, live) {
     if (!V.infra || !S.infra || !S.infra.length) return;
-    const placed = [];
-    c.save(); c.textBaseline = 'middle';
-    for (const F of S.infra) {
-      const meta = VMStreets.INFRA_TYPES[F.kind] || { icon: 'pin', minK: 2.0, cat: 'air' };
-      if (t.k < meta.minK && !(live && sel && sel.t === 'infra' && sel.id === F.id)) continue;
-      const sx = t.x + F.x * t.k, sy = t.y + F.y * t.k;
-      if (offView(sx, sy, 120)) continue;
-      const isSel = live && sel && sel.t === 'infra' && sel.id === F.id;
-      if (!isSel && placed.some(q => Math.hypot(q[0] - sx, q[1] - sy) < 22)) continue;
-      placed.push([sx, sy]);
+    const isSel = F => live && sel && sel.t === 'infra' && sel.id === F.id, big = [], stops = [];
+    for (const F of S.infra) { const meta = VMStreets.INFRA_TYPES[F.kind] || {icon:'pin', minK:2, cat:'air'}, sx = t.x + F.x * t.k, sy = t.y + F.y * t.k; if (offView(sx, sy, 120)) continue; const on = isSel(F), stop = F.kind === 'station_local'; if (!on && t.k < (stop ? 45 : meta.minK)) continue; (stop && !on ? stops : big).push([F, meta, sx, sy, on]); }
+    big.sort((a, b) => b[4] - a[4] || (INFRA_RANK[a[0].kind] ?? 6) - (INFRA_RANK[b[0].kind] ?? 6)); const light = lightMap(); c.save(); c.textBaseline = 'middle';
+    for (const [F, meta, sx, sy, on] of big) {
+      if (!claimIf([[sx - 10, sy - 10, sx + 10, sy + 10]]) && !on) continue;
       const col = meta.cat === 'air' ? '#2563eb' : meta.cat === 'rail' ? '#d1495b' : meta.cat === 'sea' ? '#0d9488' : meta.cat === 'civic' ? '#d97706' : meta.cat === 'ind' ? '#475569' : '#64748b';
-      if (isSel) { c.fillStyle = 'rgba(255,214,102,.45)'; c.beginPath(); c.arc(sx, sy, 13, 0, 7); c.fill(); }
-      c.fillStyle = col; c.strokeStyle = '#fff'; c.lineWidth = 1.6;
-      c.beginPath(); c.roundRect(sx - 8, sy - 8, 16, 16, 4); c.fill(); c.stroke();
+      if (on) { c.fillStyle = 'rgba(255,214,102,.45)'; c.beginPath(); c.arc(sx, sy, 13, 0, 7); c.fill(); }
+      c.fillStyle = col; c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.beginPath(); c.roundRect(sx - 7.5, sy - 7.5, 15, 15, 4); c.fill(); c.stroke();
       c.fillStyle = '#fff'; c.font = '700 9.5px Barlow,sans-serif'; c.textAlign = 'center';
-      const glyph = meta.icon === 'plane' || meta.icon === 'jet' ? '✈' : meta.icon === 'train' || meta.icon === 'metro' || meta.icon === 'yard' ? '🚆' : meta.icon === 'anchor' || meta.icon === 'ferry' || meta.icon === 'naval' ? '⚓' : meta.icon === 'sail' ? '⛵' : meta.icon === 'mall' ? 'M' : meta.icon === 'stadium' ? 'S' : meta.icon === 'factory' ? 'W' : '◆';
-      c.fillText(glyph, sx, sy + 0.5);
-      if (t.k >= meta.minK * 1.6 && F.name) {
-        c.font = '600 10.5px Barlow,sans-serif'; c.textAlign = 'left';
-        const lbl = F.code ? F.code : F.name;
-        halo(c, lbl, sx + 11, sy, '#f4f7fa', 2.6);
-      }
+      const i = meta.icon, glyph = i === 'plane' || i === 'jet' ? '✈' : i === 'train' || i === 'metro' || i === 'yard' ? '🚆' : i === 'anchor' || i === 'ferry' || i === 'naval' ? '⚓' : i === 'sail' ? '⛵' : i === 'mall' ? 'M' : i === 'stadium' ? 'S' : i === 'factory' ? 'W' : '◆';
+      c.fillText(glyph, sx, sy + .5); placeName(F, sx + 11, sy, on || t.k >= meta.minK * 1.6);
     }
+    /* metro stops are only dots until you are close enough to read the streets */
+    const r = Math.min(4.6, 2 + t.k * .009); c.lineWidth = 1.6;
+    for (const [F, , sx, sy] of stops) { if (!claimIf([[sx - r - 1, sy - r - 1, sx + r + 1, sy + r + 1]])) continue; c.beginPath(); c.arc(sx, sy, r, 0, 7); c.fillStyle = '#fff'; c.fill(); c.strokeStyle = '#d1495b'; c.stroke(); placeName(F, sx + r + 5, sy, t.k > 120); c.lineWidth = 1.6; }
     c.restore();
+    function placeName(F, x, y, on) { const lbl = F.code || F.name; if (!on || !lbl) return; c.font = '600 10.5px Barlow,sans-serif'; c.textAlign = 'left'; if (!claimIf([[x - 1, y - 7, x + widthOf(c, lbl) + 3, y + 7]])) return; if (light) { c.lineJoin = 'round'; c.lineWidth = 2.8; c.strokeStyle = 'rgba(255,255,255,.9)'; c.strokeText(lbl, x, y); c.fillStyle = '#2d3740'; c.fillText(lbl, x, y); } else halo(c, lbl, x, y, '#f4f7fa', 2.6); }
   }
   function star(c, x, y, R, r) { c.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, d = i % 2 ? r : R; c.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d); } c.closePath(); }
   function labelFont(L, s) { const z = L.size * s; return L.style === 'region' ? `600 ${z}px "Barlow Condensed",Barlow,sans-serif` : `italic 500 ${z}px "Barlow Condensed",Barlow,sans-serif`; }
@@ -1191,7 +913,8 @@
     const s = fs(t), x = t.x + L.x * t.k, y = t.y + L.y * t.k; if (offView(x, y, 40 + L.size * s * Math.max(4, L.text.length * .8))) return; c.font = labelFont(L, s); c.textAlign = 'center'; c.textBaseline = 'middle';
     const txt = L.style === 'region' ? L.text.toUpperCase() : L.text;
     if ('letterSpacing' in c) c.letterSpacing = L.style === 'region' ? `${.18 * L.size * s}px` : '0px';
-    if (hi) { const m = c.measureText(txt).width; c.fillStyle = 'rgba(255,214,102,.3)'; c.fillRect(x - m / 2 - 6, y - L.size * s * .75, m + 12, L.size * s * 1.5); }
+    const lw2 = widthOf(c, txt) / 2; claim([x - lw2, y - L.size * s * .6, x + lw2, y + L.size * s * .6]);
+    if (hi) { const m = lw2 * 2; c.fillStyle = 'rgba(255,214,102,.3)'; c.fillRect(x - m / 2 - 6, y - L.size * s * .75, m + 12, L.size * s * 1.5); }
     if (L.style === 'water') { c.fillStyle = V.mode === 'map' || V.mode === 'topo' || V.mode === 'pol' ? '#497ca0' : '#a9cbe4'; c.fillText(txt, x, y); }
     else halo(c, txt, x, y, L.style === 'feature' ? '#f1e1c2' : '#f6f1e7', 3 * s);
     if ('letterSpacing' in c) c.letterSpacing = '0px';
@@ -1203,7 +926,7 @@
       const z = Math.min(24, Math.max(10, 8 + Math.sqrt(st.km) / 14)) * s * .8;
       c.font = `700 ${z}px "Barlow Condensed",Barlow,sans-serif`;
       if ('letterSpacing' in c) c.letterSpacing = `${z * .12}px`;
-      const lx = t.x + st.lx * t.k, ly = t.y + st.ly * t.k; if (offView(lx, ly, 40 + z * p.name.length)) continue;
+      const lx = t.x + st.lx * t.k, ly = t.y + st.ly * t.k; if (offView(lx, ly, 40 + z * p.name.length)) continue; const w = widthOf(c, p.name.toUpperCase()), box = [lx - w / 2, ly - z * .6, lx + w / 2, ly + z * .6]; if (t.k > 6 && !isFree(box)) continue; claim(box);
       halo(c, p.name.toUpperCase(), lx, ly, '#fff', 3 * s);
     }
     if ('letterSpacing' in c) c.letterSpacing = '0px';
@@ -1241,11 +964,10 @@
       }
       c.restore();
     }
-    drawRoadLabels(c, t);
-    drawDistrictLabels(c, t);
+    taken = new Map(); if (V.cities) placeCityNames(c, t);
     if (V.provLabels) drawProvLabels(c, t);
     if (V.labels) for (const L of S.labels) drawLabel(c, L, t, live && sel && sel.t === 'label' && sel.id === L.id);
-    drawInfra(c, t, live);
+    drawInfra(c, t, live); drawDistrictLabels(c, t); drawRoadLabels(c, t);
     if (V.cities) for (const C of S.cities) drawCity(c, C, t, live && sel && sel.t === 'city' && sel.id === C.id);
   }
   function drawWindCompass(c) {
@@ -1300,7 +1022,7 @@
     requestAnimationFrame(frame);
     if (RENDER) return; // the hidden renderer for the world map only draws pictures on request
     if (needGL && PT) { needGL = false; renderGL(); }
-    if (!need) return; need = false;
+    if (!need || !cv.width || !cv.height) return; need = false; // nothing to draw on until the page has been laid out
     const t = {x:px, y:py, k};
     /* labels, markers and map furniture go to their own layer, redrawn only when they change;
        the cursor and shapes being drawn are painted over it every time */
@@ -1431,7 +1153,7 @@
   let histJson = false;
   function setJson(str) {
     const o = S; S = JSON.parse(str); histJson = true;
-    relDiff(o, S);
+    relAll();
   }
   function apply(a, fwd) {
     if (a.k === 'multi') { (fwd ? a.list : [...a.list].reverse()).forEach(x => apply(x, fwd)); return; }
@@ -1853,7 +1575,7 @@
       seq:o.seq || 100, updated:o.updated || Date.now()
     };
     sel = null; selVi = -1; activeProv = S.provinces[0] ? S.provinces[0].id : 0; activeTerr = S.terrains[0] ? S.terrains[0].id : 0;
-    if (S0) relDiff(S0, S); else relAll();
+    relAll();
     if (bx1 >= 0) relMark(bx0, by0, bx1, by1);
     colors(); markRoads(); raster(); stats(); panel(); opts();
     if (!silent) toast('Map loaded'); postState();
@@ -1863,6 +1585,8 @@
   /* the very first time a map with traced mountains is opened (nothing saved anywhere yet), build its terrain from them:
      relief, the traced ranges, erosion, climate, biomes and rivers. It is deterministic, so every browser builds the same map;
      the first editor to open it saves it for everyone. */
+  /* towns that already have streets, with how far they reach: new rivers keep clear of them */
+  const builtTowns = () => S.cities.filter(c => S.roads.some(r => r.cityId === c.id)).map(c => ({x:c.x, y:c.y, r:c.fringe && c.fringe.r ? Math.max(...c.fringe.r) : (c.radius || 2)}));
   function seedIfNew() {
     if (!PEAKS || S.updated) return false;
     const P0 = VMGen.BASE_PRESETS[genOpts.preset] || {};
@@ -1871,11 +1595,11 @@
     addPeaks(null);
     VMGen.erodeElevation(elevL, landHalf, EW, EH, {seed:genOpts.seed});
     VMGen.thermalErosion(elevL, landHalf, EW, EH, {});
-    VMGen.simulateClimate(elevL, moistL, landHalf, EW, EH, {windAngleDeg:S.env.wind, raininess:S.env.rain, rainShadow:S.env.shadow});
+    VMGen.simulateClimate(elevL, moistL, landHalf, EW, EH, {seed:genOpts.seed, windAngleDeg:S.env.wind, raininess:S.env.rain, rainShadow:S.env.shadow});
     VMGen.simulateTemperature(elevL, tempL, landHalf, sdfHalf, EW, EH, {baseTemp:S.env.baseTemp, latGrad:S.env.latGrad, seed:genOpts.seed});
     VMGen.simulateSnowfall(elevL, moistL, tempL, snowL, landHalf, EW, EH, {snowSeason:S.env.snowSeason, seed:genOpts.seed});
     VMGen.autoPaintBiomes(terr, blendL, elevL, moistL, varL, land, sdfArr, S.terrains, W, H, EW, EH, {seed:genOpts.seed, preserveUrban:true, tempL, snowL});
-    S.lines = VMGen.generateRivers(elevL, land, sdfArr, W, H, EW, EH, {seed:genOpts.seed, minFlow:genOpts.minFlow, meander:genOpts.meander});
+    S.lines = VMGen.generateRivers(elevL, land, sdfArr, W, H, EW, EH, {seed:genOpts.seed, avoid:builtTowns(), minFlow:genOpts.minFlow, meander:genOpts.meander});
     S.updated = Date.now();
     envDirty = true; relAll(); markRoads(); raster(); stats(); panel(); postState();
     return true;
@@ -2071,6 +1795,8 @@
   }
 
   /* ---------- scoped masks for generators ---------- */
+  /* "Active province only" with no province chosen must not turn into "everywhere" */
+  const scopeOk = () => genOpts.scope !== 'prov' || activeProv ? true : (toast('Choose a province first (Provinces tab), or pick another area'), false);
   function getScopes() {
     if (genOpts.scope === 'whole') return { scopeHalf: null, scopeFull: null, regionHalf: null };
     const scopeFull = new Uint8Array(N), scopeHalf = new Uint8Array(EN);
@@ -2205,7 +1931,7 @@
       h = `<h3>Map style</h3><div class="row2">${[['sat','Satellite'],['map','Map'],['hybrid','Hybrid'],['topo','Topo'],['pol','Political']].map(([m,n])=>`<button class="btn${V.mode===m?' pri':''}" data-mode="${m}">${n}</button>`).join('')}</div>`;
       h += [['terrain','Terrain'],['roads','Streets & roads'],['rail','Rail & transit lines'],['buildings','Building footprints'],['infra','Infrastructure icons'],['districtLabels','District labels'],['coastStroke','Vector coastline (Map/Topo)'],['lines','Rivers'],['provFill','Province colours'],['borders','Province borders'],['provLabels','Province names'],['cities','Cities & places'],['labels','Labels']].map(([k,n]) => `<label class="ck"><input type="checkbox" data-v="${k}" ${V[k] ? 'checked' : ''}> ${n}</label>`).join('');
       h += `<label class="f" style="margin-top:6px">Province colour strength<input type="range" id="alpha" min="0.15" max="1" step="0.05" value="${V.alpha}"></label>`;
-      h += `<h3>Lighting, Relief &amp; Scale</h3><div class="card"><label class="f">Map scale multiplier: <span id="sWscV">${(E.worldScale||1).toFixed(2)}×</span><input type="range" id="sWsc" min="0.5" max="3" step="0.05" value="${E.worldScale||1}"></label><label class="f">Sun direction: ${E.sunAz}°<input type="range" id="sAz" min="0" max="360" step="5" value="${E.sunAz}"></label><label class="f">Sun altitude: ${E.sunAlt}°<input type="range" id="sAlt" min="12" max="85" step="1" value="${E.sunAlt}"></label><label class="f">Relief height: ${E.relief.toFixed(2)}<input type="range" id="sRel" min="0.2" max="2.5" step="0.05" value="${E.relief}"></label><label class="f">Coastline detail: ${E.coastRough.toFixed(2)}<input type="range" id="sCst" min="0" max="0.8" step="0.02" value="${E.coastRough}"></label><label class="ck"><input type="checkbox" id="sCnt" ${E.contours?'checked':''}> Elevation contour lines</label></div>`;
+      h += `<h3>Lighting, Relief &amp; Scale</h3><div class="card"><label class="f">Scale bar multiplier: <span id="sWscV">${(E.worldScale||1).toFixed(2)}×</span><input type="range" id="sWsc" min="0.5" max="3" step="0.05" value="${E.worldScale||1}"></label><label class="f">Sun direction: ${E.sunAz}°<input type="range" id="sAz" min="0" max="360" step="5" value="${E.sunAz}"></label><label class="f">Sun altitude: ${E.sunAlt}°<input type="range" id="sAlt" min="12" max="85" step="1" value="${E.sunAlt}"></label><label class="f">Relief height: ${E.relief.toFixed(2)}<input type="range" id="sRel" min="0.2" max="2.5" step="0.05" value="${E.relief}"></label><label class="f">Coastline detail: ${E.coastRough.toFixed(2)}<input type="range" id="sCst" min="0" max="0.8" step="0.02" value="${E.coastRough}"></label><label class="ck"><input type="checkbox" id="sCnt" ${E.contours?'checked':''}> Elevation contour lines</label></div>`;
       h += `<h3>Save &amp; share</h3><label class="f">Title on exported image<input id="ttl" value="${esc(S.title)}"></label><div class="row2"><button class="btn pri" id="expP">Download image (.png)</button><button class="btn" id="expJ">Download map file</button></div><div class="row2"><button class="btn" id="expSvg">Coastline .svg</button><button class="btn" id="expGeo">Coastline .geojson</button></div><div class="row2"><button class="btn" id="imp">Open a map file…</button><button class="btn" id="paste">Paste map data</button></div><div id="io"></div>`;
       h += `<h3>Start over</h3><div class="row2"><button class="btn warn" id="clrP">Clear provinces</button><button class="btn warn" id="clrT">Clear terrain</button><button class="btn warn" id="clrUrb">Clear urban splodges</button><button class="btn warn" id="clrR">Clear roads</button><button class="btn warn" id="clrE">Reset elevation/climate</button><button class="btn warn" id="rstCst">Reset coastline</button></div>`;
     }
@@ -2300,7 +2026,6 @@
     let x0 = W, y0 = H, x1 = -1, y1 = -1;
     for (const d of (S.districts || [])) {
       if (d.cityId !== cityId) continue;
-      relPoly(d.pts);
       for (const p of d.pts || []) { x0 = Math.min(x0, Math.floor(p[0]) - 2); y0 = Math.min(y0, Math.floor(p[1]) - 2); x1 = Math.max(x1, Math.ceil(p[0]) + 2); y1 = Math.max(y1, Math.ceil(p[1]) + 2); }
     }
     if (cityObj) {
@@ -2346,7 +2071,7 @@
       }
     }
     if (targetCity) clearCityStreets(cid);
-    const res = VMStreets.generateCity({
+    const res = VMCity.generate({
       anchors,
       cx, cy, cityId: cid, preset: genOpts.cityPreset, style, size, detail, seed: genOpts.citySeed, paintTerrain: paintTerr,
       includePiers: genOpts.includePiers, includePort: genOpts.includePiers,
@@ -2355,16 +2080,18 @@
       sprawl: genOpts.sprawl, greenery: genOpts.greenery, historic: genOpts.historic, industrial: genOpts.industrial, sizeScale: genOpts.sizeScale * hScale,
       features: prof ? prof.features : null,
       windDeg: (S.env && S.env.wind) ?? 270,
-      land, sdfBil:sdfFine, elevL, EW, EH, W, H, rivers: S.lines, existingRoads: S.roads, cityName: name || 'City',
+      land, sdfBil:sdfFine, elevL, EW, EH, W, H, coastRough: (S.env && S.env.coastRough) || 0, existingRoads: S.roads, cityName: name || 'City',
+      rivers: S.lines.filter(L => L.kind === 'river' && L.pts && L.pts.length > 1).map(L => { const c = riverCourses().find(q => q.id === L.id); return {...L, course: c && c.course}; }),
       otherCities: S.cities.filter(c => c.id !== cid)
-    });
+    }, VMStreets);
+    if (res.trims.length) { const cut = new Map(res.trims.map(t => [t.id, t.pts])); S.roads = S.roads.map(r => cut.has(r.id) ? {...r, pts:cut.get(r.id)} : r); } // highways now end where the city's own streets take over
     S.roads.push(...res.roads); S.parks.push(...res.parks);
     if (res.districts) { S.districts = S.districts || []; S.districts.push(...res.districts); }
     if (res.infra) { S.infra = S.infra || []; S.infra.push(...res.infra); }
     if (targetCity) {
       genOpts.cityTarget = targetCity.id;
       targetCity.style = style; targetCity.radius = res.radius;
-      targetCity.bakedBuildings = false;
+      targetCity.bakedBuildings = false; delete targetCity.bakedR;
       targetCity.subCenters = res.subCenters || [];
       if (res.fringe) targetCity.fringe = res.fringe; else delete targetCity.fringe;
       targetCity.cfg = {
@@ -2377,7 +2104,7 @@
     }
     if (paintTerr) paintCityFootprint(res.districts, cx, cy, res.radius, genOpts.seed, res.fringe);
     const newReach = res.fringe ? VMStreets.cityReach({ radius: res.radius, fringe: res.fringe }) : 0;
-    relCity({x:cx, y:cy}, Math.max(Math.max(oldR, res.radius) * 1.6, oldReach, newReach) + 3); markRoads(); pushFullBuf(before);
+    markRoads(); pushFullBuf(before);
     toast(`Generated ${res.districts ? res.districts.length : 0} districts, ${res.roads.length} connected streets & ${res.infra ? res.infra.length : 0} landmarks`);
   }
 
@@ -2498,6 +2225,7 @@
     const gAir = $('#gAir'); if (gAir) gAir.onchange = e => { genOpts.includeAirport = e.target.checked; };
 
     const gAll = $('#gAll'); if (gAll) gAll.onclick = () => {
+      if (!scopeOk()) return;
       const before = snapBuf(), P0 = VMGen.BASE_PRESETS[genOpts.preset] || {};
       const { scopeHalf, scopeFull, regionHalf } = getScopes();
       const inScope = (x, y) => { if (!scopeFull) return true; const xi = Math.max(0, Math.min(W - 1, Math.round(x))), yi = Math.max(0, Math.min(H - 1, Math.round(y))); return !!scopeFull[yi * W + xi]; };
@@ -2505,12 +2233,12 @@
       addPeaks(scopeHalf);
       VMGen.erodeElevation(elevL, landHalf, EW, EH, {seed:genOpts.seed, scopeHalf});
       VMGen.thermalErosion(elevL, landHalf, EW, EH, {scopeHalf});
-      VMGen.simulateClimate(elevL, moistL, landHalf, EW, EH, {windAngleDeg:P0.wind ?? S.env.wind, raininess:P0.rain ?? S.env.rain, rainShadow:P0.shadow ?? S.env.shadow, recycle:P0.recycle ?? S.env.recycle ?? 0, wind2Deg:P0.wind2 ?? S.env.wind2, wind2Share:P0.wind2Share ?? S.env.wind2Share, scopeHalf});
+      VMGen.simulateClimate(elevL, moistL, landHalf, EW, EH, {seed:genOpts.seed, windAngleDeg:P0.wind ?? S.env.wind, raininess:P0.rain ?? S.env.rain, rainShadow:P0.shadow ?? S.env.shadow, recycle:P0.recycle ?? S.env.recycle ?? 0, wind2Deg:P0.wind2 ?? S.env.wind2, wind2Share:P0.wind2Share ?? S.env.wind2Share, scopeHalf});
       VMGen.simulateTemperature(elevL, tempL, landHalf, sdfHalf, EW, EH, {baseTemp:P0.baseTemp ?? S.env.baseTemp, latGrad:P0.latGrad ?? S.env.latGrad, seed:genOpts.seed, scopeHalf, regionHalf});
       VMGen.simulateSnowfall(elevL, moistL, tempL, snowL, landHalf, EW, EH, {snowSeason:P0.snowSeason ?? S.env.snowSeason, seed:genOpts.seed, scopeHalf});
       VMGen.autoPaintBiomes(terr, blendL, elevL, moistL, varL, land, sdfArr, S.terrains, W, H, EW, EH, {seed:genOpts.seed, preserveUrban:genOpts.preserveUrban, tempL, snowL, scopeFull});
       /* rivers and suggested towns are replaced only inside the scope; the rest of the map keeps its own */
-      const rvs = VMGen.generateRivers(elevL, land, sdfArr, W, H, EW, EH, {seed:genOpts.seed, minFlow:P0.minFlow ?? genOpts.minFlow, meander:P0.meander ?? genOpts.meander, scopeHalf});
+      const rvs = VMGen.generateRivers(elevL, land, sdfArr, W, H, EW, EH, {seed:genOpts.seed, avoid:builtTowns(), minFlow:P0.minFlow ?? genOpts.minFlow, meander:P0.meander ?? genOpts.meander, scopeHalf});
       S.lines = scopeFull ? S.lines.filter(l => !(l.pts && l.pts.length && inScope(l.pts[0][0], l.pts[0][1]))).concat(rvs.filter(l => l.pts && l.pts.length && inScope(l.pts[0][0], l.pts[0][1])).map(l => ({...l, id:'l' + S.seq++}))) : rvs;
       S.cities = S.cities.filter(c => !c.auto || !inScope(c.x, c.y));
       const sug = VMGen.suggestCities(elevL, moistL, land, sdfArr, S.lines, S.cities, W, H, EW, EH, {count:scopeFull ? 8 : 5, defaultStyle:P0.cityStyle || genOpts.cityStyle});
@@ -2521,36 +2249,42 @@
       toast(`Built ${P0.label || 'island'} base`);
     };
     const gRel = $('#gRel'); if (gRel) gRel.onclick = () => {
+      if (!scopeOk()) return;
       const b = snapBuf(), { scopeHalf } = getScopes();
       VMGen.generateRelief(elevL, landHalf, sdfHalf, EW, EH, {seed:genOpts.seed, topo:genOpts.topo, mountainScale:genOpts.mScale, jaggedness:genOpts.jag, scopeHalf});
       addPeaks(scopeHalf);
       envDirty = true; pushFullBuf(b); ask(); toast('Relief generated');
     };
     const gErode = $('#gErode'); if (gErode) gErode.onclick = () => {
+      if (!scopeOk()) return;
       const b = snapBuf(), { scopeHalf } = getScopes();
       VMGen.erodeElevation(elevL, landHalf, EW, EH, {seed:genOpts.seed, scopeHalf});
       envDirty = true; pushFullBuf(b); ask(); toast('Hydraulic erosion applied');
     };
     const gTherm = $('#gTherm'); if (gTherm) gTherm.onclick = () => {
+      if (!scopeOk()) return;
       const b = snapBuf(), { scopeHalf } = getScopes();
       VMGen.thermalErosion(elevL, landHalf, EW, EH, {scopeHalf});
       envDirty = true; pushFullBuf(b); ask(); toast('Thermal erosion applied');
     };
     const gClim = $('#gClim'); if (gClim) gClim.onclick = () => {
+      if (!scopeOk()) return;
       const b = snapBuf(), { scopeHalf } = getScopes();
-      VMGen.simulateClimate(elevL, moistL, landHalf, EW, EH, {windAngleDeg:S.env.wind, raininess:S.env.rain, rainShadow:S.env.shadow, recycle:S.env.recycle ?? 0, wind2Deg:S.env.wind2, wind2Share:S.env.wind2Share, scopeHalf});
+      VMGen.simulateClimate(elevL, moistL, landHalf, EW, EH, {seed:genOpts.seed, windAngleDeg:S.env.wind, raininess:S.env.rain, rainShadow:S.env.shadow, recycle:S.env.recycle ?? 0, wind2Deg:S.env.wind2, wind2Share:S.env.wind2Share, scopeHalf});
       VMGen.simulateTemperature(elevL, tempL, landHalf, sdfHalf, EW, EH, {baseTemp:S.env.baseTemp, latGrad:S.env.latGrad, seed:genOpts.seed, scopeHalf, regionHalf:getScopes().regionHalf});
       VMGen.simulateSnowfall(elevL, moistL, tempL, snowL, landHalf, EW, EH, {snowSeason:S.env.snowSeason, seed:genOpts.seed, scopeHalf});
       envDirty = true; pushFullBuf(b); ask(); toast('Climate, temperature & snowfall simulated');
     };
     const gBio = $('#gBio'); if (gBio) gBio.onclick = () => {
+      if (!scopeOk()) return;
       const b = snapBuf(), { scopeFull } = getScopes();
       VMGen.autoPaintBiomes(terr, blendL, elevL, moistL, varL, land, sdfArr, S.terrains, W, H, EW, EH, {seed:genOpts.seed, preserveUrban:genOpts.preserveUrban, tempL, snowL, scopeFull});
       envDirty = true; relAll(); raster(); stats(); pushFullBuf(b); toast('Biomes auto-painted');
     };
     const gRiv = $('#gRiv'); if (gRiv) gRiv.onclick = () => {
+      if (!scopeOk()) return;
       const b = snap(), { scopeHalf } = getScopes();
-      const rvs = VMGen.generateRivers(elevL, land, sdfArr, W, H, EW, EH, {seed:genOpts.seed, minFlow:genOpts.minFlow, meander:genOpts.meander, widthScale:genOpts.wScale, scopeHalf});
+      const rvs = VMGen.generateRivers(elevL, land, sdfArr, W, H, EW, EH, {seed:genOpts.seed, avoid:builtTowns(), minFlow:genOpts.minFlow, meander:genOpts.meander, widthScale:genOpts.wScale, scopeHalf});
       S.lines = scopeHalf ? S.lines.concat(rvs.map(l => ({...l, id:'l' + S.seq++}))) : rvs; pushJson(b); ask(); toast(`Generated ${rvs.length} rivers`);
     };
     const gCityGo = $('#gCityGo'); if (gCityGo) gCityGo.onclick = () => {
@@ -2609,7 +2343,7 @@
       const sn = $('#sn'); if (sn) { sn.oninput = () => { if (t === 'label') o.text = sn.value; else o.name = sn.value; roadLabelsCache = null; ask(); }; sn.onchange = () => { pushJson(before); before = snap(); panel(); }; }
       const rsh = $('#rsh'); if (rsh) { rsh.oninput = () => { o.shield = rsh.value; roadLabelsCache = null; ask(); }; rsh.onchange = () => { pushJson(before); before = snap(); panel(); }; }
       const sk = $('#sk'); if (sk) sk.onchange = () => { if (t === 'city') o.kind = sk.value; else if (t === 'label') o.style = sk.value; else if (t === 'road') { o.kind = sk.value; markRoads(); } else o.kind = sk.value; pushJson(before); before = snap(); ask(); panel(); };
-      const dSt = $('#dSt'); if (dSt) dSt.onchange = () => { o.zone = dSt.value; o.style = dSt.value; relPoly(o.pts); markRoads(); pushJson(before); before = snap(); };
+      const dSt = $('#dSt'); if (dSt) dSt.onchange = () => { o.zone = dSt.value; o.style = dSt.value; markRoads(); pushJson(before); before = snap(); };
       const pkKind = $('#pkKind'); if (pkKind) pkKind.onchange = () => { o.kind = pkKind.value; markRoads(); pushJson(before); before = snap(); panel(); };
       const pkCol = $('#pkCol'); if (pkCol) {
         pkCol.oninput = () => { const v = pkCol.value; o.color = [parseInt(v.slice(1,3),16)/255, parseInt(v.slice(3,5),16)/255, parseInt(v.slice(5,7),16)/255]; markRoads(); };
@@ -2618,21 +2352,21 @@
       const unlockBld = $('#unlockBld'); if (unlockBld) unlockBld.onclick = () => {
         const b = snap();
         if (!o.bakedBuildings) {
-          const blds = VMStreets.extractCityBuildings(S.roads, S.parks, S.cities, S.districts, land, W, H, o);
-          S.parks.push(...blds);
-          o.bakedBuildings = true;
+          const {list, radius, whole} = fabric.bake(o.id);
+          S.parks.push(...list);
+          o.bakedBuildings = true; o.bakedR = radius;
           markRoads(); pushJson(b); panel();
-          toast(`Unlocked ${blds.length} buildings in ${o.name} for individual editing`);
+          toast(`Unlocked ${list.length} buildings in ${whole ? '' : 'the centre of '}${o.name} for individual editing`);
         } else {
           S.parks = S.parks.filter(p => !String(p.id || '').startsWith(`cb_${o.id}_`));
-          o.bakedBuildings = false;
+          o.bakedBuildings = false; delete o.bakedR;
           markRoads(); pushJson(b); panel();
           toast(`Re-locked procedural buildings for ${o.name}`);
         }
       };
       const isk = $('#isk'); if (isk) isk.onchange = () => { o.kind = isk.value; pushJson(before); before = snap(); askO(); panel(); };
       const icd = $('#icd'); if (icd) { icd.oninput = () => { o.code = icd.value; askO(); }; icd.onchange = () => { pushJson(before); before = snap(); panel(); }; }
-      const scsSel = $('#scsSel'); if (scsSel) scsSel.onchange = () => { o.style = scsSel.value; if (o.cfg) o.cfg.cityStyle = scsSel.value; relCity(o); markRoads(); pushJson(before); before = snap(); };
+      const scsSel = $('#scsSel'); if (scsSel) scsSel.onchange = () => { o.style = scsSel.value; if (o.cfg) o.cfg.cityStyle = scsSel.value; markRoads(); pushJson(before); before = snap(); };
       const cPreSel = $('#cPreSel'); if (cPreSel) cPreSel.onchange = () => {
         const cp = VMStreets.CITY_PRESETS[cPreSel.value];
         o.cfg = o.cfg || {}; o.cfg.cityPreset = cPreSel.value;
@@ -2655,7 +2389,7 @@
         panel();
       };
       const clrHere = $('#clrHere'); if (clrHere) clrHere.onclick = () => { const b = snap(); clearCityStreets(o.id); markRoads(); pushJson(b); panel(); toast(`Cleared ${o.name}’s streets & infra`); };
-      const addAir = $('#addAir'); if (addAir) addAir.onclick = () => { const b = snap(), ap = VMStreets.generateAirport({cx:o.x, cy:o.y, radius:o.radius||5, cityId:o.id, cityName:o.name, tier:'intl', windDeg:(S.env&&S.env.wind)??270, land, sdfBil:sdfFine, elevL, EW, EH, W, H, seed:genOpts.seed, findSite:true}); if (!ap.parks.length) return toast('No flat land for an airport nearby'); S.parks.push(...ap.parks); S.roads.push(...ap.roads); S.districts.push(...ap.districts); (S.infra=S.infra||[]).push(...ap.infra); relCity(o, (o.radius||5)*2.5); markRoads(); pushJson(b); panel(); toast(`Added airport near ${o.name}`); };
+      const addAir = $('#addAir'); if (addAir) addAir.onclick = () => { const b = snap(), ap = VMStreets.generateAirport({cx:o.x, cy:o.y, radius:o.radius||5, cityId:o.id, cityName:o.name, tier:'intl', windDeg:(S.env&&S.env.wind)??270, land, sdfBil:sdfFine, elevL, EW, EH, W, H, seed:genOpts.seed, findSite:true}); if (!ap.parks.length) return toast('No flat land for an airport nearby'); S.parks.push(...ap.parks); S.roads.push(...ap.roads); S.districts.push(...ap.districts); (S.infra=S.infra||[]).push(...ap.infra); markRoads(); pushJson(b); panel(); toast(`Added airport near ${o.name}`); };
       const addStn = $('#addStn'); if (addStn) addStn.onclick = () => { const b = snap(), st = VMStreets.generateTrainStation({cx:o.x + 0.5, cy:o.y + 0.3, cityId:o.id, cityName:o.name, tier:'main', seed:genOpts.seed}); S.parks.push(...st.parks); S.roads.push(...st.roads); (S.infra=S.infra||[]).push(...st.infra); markRoads(); pushJson(b); panel(); toast(`Added train station in ${o.name}`); };
       const addPrt = $('#addPrt'); if (addPrt) addPrt.onclick = () => { const b = snap(), pt = VMStreets.generatePort({cx:o.x, cy:o.y, radius:o.radius||5, cityId:o.id, cityName:o.name, tier:'port_major', land, sdfBil:sdfFine, seed:genOpts.seed}); if (!pt.infra.length) return toast('No coastline nearby'); S.parks.push(...pt.parks); S.roads.push(...pt.roads); S.districts.push(...(pt.districts || [])); (S.infra=S.infra||[]).push(...pt.infra); markRoads(); pushJson(b); panel(); toast(`Added port for ${o.name}`); };
       const splitBtn = $('#splitBtn'); if (splitBtn) splitBtn.onclick = () => {
@@ -2672,7 +2406,6 @@
 
     p.querySelectorAll('[data-v]').forEach(c => c.onchange = () => {
       V[c.dataset.v] = c.checked;
-      if (c.dataset.v === 'roads' || c.dataset.v === 'rail') roadDirty = true;
       raster();
     });
     p.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => {
@@ -2730,8 +2463,8 @@
     const it = findSel(); if (!it) return;
     const b = snap(), key = it[0] === 'city' ? 'cities' : it[0] === 'label' ? 'labels' : it[0] === 'road' ? 'roads' : it[0] === 'park' ? 'parks' : it[0] === 'district' ? 'districts' : it[0] === 'infra' ? 'infra' : 'lines';
     S[key] = S[key].filter(o => o.id !== sel.id); sel = null; selVi = -1;
-    if (key === 'roads' || key === 'parks' || key === 'districts' || key === 'infra') { if (key === 'districts') relPoly(it[1].pts); markRoads(); }
-    if (key === 'cities') relCity(it[1]);
+    if (key === 'roads' || key === 'parks' || key === 'districts' || key === 'infra') markRoads();
+    if (key === 'cities') markRoads();
     pushJson(b); panel(); ask();
   }
   function lineKm(L) { let d = 0; for (let i = 1; i < L.pts.length; i++) { const [a,b] = L.pts[i - 1], [c,e] = L.pts[i]; d += Math.hypot(c - a, e - b) * (inH(a, b) ? KMH : KMM); } return d; }
@@ -2772,7 +2505,7 @@
     const b = snap(), ptsClean = polyDraw.pts.map(([x,y]) => [+x.toFixed(2), +y.toFixed(2)]);
     if (polyMode === 'district') {
       const id = 'd' + S.seq++; S.districts.push({id, name:`District ${S.districts.length+1}`, zone:distStyle, style:distStyle, pts:ptsClean});
-      sel = {t:'district', id}; relPoly(ptsClean);
+      sel = {t:'district', id};
     } else if (polyMode === 'building') {
       const id = 'pk' + S.seq++;
       const meta = VMStreets.BUILDING_TYPES[bldType];
@@ -2814,7 +2547,7 @@
       if (riverMode === 'auto') {
         if (!inside || !land[yi * W + xi]) return toast('Click on land to trace a river');
         const rPts = VMGen.traceRiverFrom(mxp, myp, elevL, land, sdfArr, S.lines, W, H, EW, EH);
-        if (rPts.length > 2) { const b = snap(), id = 'l' + S.seq++, cnt = S.lines.length + 1; S.lines.push({id, kind:'river', name:`River ${cnt}`, width:0.75, pts:rPts}); sel = {t:'line', id}; pushJson(b); panel(); ask(); }
+        if (rPts.length > 2) { const b = snap(), id = 'l' + S.seq++, cnt = S.lines.length + 1; S.lines.push({id, kind:'river', name:`River ${cnt}`, width:0.75, dir:1, pts:rPts}); sel = {t:'line', id}; pushJson(b); panel(); ask(); }
         return;
       }
       drawing = {pts:[[mxp, myp]], sx:p}; mode = 'line'; return;
@@ -2881,7 +2614,6 @@
         S.parks.push(...(res.parks || [])); S.roads.push(...(res.roads || []));
         S.districts = (S.districts || []).concat(res.districts || []);
         S.infra = (S.infra || []).concat(res.infra || []);
-        for (const D of (res.districts || [])) relPoly(D.pts);
         if (res.infra && res.infra[0]) sel = {t:'infra', id:res.infra[0].id};
         markRoads(); pushJson(b); panel(); toast(`Placed ${(VMStreets.INFRA_TYPES[infraType]||{}).label || 'facility'}`); return;
       }
@@ -2904,7 +2636,7 @@
         for (let i = 0; i < ptsA.length; i++) {
           if (Math.hypot(p[0] - (px + ptsA[i][0] * k), p[1] - (py + ptsA[i][1] * k)) < 9) {
             if ((e.altKey || e.button === 2) && ptsA.length > minPts) {
-              const b = snap(); if (st === 'district') relPoly(ptsA); ptsA.splice(i, 1); selVi = -1;
+              const b = snap(); ptsA.splice(i, 1); selVi = -1;
               if (st === 'road' || st === 'park' || st === 'district') markRoads();
               pushJson(b); panel(); ask(); return;
             }
@@ -2915,7 +2647,7 @@
         for (let i = 0; i < segN; i++) {
           const a = ptsA[i], b = ptsA[(i + 1) % ptsA.length], mx = px + (a[0] + b[0]) * 0.5 * k, my = py + (a[1] + b[1]) * 0.5 * k;
           if (Math.hypot(p[0] - mx, p[1] - my) < 8) {
-            const bSnap = snap(), np = [+((a[0] + b[0]) * 0.5).toFixed(2), +((a[1] + b[1]) * 0.5).toFixed(2)];
+            const bSnap = snap(), np = [+((a[0] + b[0]) * 0.5).toFixed(4), +((a[1] + b[1]) * 0.5).toFixed(4)];
             ptsA.splice(i + 1, 0, np); selVi = i + 1;
             drag = {st, obj, vi:i + 1, b:bSnap, moved:true}; mode = 'dragPt'; askO(); return;
           }
@@ -2962,16 +2694,14 @@
         const mv = pts => pts.map(p => [+(p[0] + ddx).toFixed(4), +(p[1] + ddy).toFixed(4)]);
         for (const P of drag.group.parks) P.pts = mv(P.pts);
         for (const R of drag.group.roads) R.pts = mv(R.pts);
-        for (const D of drag.group.districts) { relPoly(D.pts); D.pts = mv(D.pts); relPoly(D.pts); }
+        for (const D of drag.group.districts) D.pts = mv(D.pts);
         for (const F of drag.group.infra) { F.x = +(F.x + ddx).toFixed(3); F.y = +(F.y + ddy).toFixed(3); }
         markRoads();
       }
       askO(); return;
     }
     if (mode === 'dragPt') {
-      if (drag.st === 'district') relPoly(drag.obj.pts);
-      drag.obj.pts[drag.vi] = [+mxp.toFixed(2), +myp.toFixed(2)]; drag.moved = true;
-      if (drag.st === 'district') relPoly(drag.obj.pts);
+      { const dg = drag.st === 'line' ? 2 : 4; drag.obj.pts[drag.vi] = [+mxp.toFixed(dg), +myp.toFixed(dg)]; } drag.moved = true;
       if (drag.st === 'road' || drag.st === 'park' || drag.st === 'district') markRoads(); else ask();
       return;
     }
@@ -2990,7 +2720,7 @@
     if (mode === 'sculpt') {
       endVar();
       if (liveClimate) {
-        VMGen.simulateClimate(elevL, moistL, landHalf, EW, EH, {windAngleDeg:S.env.wind, raininess:S.env.rain, rainShadow:S.env.shadow, recycle:S.env.recycle ?? 0, wind2Deg:S.env.wind2, wind2Share:S.env.wind2Share});
+        VMGen.simulateClimate(elevL, moistL, landHalf, EW, EH, {seed:genOpts.seed, windAngleDeg:S.env.wind, raininess:S.env.rain, rainShadow:S.env.shadow, recycle:S.env.recycle ?? 0, wind2Deg:S.env.wind2, wind2Share:S.env.wind2Share});
         VMGen.simulateTemperature(elevL, tempL, landHalf, sdfHalf, EW, EH, {baseTemp:S.env.baseTemp, latGrad:S.env.latGrad, seed:genOpts.seed});
         VMGen.simulateSnowfall(elevL, moistL, tempL, snowL, landHalf, EW, EH, {snowSeason:S.env.snowSeason, seed:genOpts.seed});
         envDirty = true; ask();
@@ -3003,7 +2733,7 @@
         if (sculptMode === 'valleyLine') VMGen.sculptValleyLine(elevL, landHalf, EW, EH, rd.pts, {radius:brush, depth:sculptStr * 3.2});
         else VMGen.sculptRidgeLine(elevL, landHalf, EW, EH, rd.pts, {radius:brush, height:sculptStr * 3.8, jaggedness:genOpts.jag, seed:genOpts.seed});
         if (liveClimate) {
-          VMGen.simulateClimate(elevL, moistL, landHalf, EW, EH, {windAngleDeg:S.env.wind, raininess:S.env.rain, rainShadow:S.env.shadow, recycle:S.env.recycle ?? 0, wind2Deg:S.env.wind2, wind2Share:S.env.wind2Share});
+          VMGen.simulateClimate(elevL, moistL, landHalf, EW, EH, {seed:genOpts.seed, windAngleDeg:S.env.wind, raininess:S.env.rain, rainShadow:S.env.shadow, recycle:S.env.recycle ?? 0, wind2Deg:S.env.wind2, wind2Share:S.env.wind2Share});
           VMGen.simulateTemperature(elevL, tempL, landHalf, sdfHalf, EW, EH, {baseTemp:S.env.baseTemp, latGrad:S.env.latGrad, seed:genOpts.seed});
           VMGen.simulateSnowfall(elevL, moistL, tempL, snowL, landHalf, EW, EH, {snowSeason:S.env.snowSeason, seed:genOpts.seed});
         }
@@ -3015,7 +2745,7 @@
     if (mode === 'lasso') { const l = lasso; lasso = null; if (l && l.length > 2) fillPoly(l); ask(); }
     if (mode === 'line') { const d = drawing; drawing = null; if (d && d.pts.length > 1) { const sp = simplify(d.pts, Math.max(.35, 1.2 / k)).map(([x,y]) => [+x.toFixed(1), +y.toFixed(1)]); if (sp.length > 1) { const b = snap(), id = 'l' + S.seq++, cnt = S.lines.filter(l => l.kind === lineKind).length + 1; S.lines.push({id, kind:lineKind, name:`${LK[lineKind][0]} ${cnt}`, width:LK[lineKind][1], pts:sp}); sel = {t:'line', id}; pushJson(b); panel(); } } ask(); }
     if (mode === 'roadFree') finishRoad();
-    if (mode === 'drag' || mode === 'dragPt') { if (drag.moved) { if (drag.city) { relCity({x:drag.ox, y:drag.oy, radius:drag.o.radius}); relCity(drag.o); } pushJson(drag.b); panel(); } drag = null; }
+    if (mode === 'drag' || mode === 'dragPt') { if (drag.moved) { if (drag.city || drag.st === 'line') markRoads(); pushJson(drag.b); panel(); } drag = null; }
     if (mode === 'pan') panR = null;
     if (mode === 'pan') stage.style.cursor = tool === 'pan' || space ? 'grab' : tool === 'select' ? 'default' : 'crosshair';
     mode = null;

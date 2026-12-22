@@ -267,7 +267,7 @@
    "id": "p00q",
    "title": "Military Power",
    "depth": 0,
-   "collapsed": true,
+   "collapsed": false,
    "section": true
   },
   {
@@ -281,6 +281,11 @@
    "title": "Refits, Upgrades and Indigenous Systems",
    "depth": 1,
    "collapsed": false
+  },
+  {
+   "id": "mxybyw1shmzfb",
+   "title": "Military Manpower & Personnel",
+   "depth": 1
   },
   {
    "id": "p00r",
@@ -301,6 +306,6 @@
    "collapsed": false
   }
  ],
- "v": 1797907338052,
+ "v": 1797923199214,
  "by": "mxb2e1d0qonsi"
 }

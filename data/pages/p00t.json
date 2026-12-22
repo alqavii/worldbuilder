@@ -174,7 +174,7 @@
   {
    "id": "mxciwtegygok1",
    "type": "text",
-   "html": "<ul></ul><p><b>HGM-29 Great White (2027-Present)</b></p><ul><li>First Indigenous Hypersonic Missile originally developed for Anti-Ship roles</li><li>Two stage solid rocket booster</li><li>Glide vehicle capable of reaching mach 8.4, with terminal deceleration capabilities to clear plasma attenuation</li><li>Capable of being launched from 8x8 Mobile TELs</li><li>Active AESA radar seeker installed</li><li>Boasts an initial maximum range of 540 nmi</li><li>(2033-) BLK II missiles have an increased range of 1,100 nmi</li></ul>"
+   "html": "<ul></ul><p><b>HGM-29 Great White (2027-Present)</b></p><ul><li>First Indigenous Hypersonic Missile, with large amounts of shared Japanese R&amp;D from their Type-25 program, and originally developed for Anti-Ship roles</li><li>Two stage solid rocket booster</li><li>Glide vehicle capable of reaching mach 6.3, with terminal deceleration capabilities to clear plasma attenuation</li><li>Capable of being launched from 8x8 Mobile TELs</li><li>Active AESA radar seeker installed</li><li>Boasts an initial maximum range of 540 nmi</li><li>(2033-) BLK II missiles have an increased range of 1,100 nmi and a max speed of Mach 8.4</li></ul>"
   },
   {
    "id": "b33",
@@ -284,7 +284,7 @@
   {
    "id": "b54",
    "type": "text",
-   "html": "<p><em><strong>F-21A Piercing Hawk (2029-Present)</strong></em></p>\n<ul>\n<li>Joint Vennsan/Korean initiative with Vennsa being the first member to join the program</li>\n<li>Blk II standardization applied to all production aircraft with the first F-21 entering service in 2029</li>\n<li>Locally produced in Vennsa with joint Vennsan and Korean electronic, FCR, and Electronic Warfare suites installed</li>\n</ul>"
+   "html": "<p><em><strong>F-21A Piercing Hawk (2029-Present)</strong></em></p>\n<ul>\n<li>Joint Vennsan/Korean initiative with Vennsa being the first and earliest member to join the program</li>\n<li>Blk II standardization applied to all production aircraft with the first F-21 entering service in 2029</li>\n<li>Locally produced in Vennsa with joint Vennsan and Korean electronic, FCR, and Electronic Warfare suites installed</li>\n</ul>"
   },
   {
    "id": "b55",
@@ -294,7 +294,7 @@
   {
    "id": "b56",
    "type": "text",
-   "html": "<p><em><strong>F-21C Barracuda (2030-Present)</strong></em></p>\n<ul>\n<li>First Vennsan locally developed Carrier Aircraft with Vennsa being the only Operator</li>\n<li>Strengthened undercarriage, foldable wingtips and tailhook for Carrier operations aboard the Horizon and Pacifica Class carriers</li>\n<li>Delta flight path installed for semi-automated carrier landings in Sea State 5</li>\n<li>Radar upgraded to the for better sea-ground capability for naval strike roles</li>\n</ul>"
+   "html": "<p><em><strong>F-21C Barracuda (2031-Present)</strong></em></p>\n<ul>\n<li>First Vennsan locally developed Carrier Aircraft with Vennsa being the only Operator</li><li>While funding for the KF-21N was initially a joint effort, Korea would withdraw from the initiative, with Vennsa keeping the project afloat and finishing R&amp;D</li>\n<li>Strengthened undercarriage, foldable wingtips and tailhook for Carrier operations aboard the Horizon and Pacifica Class carriers</li>\n<li>Delta flight path installed for semi-automated carrier landings in Sea State 5</li>\n<li>Radar upgraded to the for better sea-ground capability for naval strike roles</li>\n</ul>"
   },
   {
    "id": "b57",
@@ -314,7 +314,7 @@
   {
    "id": "b60",
    "type": "text",
-   "html": "<p><em><strong>F-31A Archon (GCAP) (2034-Present)</strong></em></p>\n<ul>\n<li>Initial Operating Capability by 2035</li>\n<li>Aegis-Link Tactical Network capability installed allowing for passive guidance of Ground and Ship launched Missiles</li>\n<li>Vennsan variant specific MAR-304 Radar Installed</li>\n<li>(2038-) Tests with a miniature 50kW laser dazzler</li>\n</ul>\n<hr>\n<p><strong>Trainer Aircraft:</strong></p>"
+   "html": "<p><em><strong>F-31A Archon (GCAP) (ignore)</strong></em></p>\n<ul>\n<li>Initial Operating Capability by 2035</li>\n<li>Aegis-Link Tactical Network capability installed allowing for passive guidance of Ground and Ship launched Missiles</li>\n<li>Vennsan variant specific MAR-304 Radar Installed</li>\n<li>(2038-) Tests with a miniature 50kW laser dazzler</li>\n</ul>\n<hr>\n<p><strong>Trainer Aircraft:</strong></p>"
   },
   {
    "id": "b61",
@@ -674,7 +674,7 @@
   {
    "id": "b134",
    "type": "text",
-   "html": "<p><em><strong>\"Kalon\" Class Nuclear Attack Submarine (2021-Present)</strong></em></p>\n<p>*(<strong>Suffren class inspired)</strong>*</p><ul><li>While design elements were heavily shared, and Vennsa built them with French oversight, the Kalon class subs would not use the French K15 naval reactor, U.S. style highly enriched uranium, or the Suffren combat systems. Instead, Vennsa utilized its massive nuclear base to build its own naval reactor using low enriched uranium. This process started in 2013, and would not finish until 2019, as it experienced many delays and setbacks.</li></ul>\n<p>Displacement: 4,765 Tons<br>Length: 99.5 m (326 ft 5 in)<br>Beam: 8.8 m (28 ft 10 in)<br>Draft: 7.3 m (23 ft 11 in)</p>"
+   "html": "<p><em><strong>\"Kalon\" Class Nuclear Attack Submarine (2021-Present)</strong></em></p>\n<p>*(<strong>Suffren class inspired)</strong>*</p><ul><li>While design elements were heavily shared, and Vennsa built them with French oversight, the Kalon class subs would not use the French K15 naval reactor, U.S. style highly enriched uranium, or the Suffren combat systems. Instead, Vennsa utilized its massive nuclear base to build its own naval reactor using low enriched uranium. This process started in 2003, and would not finish until 2019, as it experienced many delays and setbacks.</li></ul>\n<p>Displacement: 4,765 Tons<br>Length: 99.5 m (326 ft 5 in)<br>Beam: 8.8 m (28 ft 10 in)<br>Draft: 7.3 m (23 ft 11 in)</p>"
   },
   {
    "id": "b135",
@@ -714,7 +714,7 @@
   {
    "id": "b142",
    "type": "text",
-   "html": "<p><em><strong>T-1A3 \"Sentinel\" Main Battle Tank (2032-Present)</strong></em></p>\n<ul>\n<li>Laser Range Finder and FCS Produced In Collaboration With SAGEM</li>\n<li>Third Generation Thermal Vision Sensors</li>\n<li>Vennsan licensed Ceramic/Composite Blocks Installed</li>\n<li>Hull Made Locally Through multiple Vennsan Defense Firms</li>\n<li>Unmanned turret installed with an armored crew capsule in the hull</li>\n<li>Main gun upgraded with an autoloader</li>\n<li>Iron Curtain Active Protection System flush mounted onto the turret armor</li>\n<li>Hybrid electric drive mode capability for Silent Watch operations and lower thermal signatures</li>\n</ul>\n<hr>\n<p>AFV's:</p>"
+   "html": "<p><em><strong>T-1A3 \"Sentinel\" Main Battle Tank (ignore)</strong></em></p>\n<ul>\n<li>Laser Range Finder and FCS Produced In Collaboration With SAGEM</li>\n<li>Third Generation Thermal Vision Sensors</li>\n<li>Vennsan licensed Ceramic/Composite Blocks Installed</li>\n<li>Hull Made Locally Through multiple Vennsan Defense Firms</li>\n<li>Unmanned turret installed with an armored crew capsule in the hull</li>\n<li>Main gun upgraded with an autoloader</li>\n<li>Iron Curtain Active Protection System flush mounted onto the turret armor</li>\n<li>Hybrid electric drive mode capability for Silent Watch operations and lower thermal signatures</li>\n</ul>\n<hr>\n<p>AFV's:</p>"
   },
   {
    "id": "b143",
@@ -724,7 +724,7 @@
   {
    "id": "b144",
    "type": "text",
-   "html": "<p><em><strong>VS-25 Viper IFV/APC (2032-Present)</strong></em></p>\n<ul>\n<li>Fitted with the Iron Fist APS</li>\n<li>Unmanned 30mm turret installed</li>\n<li>Airburst programmable ammunition capability for engaging drones and infantry behind cover</li>\n<li>Vennsan made Amphibious waterjets installed</li>\n</ul>\n<hr>\n<p>Air Defense systems:</p>"
+   "html": "<p><em><strong>VS-25 Viper IFV/APC (ignore)</strong></em></p>\n<ul>\n<li>Fitted with the Iron Fist APS</li>\n<li>Unmanned 30mm turret installed</li>\n<li>Airburst programmable ammunition capability for engaging drones and infantry behind cover</li>\n<li>Vennsan made Amphibious waterjets installed</li>\n</ul>\n<hr>\n<p>Air Defense systems:</p>"
   },
   {
    "id": "b145",
@@ -744,9 +744,9 @@
   {
    "id": "b148",
    "type": "text",
-   "html": "<p><strong>HELWS-1 Shield (2030-Present)</strong></p>\n<ul>\n<li>First Vennsan counter UAV laser weapon system</li>\n<li>Indigenous 100kw fiber laser installed</li>\n<li>EO/IR tracking and beam director turret installed</li>\n<li>Mounted on mobile containerized platforms and heavy 8x8 tactical trucks</li>\n</ul>\n<hr>"
+   "html": "<p><strong>HELWS-1 Shield (ignore)</strong></p>\n<ul>\n<li>First Vennsan counter UAV laser weapon system</li>\n<li>Indigenous 100kw fiber laser installed</li>\n<li>EO/IR tracking and beam director turret installed</li>\n<li>Mounted on mobile containerized platforms and heavy 8x8 tactical trucks</li>\n</ul>\n<hr>"
   }
  ],
- "v": 1797455026825,
+ "v": 1797908007936,
  "by": "mxb2e1d0qonsi"
 }

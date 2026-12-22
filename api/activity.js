@@ -10,33 +10,16 @@
 // changed since the last build, and rounds older than a page's kept history are carried forward,
 // so the timeline outlasts the 60-version limit.
 import { cmd, pipe, lrange, isSizeError, K, HIST_MAX } from '../lib/redis.js';
+import { countDocWords } from '../lib/words.js';
 
 const KEY = '{sb}:activity';
-const FORMAT = 1;                  // bump to rebuild every page after changing how rounds are counted
+const FORMAT = 2;                  // bump to rebuild every page after changing how words/rounds are counted
 const PAGE_RE = /^(pages|books\/[A-Za-z0-9_-]+\/pages)\/[A-Za-z0-9_-]+$/;
 const BATCH = 4;                   // pages read per round trip (each can carry 60 versions)
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
 });
 
-/* Word count, matching the app's own Project stats: runs of letters in text, timelines and tables. */
-const ENT = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", rsquo: '’', lsquo: '‘', mdash: '—', ndash: '–', hellip: '…' };
-const decode = s => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => e[0] === '#'
-  ? String.fromCodePoint(parseInt(e[1] === 'x' || e[1] === 'X' ? e.slice(2) : e.slice(1), e[1] === 'x' || e[1] === 'X' ? 16 : 10) || 32)
-  : ENT[e.toLowerCase()] ?? ' ');
-function words(d) {
-  let text = '';
-  for (const b of (d && d.blocks) || []) {
-    if (b.type === 'text') text += ' ' + decode(String(b.html || '').replace(/<[^>]+>/g, ' '));
-    else if (b.type === 'timeline') for (const e of b.events || []) text += ' ' + [e.date, e.title, e.note].filter(Boolean).join(' ');
-    else if (b.type === 'table') {
-      text += ' ' + (b.title || '');
-      for (const c of b.cols || []) text += ' ' + ((c && c.name) || '');
-      for (const r of b.rows || []) if (Array.isArray(r)) text += ' ' + r.join(' ');
-    }
-  }
-  return (text.match(/[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'’\-]*/g) || []).length;
-}
 const parse = s => { try { return JSON.parse(s); } catch (e) { return null; } };
 
 /* hist: the page's saved versions, newest first ("<ms>|<json>"); cur: the live page (null when deleted);
@@ -44,11 +27,12 @@ const parse = s => { try { return JSON.parse(s); } catch (e) { return null; } };
 function rounds(hist, cur, old) {
   if (cur == null) return null;
   const vers = hist.map(e => { const i = e.indexOf('|'); return { snap: Number(e.slice(0, i)), d: parse(e.slice(i + 1)) }; })
-    .filter(v => v.d && v.d.blocks).reverse();
+    .filter(v => Number.isFinite(v.snap) && v.d && Array.isArray(v.d.blocks))
+    .sort((a, b) => a.snap - b.snap);
   const page = parse(cur); if (!page) return old || null;
   // each version was replaced at its snapshot time, so its own edit time (v) falls before that
   const seq = vers.map(v => ({ d: v.d, end: v.snap })).concat({ d: page, end: Infinity });
-  const w = seq.map(x => words(x.d));
+  const w = seq.map(x => countDocWords(x.d));
   const out = [];
   const first = seq[0].d;
   const trimmed = hist.length >= HIST_MAX;
@@ -93,7 +77,7 @@ async function build() {
 export async function GET() {
   try {
     const c = await build();
-    return json({ pages: c.pages });
+    return json({ seq: c.seq, pages: c.pages });
   } catch (e) {
     console.error(e);
     return json({ error: 'server' }, 500);

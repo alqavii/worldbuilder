@@ -11,6 +11,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cmd, pipe, mget, lrange, isSizeError, K, HIST_MAX, HIST_GAP } from '../lib/redis.js';
+import { countDocWords, countWordsInText } from '../lib/words.js';
 
 const PATH_RE = /^[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*$/;
 const MAX_DOC = 1_000_000, MAX_WRITES = 100, CHANGES_LIMIT = 200;
@@ -123,15 +124,7 @@ async function changesSince(since, watchList) {
 }
 
 function words(d) {
-  let text = '';
-  for (const b of d.blocks || []) {
-    if (b.type === 'text') text += ' ' + (b.html || '');
-    if (b.type === 'timeline') for (const e of b.events || []) text += ' ' + (e.title || '') + ' ' + (e.note || '');
-    if (b.type === 'table') { text += ' ' + (b.title || ''); for (const c of b.cols || []) text += ' ' + ((c && c.name) || ''); for (const r of b.rows || []) if (Array.isArray(r)) text += ' ' + r.join(' '); }
-  }
-  for (const it of d.items || []) text += ' ' + (it.title || '');
-  const t = text.replace(/<[^>]+>/g, ' ').replace(/&[a-z#0-9]+;/gi, ' ').trim();
-  return t ? t.split(/\s+/).length : 0;
+  return countDocWords(d) + (Array.isArray(d && d.items) ? d.items.reduce((a, it) => a + countWordsInText(it && it.title), 0) : 0);
 }
 
 export async function GET(req) {

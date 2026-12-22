@@ -2308,7 +2308,8 @@ function analyse(p) {
       tmp.innerHTML = sanitize(b.html || '');
       chk += tmp.querySelectorAll('ul.check>li').length; done += tmp.querySelectorAll('ul.check>li.done').length;
       heads += tmp.querySelectorAll('h2,h3').length; lists += tmp.querySelectorAll('ul,ol').length; links += tmp.querySelectorAll('a').length;
-      for (const el of tmp.querySelectorAll('p,li,h2,h3,blockquote')) el.append('\n');
+      for (const el of tmp.querySelectorAll('br,hr')) el.replaceWith('\n');
+      for (const el of tmp.querySelectorAll('p,li,ul,ol,h1,h2,h3,h4,h5,h6,blockquote,div,tr,td,th,pre,table,thead,tbody,tfoot')) { el.prepend('\n'); el.append('\n'); }
       const t = tmp.textContent; text += ' ' + t; lines.push(...t.split('\n'));
     } else if (b.type === 'image') imgs.push(imgSrc(b));
     else if (b.type === 'table') {
@@ -2426,6 +2427,13 @@ async function showStats() {
   pageEl.innerHTML = '<h1 class="sth">Project stats</h1><p class="sts">Counting every page in every scrapbook…</p>';
   if (mobile()) openRail(false);
   $('main').scrollTop = 0;
+  // Flush any unsaved local edits first so live counts and /api/activity match
+  if (db && pending.size && navigator.onLine !== false) {
+    await Promise.race([
+      Promise.all([...pending].map(k => push(k))),
+      new Promise(r => setTimeout(r, 3000))
+    ]);
+  }
   // the writing history (words added per page per day) loads alongside, for the activity timeline
   const actP = db && window.Activity ? fetch('/api/activity', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null) : null;
   const W = await gatherProject();
@@ -2610,7 +2618,7 @@ function renderStats(W) {
   const money = all.reduce((a, p) => a + (p.a.text.match(/\$\s?\d/g) || []).length, 0);
   const allSent = all.flatMap(p => p.a.text.split(/[.!?]+\s|\n/).map(s => s.trim()).filter(Boolean).map(s => ({ s, p, n: s.split(/\s+/).length })));
   const longSent = allSent.sort((a, b) => b.n - a.n)[0];
-  const busiestSec = Object.values(all.reduce((m, p) => { if (p.section) { const k = p.w.id + p.section; (m[k] = m[k] || { l: p.section, w: p.w, n: 0 }); m[k].n += p.a.words.length; } return m; }, {})).sort((a, b) => b.n - a.n)[0];
+  const busiestSec = Object.values(all.reduce((m, p) => { if (p.section) { const k = p.w.id + '\0' + p.section; (m[k] = m[k] || { l: p.section, w: p.w, n: 0 }); m[k].n += p.a.words.length; } return m; }, {})).sort((a, b) => b.n - a.n)[0];
   const facts = [
     ['Longest word', longestWord, longestWord.length + ' letters'],
     ['Most repeated number', topNum ? topNum[0] : '—', topNum ? topNum[1] + ' times' : ''],

@@ -1,11 +1,195 @@
 {
  "blocks": [
   {
-   "id": "mxs8v8ckysvrb",
+   "id": "mxmxz30fdb00mzf",
    "type": "text",
-   "html": "<h3><u>GDP by Expenditure:</u></h3>\n<p>$3,900.0 Bln</p>\n<p><em><strong><u>Household Consumption:</u></strong></em></p>\n<p>$1,872.0 Bln (48.0%)</p>\n<p><em><strong><u>Gross Fixed Capital Formation:</u></strong></em></p>\n<p>$955.5 Bln (24.5%)</p>\n<p><em><strong><u>Government Consumption:</u></strong></em></p>\n<p>$799.5 Bln (20.5%)</p>\n<p><em><strong><u>Net Exports:</u></strong></em></p>\n<p>+$273.0 Bln (+7.0%)</p>\n<ul>\n<li>$2,028.0 Bln exports (52.0%)</li>\n<li>$1,755.0 Bln imports (45.0%)</li>\n</ul>\n<hr>\n<h3><u>Economic Sectors:</u></h3>\n<p><em><strong><u>Primary:</u></strong></em></p>\n<p>13.5% of GDP ($526.5 Bln)</p>\n<ul>\n<li>Offshore Oil, LNG &amp; Condensates: 11.2% ($436.8 Bln)</li>\n<li>Mechanized Agriculture, Timber &amp; Fisheries: 1.6% ($62.4 Bln) — ~65% caloric self-sufficiency + 9-month granite-vault grain reserve</li>\n<li>Mining &amp; Quarrying: 0.7% ($27.3 Bln)</li>\n</ul>\n<p><em><strong><u>Secondary:</u></strong></em></p>\n<p>24.5% of GDP ($955.5 Bln)</p>\n<ul>\n<li>Advanced Maritime &amp; Defense Tech: 8.5% ($331.5 Bln) — cryogenics, marine propulsion, robotics, photonics, superalloys</li>\n<li>Construction &amp; Civil Engineering: 5.0% ($195.0 Bln)</li>\n<li>Refining, Petrochemicals &amp; Bunkering: 4.5% ($175.5 Bln)</li>\n<li>Shipbuilding &amp; Drydock Repair: 4.0% ($156.0 Bln)</li>\n<li>Utilities, Renewables &amp; Desalination: 2.5% ($97.5 Bln)</li>\n<li><em>Dutch Disease Friction:</em> The strong, safe-haven ZRD has wiped out regular mid-tier manufacturing (textiles, consumer goods, basic machinery); Zaraya imports almost all consumer goods.</li>\n</ul>\n<p><em><strong><u>Tertiary &amp; Quaternary:</u></strong></em></p>\n<p>62.0% of GDP ($2,418.0 Bln)</p>\n<ul>\n<li>Finance, Maritime Insurance &amp; Commodity Clearing: 16.5% ($643.5 Bln)</li>\n<li>Public Administration, Defense, Health &amp; Education: 13.0% ($507.0 Bln)</li>\n<li>Ports, Shipping &amp; Transshipment: 12.0% ($468.0 Bln)</li>\n<li>Real Estate, Maritime Law &amp; Professional Services: 11.5% ($448.5 Bln)</li>\n<li>IT, Telecoms, Film/Media, Retail &amp; Other: 9.0% ($351.0 Bln)</li>\n</ul>\n<hr>\n<h3><u>Labor Force &amp; Employment</u></h3>\n<p><em><strong><u>Total Labor Force:</u></strong></em> 25.60 million (82.1% participation)</p>\n<p><em><strong><u>Total Employed:</u></strong></em> 24.73 million</p>\n<p><em><strong><u>Unemployment Rate:</u></strong></em> 3.4% (~870,000)</p>\n<p><em><strong><u>Migrant Workforce:</u></strong></em> 10.5% (2.69 million — high-skill finance/engineering &amp; specialized shipyard/healthcare technicians)</p>\n<p><em><strong><u>Automation:</u></strong></em> Highest industrial robot density in the Indian Ocean to offset high domestic wages and 1.12 TFR.</p>\n<hr>\n<h3><u>Monetary Data &amp; Fiscal Policy</u></h3>\n<p><em><strong><u>Currency &amp; Exchange:</u></strong></em> Zarayan Dinar (<code>ZRD</code>) — Free-floating global safe-haven reserve currency (~3.8% of global FX reserves)</p>\n<p><em><strong><u>Sovereign Wealth Fund:</u></strong></em> <strong>Zaraya Sovereign Future Fund (ZSFF)</strong> — <strong>$2.45 Trillion</strong> (62.8% of GDP); annual budget draw strictly capped at 3.5% real return (2.2% of GDP / $85.8B in 2026)</p>\n<p><em><strong><u>Sovereign Credit Rating:</u></strong></em> AAA (S&amp;P) | Aaa (Moody's) | AAA (Fitch) — Stable Outlook</p>\n<p><em><strong><u>Gross Debt / Net Debt:</u></strong></em> 28.0% of GDP Gross / <strong>-34.8% of GDP Net</strong> (massive net creditor)</p>\n<p><em><strong><u>Total Government Revenue:</u></strong></em> $1,423.5 Bln (36.5% of GDP)</p>\n<ul>\n<li>Tax Revenue: 28.5% of GDP ($1,111.5 Bln)</li>\n<li>Non-Tax Revenue: 8.0% of GDP ($312.0 Bln — 4.0% hydrocarbon royalties, 2.2% ZSFF draw, 1.8% SOE dividends)</li>\n</ul>\n<p><em><strong><u>Total Government Expenditure:</u></strong></em> $1,404.0 Bln (36.0% of GDP) | <strong>Overall Fiscal Balance: +0.5% Surplus (+$19.5 Bln)</strong></p>\n<ul>\n<li>Social Protection &amp; Pronatalism: $419.5 Bln (10.75%)</li>\n<li>Universal Healthcare (RZHS): $253.5 Bln (6.50%)</li>\n<li>Education &amp; Apprenticeships: $175.5 Bln (4.50%)</li>\n<li>General Public Services &amp; Debt: $156.0 Bln (4.00%)</li>\n<li>Defense &amp; Maritime Security: $128.7 Bln (3.30%)</li>\n<li>Transit, Green Grid &amp; Food Security: $124.8 Bln (3.20%)</li>\n<li>Direct-Contract R&amp;D: $78.0 Bln (2.00%)</li>\n<li>Housing &amp; Council Estates: $68.0 Bln (1.75%)</li>\n</ul>\n<p><em><strong><u>Key Tax Rates:</u></strong></em></p>\n<ul>\n<li>Personal Income Tax (PIT): Progressive up to ~38% top marginal rate</li>\n<li>Corporate Income Tax (CIT): 17% flat rate</li>\n<li>Value Added Tax (VAT): 12% standard rate</li>\n<li>Foreign Property Vacancy Tax: 12% annual tax if foreign-owned residential property fails the 240-day annual occupancy rule</li>\n</ul>\n<hr>\n"
+   "html": "<p>Gas paid for Zaraya's rise and ships made its name, but neither runs the economy today. The shipyards' know-how in cryogenics, radar and robotics grew into a world-class industrial base, while the courts and insurers serving the Narrows grew into the world's third financial centre.</p>\n<h3><u>Key Indicators</u></h3>\n<ul>\n<li><strong>Nominal GDP:</strong> $3,900B</li>\n<li><strong>PPP GDP:</strong> $4,150B</li>\n<li><strong>GDP per capita:</strong> $78.8K</li>\n<li><strong>Real growth:</strong> 1.8%</li>\n<li><strong>Inflation:</strong> 2.1%</li>\n<li><strong>Population:</strong> 49.5 million (median age 43.8, TFR 1.12)</li>\n<li><strong>Credit rating:</strong> AAA (S&amp;P) | Aaa (Moody's) | AAA (Fitch), stable outlook</li>\n</ul>\n<hr>\n<h3><u>GDP by Expenditure</u></h3>\n<ul>\n<li><strong>Household consumption:</strong> $1,989.0B (51.0%). Held down by Samiya's housing costs and the 20% pension contribution.</li>\n<li><strong>Investment:</strong> $955.5B (24.5%). Automated factories, shipyards, the power grid and housing.</li>\n<li><strong>Government consumption:</strong> $799.5B (20.5%). Mainly healthcare, education and defence.</li>\n<li><strong>Net exports:</strong> +$156.0B (+4.0%). Exports $1,170B (30%), imports $1,014B (26%).</li>\n</ul>\n<hr>\n<h3><u>Economic Sectors</u></h3>\n<p><em><strong><u>Primary: 3.2% ($124.8B)</u></strong></em></p>\n<ul>\n<li><strong>Oil, LNG and condensates:</strong> 2.0% ($78.0B). The Central Graben produces 1.8M barrels of crude a day and 60 Mt of LNG a year, about 14% of world LNG trade. The sector was near 15% of GDP in 1980.</li>\n<li><strong>Farming, timber and fisheries:</strong> 0.9% ($35.1B). Mechanised farms on the NW Mainland supply about 65% of the country's calories, backed by the nine-month reserve in the Granite Vaults.</li>\n<li><strong>Mining and quarrying:</strong> 0.3% ($11.7B). Mostly granite and industrial minerals from the Western Escarpment.</li>\n</ul>\n<p><em><strong><u>Secondary: 22.5% ($877.5B)</u></strong></em></p>\n<ul>\n<li><strong>Advanced manufacturing:</strong> 12.0% ($468.0B)\n<ul>\n<li>Power chips, electronics and photonics: $110B</li>\n<li>Industrial machinery and robots: $105B</li>\n<li>Turbines, cryogenics and industrial gases: $75B</li>\n<li>Aerospace and defence: $70B</li>\n<li>Medicines and medical equipment: $60B</li>\n<li>Food processing, metals and other: $48B</li>\n</ul>\n</li>\n<li><strong>Construction and civil engineering:</strong> 5.5% ($214.5B)</li>\n<li><strong>Refining, petrochemicals and bunkering:</strong> 2.0% ($78.0B). Imports extra crude and refuels passing ships.</li>\n<li><strong>Utilities and desalination:</strong> 2.0% ($78.0B)</li>\n<li><strong>Shipbuilding and repair:</strong> 1.0% ($39.0B). Third in the world behind China and South Korea, with $60B in sales:\n<ul>\n<li>Naval vessels: $20B</li>\n<li>Engines, cryogenic tanks and propulsion: $13B</li>\n<li>FPSOs, cable-layers and offshore vessels: $11B</li>\n<li>About 30 LNG and ammonia carriers: $8B</li>\n<li>Repairs and green-fuel retrofits: $8B</li>\n</ul>\n</li>\n</ul>\n<p><em><strong><u>Services: 74.3% ($2,897.7B)</u></strong></em></p>\n<ul>\n<li><strong>Health, education and government:</strong> 17.0% ($663.0B)</li>\n<li><strong>Law, engineering and professional services:</strong> 11.0% ($429.0B). Built around Samiya's Admiralty courts and arbitration.</li>\n<li><strong>Retail and wholesale:</strong> 10.5% ($409.5B)</li>\n<li><strong>Real estate:</strong> 10.5% ($409.5B). Inflated by Samiya, where homes cost about 14.5× the median household income.</li>\n<li><strong>Finance and insurance:</strong> 8.0% ($312.0B)\n<ul>\n<li>Banking: $115B</li>\n<li>Pensions and asset management: $85B</li>\n<li>Currency, commodity and securities markets: $62B</li>\n<li>Insurance and reinsurance: $50B</li>\n</ul>\n</li>\n<li><strong>Software, telecoms and film:</strong> 7.0% ($273.0B)</li>\n<li><strong>Hospitality, arts and other:</strong> 5.3% ($206.7B)</li>\n<li><strong>Ports, shipping and aviation:</strong> 5.0% ($195.0B)</li>\n</ul>\n<hr>\n<h3><u>Samiya as a Financial Centre</u></h3>\n<p>Samiya ranks third in the world, far behind New York and London, though Singapore and Hong Kong dispute it.</p>\n<ul>\n<li><strong>Strengths:</strong> neutrality, English-language courts, a AAA rating, and a UTC+5 time zone that links Asia's close to London's open.</li>\n<li><strong>Specialities:</strong> the [Samiya Marker] is the global benchmark price for LNG. The city also handles about 10% of world currency trading and is second to London in marine insurance.</li>\n<li><strong>Limits:</strong> its stock market is much shallower than New York's, so the biggest companies still list there. The two-tier sanctions firewall also makes some American banks cautious.</li>\n</ul>\n<hr>\n<h3><u>Labour Force</u></h3>\n<ul>\n<li><strong>Labour force:</strong> 25.60 million (82.1% participation)</li>\n<li><strong>Employed:</strong> 24.73 million</li>\n<li><strong>Unemployed:</strong> 0.87 million (3.4%)</li>\n<li><strong>Average wage:</strong> about $76,000</li>\n<li><strong>Migrant workers:</strong> 2.69 million (10.5%), mainly in finance, engineering, healthcare and the shipyards</li>\n<li><strong>Jobs by sector:</strong> primary 0.51M, secondary 5.13M, services 19.09M</li>\n<li><strong>Automation:</strong> high wages and a shrinking workforce give Zaraya the highest robot density in the Indian Ocean.</li>\n</ul>\n<hr>\n<h3><u>Trade</u></h3>"
+  },
+  {
+   "id": "mxmxz30fdb01ikk",
+   "type": "table",
+   "title": "Exports and Imports ($B)",
+   "view": "table",
+   "cols": [
+    {
+     "id": "mxmxz30fdb024h2",
+     "name": "Exports"
+    },
+    {
+     "id": "mxmxz30fdb039vj",
+     "name": "Exports ($B)"
+    },
+    {
+     "id": "mxmxz30fdb04i2x",
+     "name": "Imports"
+    },
+    {
+     "id": "mxmxz30fdb05hqu",
+     "name": "Imports ($B)"
+    }
+   ],
+   "rows": [
+    [
+     "Machinery, chips, robots and aerospace",
+     "430",
+     "Consumer goods",
+     "289"
+    ],
+    [
+     "Re-exports through the ports",
+     "200",
+     "Machinery and components",
+     "235"
+    ],
+    [
+     "Energy and chemicals",
+     "145",
+     "Goods for re-export",
+     "190"
+    ],
+    [
+     "Professional services, software and IP",
+     "110",
+     "Services",
+     "125"
+    ],
+    [
+     "Finance and insurance",
+     "95",
+     "Raw materials and medicines",
+     "90"
+    ],
+    [
+     "Shipping and aviation",
+     "90",
+     "Food",
+     "60"
+    ],
+    [
+     "Tourism, film and education",
+     "45",
+     "Crude for refineries",
+     "25"
+    ],
+    [
+     "Ships",
+     "35",
+     "",
+     ""
+    ],
+    [
+     "Food and other",
+     "20",
+     "",
+     ""
+    ],
+    [
+     "Total",
+     "1,170",
+     "Total",
+     "1,014"
+    ]
+   ],
+   "opt": {}
+  },
+  {
+   "id": "mxmxz30fdb06nhm",
+   "type": "text",
+   "html": "<h3><u>Currency and Sovereign Fund</u></h3>\n<ul>\n<li><strong>Zarayan Dinar (ZRD):</strong> free-floating safe-haven currency, about 3.8% of global reserves.</li>\n<li><strong>Zaraya Sovereign Future Fund (ZSFF):</strong> $2.45T (62.8% of GDP), or about $49,500 per citizen.</li>\n<li><strong>Money in:</strong> all of the state's oil and gas income, about $58B a year.</li>\n<li><strong>Money out:</strong> 3% of the fund's five-year average value, about $73.5B a year. Parliament lowered the limit from 3.5% in the late 2010s.</li>\n<li><strong>Portfolio:</strong> 50% US stocks, 25% other stocks, 15% non-US bonds, 10% property and infrastructure. The bonds alone cover five years of withdrawals.</li>\n<li><strong>Public debt:</strong> 28.0% of GDP gross (about $1.1T), −34.8% net. Zaraya has no net debt: the ZSFF is worth more than twice what the state owes. It issues bonds because central banks holding dinars need safe Zarayan assets to buy, not to pay for spending.</li>\n</ul>\n<hr>\n<h3><u>Public Finances</u></h3>\n<p>Fiscal discipline is part of the national identity. Zaraya runs a surplus even before counting a dollar of gas money, under a constitutional <strong>Clean Budget Rule</strong> stricter than almost any other country's:</p>\n<ol>\n<li>The budget must balance without gas money.</li>\n<li>All of the state's oil and gas income goes into the ZSFF.</li>\n<li>No more than 3% of the fund's five-year average value can be spent each year.</li>\n<li>Borrowing can't pay for everyday spending.</li>\n</ol>"
+  },
+  {
+   "id": "mxmxz30fdb07yci",
+   "type": "table",
+   "title": "Government Budget ($B)",
+   "view": "table",
+   "cols": [
+    {
+     "id": "mxmxz30fdb08p50",
+     "name": "Revenue"
+    },
+    {
+     "id": "mxmxz30fdb09czr",
+     "name": "Revenue ($B)"
+    },
+    {
+     "id": "mxmxz30fdb0axi8",
+     "name": "Spending"
+    },
+    {
+     "id": "mxmxz30fdb0bile",
+     "name": "Spending ($B)"
+    }
+   ],
+   "rows": [
+    [
+     "Income tax",
+     "410.5",
+     "Social protection",
+     "258.6"
+    ],
+    [
+     "VAT",
+     "191.8",
+     "Healthcare (RZHS)",
+     "253.5"
+    ],
+    [
+     "Corporate tax",
+     "136.6",
+     "Government, courts and police",
+     "138.0"
+    ],
+    [
+     "Property and stamp duty",
+     "125.0",
+     "Education and apprenticeships",
+     "130.1"
+    ],
+    [
+     "Health levy",
+     "94.0",
+     "Defence, including military pensions",
+     "128.7"
+    ],
+    [
+     "Carbon, excise and port fees",
+     "90.0",
+     "Transit, grid, food and infrastructure",
+     "114.0"
+    ],
+    [
+     "ZSFF draw",
+     "73.5",
+     "Housing",
+     "42.5"
+    ],
+    [
+     "State company dividends",
+     "35.0",
+     "Direct-contract R&D",
+     "39.0"
+    ],
+    [
+     "",
+     "",
+     "Debt interest",
+     "32.8"
+    ],
+    [
+     "Total (29.7% of GDP)",
+     "1,156.4",
+     "Total (29.2% of GDP)",
+     "1,137.2"
+    ]
+   ],
+   "opt": {}
+  },
+  {
+   "id": "mxmxz30fdb0cueq",
+   "type": "text",
+   "html": "<p><strong>Balance without gas money:</strong> +$19.2B (+0.5% of GDP)</p>\n<p><strong>Balance with gas money:</strong> +$77.7B (+2.0% of GDP)</p>\n<p><em><strong><u>Main tax rates</u></strong></em></p>\n<ul>\n<li><strong>Income tax:</strong> progressive, up to about 38%</li>\n<li><strong>Corporate tax:</strong> 17% flat</li>\n<li><strong>VAT:</strong> 12%, with almost no exemptions, even for food</li>\n<li><strong>Health levy:</strong> 5% of wages</li>\n<li><strong>Foreign property vacancy tax:</strong> 12% a year if a home fails the 240-day occupancy rule</li>\n</ul>\n<hr>\n<h3><u>Structural Weaknesses</u></h3>\n<ul>\n<li><strong>The strong-currency squeeze:</strong> every crisis abroad pushes money into the dinar. That keeps imports cheap, but it wiped out textiles, basic machinery and consumer goods manufacturing.</li>\n<li><strong>Ageing:</strong> a quarter of the population is over 65, and pension and eldercare costs rise every year.</li>\n<li><strong>Market exposure:</strong> a 2008-style crash could cut about $900B from the ZSFF.</li>\n<li><strong>The grocery tax:</strong> VAT on food is the Heartland Labor Coalition's favourite election issue.</li>\n<li><strong>Shipyard cycles:</strong> when orders dry up, Parliament must choose between bailouts and early naval orders.</li>\n<li><strong>The Samiya divide:</strong> finance pay and house prices pull the capital away from the rest of the country.</li>\n</ul>"
   }
  ],
- "v": 1797553399115,
- "by": "claude-dossier"
+ "v": 1797967663533,
+ "by": "claude-economy"
 }

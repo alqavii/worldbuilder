@@ -127,7 +127,7 @@
    "id": "mxs8vrkbjdlfz",
    "title": "Economy and Industry",
    "depth": 0,
-   "collapsed": true,
+   "collapsed": false,
    "section": true
   },
   {
@@ -397,6 +397,6 @@
    "collapsed": false
   }
  ],
- "v": 1797559667746,
- "by": "rzn-2026-sync"
+ "v": 1797967493791,
+ "by": "mxtqzbrk16c99"
 }

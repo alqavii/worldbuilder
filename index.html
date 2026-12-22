@@ -346,11 +346,11 @@ a.statsbtn{text-decoration:none}.statsbtn:hover{background:var(--hover)}.statsbt
 .dcol{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}
 .dn{font-size:11.5px;color:var(--mute);margin-bottom:3px;font-variant-numeric:tabular-nums}
 .dst{width:100%;max-width:44px;display:flex;flex-direction:column-reverse;border-radius:4px 4px 0 0;overflow:hidden}
-.dst span{display:block;min-height:2px}
+.dst span{display:block;flex-shrink:0}
 .dax{display:flex;gap:2px}.dax span{flex:1;min-width:0;font-size:11.5px;color:var(--mute);text-align:center;white-space:nowrap;overflow:visible;display:flex;justify-content:center}
 .vbc{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:0}
 .vbs{width:100%;max-width:56px;display:flex;flex-direction:column-reverse;border-radius:5px 5px 0 0;overflow:hidden;min-height:0}
-.vbs span{display:block;min-height:2px}
+.vbs span{display:block;flex-shrink:0}
 .vbn{font-size:12px;color:var(--mute);margin-bottom:3px;font-variant-numeric:tabular-nums}
 .vbl{font-size:12px;color:var(--mute);margin-top:6px;white-space:nowrap}
 .cloud{line-height:1.35;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
@@ -2413,7 +2413,7 @@ function squarify(items, x, y, w, h) {
 }
 function hbars(rows, max, unit = '') {
   max = max || Math.max(1, ...rows.map(r => r.v));
-  return `<div class="hb">${rows.map(r => `<div class="hbr"${r.go ? ` data-go="${esc(r.go)}" role="button" tabindex="0"` : ''}><span class="hbl" title="${esc(r.l)}">${r.dot ? `<i style="background:${r.dot}"></i>` : ''}${esc(r.l)}</span><span class="hbt"><span class="hbf" style="width:${Math.max(1.5, r.v / max * 100)}%;background:${r.c || 'var(--acc)'}"></span></span><span class="hbv">${fmt(r.v)}${unit}</span></div>`).join('')}</div>`;
+  return `<div class="hb">${rows.map(r => `<div class="hbr"${r.go ? ` data-go="${esc(r.go)}" role="button" tabindex="0"` : ''}><span class="hbl" title="${esc(r.l)}">${r.dot ? `<i style="background:${r.dot}"></i>` : ''}${esc(r.l)}</span><span class="hbt"><span class="hbf" style="width:${r.v ? Math.max(0.5, r.v / max * 100) : 0}%;background:${r.c || 'var(--acc)'}"></span></span><span class="hbv">${fmt(r.v)}${unit}</span></div>`).join('')}</div>`;
 }
 async function showStats() {
   saveFocusedNow();
@@ -2475,7 +2475,7 @@ function renderStats(W) {
     <div class="novel">${W.map(w => { const v = w.pages.reduce((a, p) => a + p.a.words.length, 0); return `<span style="width:${Math.min(100, v / Math.max(NOVEL, words) * 100)}%;background:${w.accent}" title="${esc(w.name)}: ${fmt(v)} words"></span>`; }).join('')}</div>
     <div class="novelax"><span>0</span><span>${fmt(Math.max(NOVEL, words) / 2)}</span><span>${fmt(Math.max(NOVEL, words))} words${words < NOVEL ? ' (one novel)' : ''}</span></div>
     <div class="phys"><div><b>${fmt(printPages)}</b><span>printed pages</span><small>at ~300 words / page</small></div><div><b>${chapters >= 10 ? Math.round(chapters) : chapters}</b><span>chapters</span><small>at ~3,000 words each</small></div><div><b>${dur(readMin)}</b><span>silent reading</span><small>at 230 words / min</small></div><div><b>${dur(aloudMin)}</b><span>read aloud</span><small>at 150 words / min</small></div></div>
-    <div class="bms">${BMS.map(([l, n]) => { const p = Math.min(100, words / n * 100); const isDone = words >= n; return `<div class="bm${isDone ? ' done' : ''}"><div class="bmt"><b>${esc(l)}</b><span>${isDone ? '✓ passed · ' + fmt(n) : pct(words, n) + '% · ' + fmt(n)}</span></div><div class="bmb"><i style="width:${Math.max(words ? 1.5 : 0, p).toFixed(1)}%"></i></div></div>`; }).join('')}</div></section>`;
+    <div class="bms">${BMS.map(([l, n]) => { const p = Math.min(100, words / n * 100); const isDone = words >= n; return `<div class="bm${isDone ? ' done' : ''}"><div class="bmt"><b>${esc(l)}</b><span>${isDone ? '✓ passed · ' + fmt(n) : pct(words, n) + '% · ' + fmt(n)}</span></div><div class="bmb"><i style="width:${(words ? Math.max(0.5, p) : 0).toFixed(1)}%"></i></div></div>`; }).join('')}</div></section>`;
   // world cards + donuts
   const wstats = W.map(w => {
     const wd = w.pages.reduce((a, p) => a + p.a.words.length, 0); const wu = new Set(w.pages.flatMap(p => p.a.words.map(x => x.toLowerCase())));
@@ -2523,7 +2523,7 @@ function renderStats(W) {
   const totalRows = all.reduce((a, p) => a + p.a.rows, 0);
   const avgPageAll = all.length ? Math.round(words / all.length) : 0;
   const filledPages = all.filter(p => p.a.words.length >= 40).length;
-  h += `<section class="stc two"><div><h2>Deepest sections</h2><p class="stn">Average words per page in each section (overall average: <b>${fmt(avgPageAll)}</b> words/page; <b>${filledPages} of ${all.length}</b> pages have 40+ words).</p>${topDepth.length ? `<div class="hb">${topDepth.map(r => `<div class="hbr" title="${esc(r.wn)} › ${esc(r.l)}: ${fmt(r.words)} words across ${r.n} page${r.n === 1 ? '' : 's'}"><span class="hbl"><i style="background:${r.dot}"></i><span style="overflow:hidden;text-overflow:ellipsis">${esc(r.l)}</span></span><span class="hbt"><span class="hbf" style="width:${Math.max(1.5, r.v / depthMax * 100)}%;background:${r.c}"></span></span><span class="hbv">${fmt(r.v)}/pg</span></div>`).join('')}</div>` : '<p class="stn">No sections with content yet.</p>'}</div>
+  h += `<section class="stc two"><div><h2>Deepest sections</h2><p class="stn">Average words per page in each section (overall average: <b>${fmt(avgPageAll)}</b> words/page; <b>${filledPages} of ${all.length}</b> pages have 40+ words).</p>${topDepth.length ? `<div class="hb">${topDepth.map(r => `<div class="hbr" title="${esc(r.wn)} › ${esc(r.l)}: ${fmt(r.words)} words across ${r.n} page${r.n === 1 ? '' : 's'}"><span class="hbl"><i style="background:${r.dot}"></i><span style="overflow:hidden;text-overflow:ellipsis">${esc(r.l)}</span></span><span class="hbt"><span class="hbf" style="width:${r.v ? Math.max(0.5, r.v / depthMax * 100) : 0}%;background:${r.c}"></span></span><span class="hbv">${fmt(r.v)}/pg</span></div>`).join('')}</div>` : '<p class="stn">No sections with content yet.</p>'}</div>
     <div><h2>What's inside the pages</h2><p class="stn">How the project breaks down across tables, charts, timelines, images, checklists and links.</p><div class="mixgrid">
       ${mixMetric('tables', a => a.tables, t => totalRows ? `${fmt(totalRows)} rows total` : 'no rows yet')}
       ${mixMetric('charts', a => a.charts, t => t ? 'tables drawn as charts' : 'none yet')}
@@ -2539,7 +2539,7 @@ function renderStats(W) {
   const buckets = [['Empty', 0, 0], ['1–100', 1, 100], ['101–500', 101, 500], ['501–1k', 501, 1000], ['1k–2.5k', 1001, 2500], ['2.5k+', 2501, 1e9]];
   const bc = buckets.map(([l, lo, hi]) => ({ l, parts: W.map(w => ({ c: w.accent, n: w.pages.filter(p => p.a.words.length >= lo && p.a.words.length <= hi).length })) }));
   const bmax = Math.max(1, ...bc.map(b => b.parts.reduce((a, x) => a + x.n, 0)));
-  h += `<div><h2>Page lengths</h2><p class="stn">How many pages fall in each word-count range.</p><div class="vb">${bc.map(b => { const t = b.parts.reduce((a, x) => a + x.n, 0); return `<div class="vbc"><span class="vbn">${t}</span><div class="vbs" style="height:${t / bmax * 100}%">${b.parts.map(x => x.n ? `<span style="flex:${x.n};background:${x.c}"></span>` : '').join('')}</div><span class="vbl">${b.l}</span></div>`; }).join('')}</div></div></section>`;
+  h += `<div><h2>Page lengths</h2><p class="stn">How many pages fall in each word-count range.</p><div class="vb">${bc.map(b => { const t = b.parts.reduce((a, x) => a + x.n, 0); return `<div class="vbc"><span class="vbn">${t}</span><div class="vbs" style="height:${t ? Math.max(0.5, t / bmax * 100) : 0}%">${b.parts.map(x => x.n ? `<span style="flex:${x.n} 0 0;background:${x.c}"></span>` : '').join('')}</div><span class="vbl">${b.l}</span></div>`; }).join('')}</div></div></section>`;
   // decades mentioned
   const yrs = {}; let ymin = 9999, ymax = 0;
   for (const p of all) for (const m of p.a.text.matchAll(/\b(1[5-9]\d\d|20\d\d|21\d\d)\b/g)) { const y = +m[1]; const d = Math.floor(y / 10) * 10; ymin = Math.min(ymin, d); ymax = Math.max(ymax, d); (yrs[d] = yrs[d] || {})[p.w.id] = ((yrs[d] || {})[p.w.id] || 0) + 1; }
@@ -2560,7 +2560,7 @@ function renderStats(W) {
     const showN = decs.length <= 16;
     h += `<section class="stc"><h2>Which decades your notes talk about</h2><p class="stn">Every year written in the notes, grouped by decade. The busiest decade is the <b>${peak}s</b> with ${fmt(tot(peak))} mentions.${early ? ` Not shown: ${early} earlier mention${early === 1 ? '' : 's'}, going back to the ${earlyFrom}s.` : ''}</p>
       <div class="dch"><div class="dbars">${decs.map(d => { const parts = W.map(w => ({ c: w.accent, n: (yrs[d] || {})[w.id] || 0, l: w.name })); const t = tot(d);
-        return `<div class="dcol" title="${d}s: ${t} mention${t === 1 ? '' : 's'}${t ? ' (' + parts.filter(x => x.n).map(x => x.l + ' ' + x.n).join(', ') + ')' : ''}">${showN && t ? `<span class="dn">${t}</span>` : ''}<div class="dst" style="height:${t / dmax * 100}%">${parts.map(x => x.n ? `<span style="flex:${x.n};background:${x.c}"></span>` : '').join('')}</div></div>`; }).join('')}</div>
+        return `<div class="dcol" title="${d}s: ${t} mention${t === 1 ? '' : 's'}${t ? ' (' + parts.filter(x => x.n).map(x => x.l + ' ' + x.n).join(', ') + ')' : ''}">${showN && t ? `<span class="dn">${t}</span>` : ''}<div class="dst" style="height:${t ? Math.max(0.5, t / dmax * 100) : 0}%">${parts.map(x => x.n ? `<span style="flex:${x.n} 0 0;background:${x.c}"></span>` : '').join('')}</div></div>`; }).join('')}</div>
       <div class="dax">${decs.map(d => `<span>${(d / 10) % step === 0 ? d : ''}</span>`).join('')}</div></div></section>`;
   }
   // names + words

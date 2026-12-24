@@ -160,7 +160,7 @@
    "id": "p00g",
    "title": "Economy and Industry",
    "depth": 0,
-   "collapsed": false,
+   "collapsed": true,
    "section": true
   },
   {
@@ -311,6 +311,6 @@
    "collapsed": false
   }
  ],
- "v": 1798099361364,
- "by": "mxb2e1d0qonsi"
+ "v": 1798142172405,
+ "by": "mxb1njdpe7qsm"
 }

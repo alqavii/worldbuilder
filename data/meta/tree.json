@@ -160,7 +160,7 @@
    "id": "p00g",
    "title": "Economy and Industry",
    "depth": 0,
-   "collapsed": true,
+   "collapsed": false,
    "section": true
   },
   {
@@ -168,6 +168,11 @@
    "title": "Vennsan Economy",
    "depth": 1,
    "collapsed": false
+  },
+  {
+   "id": "my19wyuet2cp0",
+   "title": "Technology & Innovation",
+   "depth": 1
   },
   {
    "id": "p00h",
@@ -306,6 +311,6 @@
    "collapsed": false
   }
  ],
- "v": 1797975416592,
+ "v": 1798099361364,
  "by": "mxb2e1d0qonsi"
 }

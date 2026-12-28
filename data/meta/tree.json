@@ -242,7 +242,7 @@
    "id": "p00m",
    "title": "Foreign Relations and Alliances",
    "depth": 0,
-   "collapsed": true,
+   "collapsed": false,
    "section": true
   },
   {
@@ -311,6 +311,6 @@
    "collapsed": false
   }
  ],
- "v": 1798253618398,
- "by": "mxb1njdpe7qsm"
+ "v": 1798471301737,
+ "by": "mxb2e1d0qonsi"
 }

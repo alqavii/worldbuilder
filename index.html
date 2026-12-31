@@ -2908,8 +2908,8 @@ $('histBtn').addEventListener('click', () => { if (cur) openHistory(cur); });
    Saves are batched: the app waits for a 2 s pause in typing (10 s at most), and every
    document that changed goes up in one request, which also brings back other people's
    changes. Between saves, open copies poll for changes to what they're showing (the tree,
-   the scrapbook list, the open page): every 5 s while you're active, 30 s after 2 idle
-   minutes, 2 min after 15, never in a hidden tab. */
+   the scrapbook list, the open page): every 15 s while you're active, 60 s after 2 idle
+   minutes, 5 min after 10, never in a hidden tab. */
 function serverStore() {
   const API = '/api/db';
   const subs = new Map();           // path -> Set(callback)
@@ -2950,7 +2950,7 @@ function serverStore() {
     if (restart) { clearTimeout(timer); timer = null; }
     if (timer) return;
     const idle = now() - active;
-    timer = setTimeout(poll, fails ? Math.min(60000, 5000 * 2 ** fails) : idle < 2 * 60000 ? 5000 : idle < 15 * 60000 ? 30000 : 120000);
+    timer = setTimeout(poll, fails ? Math.min(60000, 5000 * 2 ** fails) : idle < 2 * 60000 ? 15000 : idle < 10 * 60000 ? 60000 : 300000);
   }
   const wake = () => { const was = now() - active; active = now(); if (was > 2 * 60000) later(true); };
   for (const ev of ['keydown', 'pointerdown']) addEventListener(ev, wake, true);

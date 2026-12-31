@@ -1694,14 +1694,63 @@
       } catch (e) {}
     }, 250);
   }
+  function hashStr(s) {
+    let h1 = 0x811c9dc5 | 0, h2 = 0x9e3779b9 | 0;
+    for (let i = 0; i < s.length; i++) { const v = s.charCodeAt(i); h1 = Math.imul(h1 ^ v, 16777619); h2 = Math.imul(h2 + v | 0, 0x85ebca6b) ^ (h2 >>> 13); }
+    return (h1 >>> 0).toString(36) + (h2 >>> 0).toString(36) + s.length;
+  }
+  const hasGzip = typeof CompressionStream === 'function' && typeof DecompressionStream === 'function';
+  function b64Of(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); }
+  function u8Of(b64) { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
+  async function gzBytes(u8) {
+    const cs = new CompressionStream('gzip'), out = new Response(cs.readable).arrayBuffer();
+    const w = cs.writable.getWriter(); await w.write(u8); await w.close();
+    return b64Of(new Uint8Array(await out));
+  }
+  async function gunzBytes(b64) {
+    const ds = new DecompressionStream('gzip'), out = new Response(ds.readable).arrayBuffer();
+    const w = ds.writable.getWriter(); await w.write(u8Of(b64)); await w.close();
+    return new Uint8Array(await out);
+  }
+  function deltaEnc(A) { const d = new Uint8Array(A.length); let p = 0; for (let i = 0; i < A.length; i++) { const v = A[i]; d[i] = (v - p) & 255; p = v; } return d; }
+  function deltaDec(d) { const A = new Uint8Array(d.length); let p = 0; for (let i = 0; i < d.length; i++) { p = (p + d[i]) & 255; A[i] = p; } return A; }
   function httpDb() {
     const api = '/api/db';
-    return {http:true, doc:p => ({
-      async get() { const r = await fetch(api + '?path=' + encodeURIComponent(p), {cache:'no-store'}); if (!r.ok) throw Object.assign(new Error('db ' + r.status), {code:'http'}); const j = await r.json(); if (liveSeq < 0 && typeof j.seq === 'number') liveSeq = j.seq; return {exists:!!j.exists, data:() => j.data}; },
-      async set(d) { const r = await fetch(api, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({writes:[{path:p, data:d}]})}); if (!r.ok) throw Object.assign(new Error('db ' + r.status), {code:r.status === 413 ? 'quota_exceeded' : 'http'}); }
-    })};
+    return {
+      http:true,
+      doc:p => ({
+        async get() { const r = await fetch(api + '?path=' + encodeURIComponent(p), {cache:'no-store'}); if (!r.ok) throw Object.assign(new Error('db ' + r.status), {code:'http'}); const j = await r.json(); if (liveSeq < 0 && typeof j.seq === 'number') liveSeq = j.seq; return {exists:!!j.exists, data:() => j.data}; },
+        async set(d) { const r = await fetch(api, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({writes:[{path:p, data:d}], since:liveSeq >= 0 ? liveSeq : undefined, watch:[]})}); if (!r.ok) throw Object.assign(new Error('db ' + r.status), {code:r.status === 413 ? 'quota_exceeded' : 'http'}); const j = await r.json().catch(() => null); if (j && typeof j.seq === 'number') liveSeq = Math.max(liveSeq, j.seq); }
+      }),
+      async getMany(paths) {
+        if (!paths.length) return new Map();
+        const r = await fetch(api + '?noseq=1&paths=' + encodeURIComponent(paths.join(',')), {cache:'no-store'});
+        if (!r.ok) throw Object.assign(new Error('db ' + r.status), {code:'http'});
+        const j = await r.json(), m = new Map();
+        for (const d of j.docs || []) m.set(d.path, d.exists ? d.data : null);
+        return m;
+      },
+      async batch(writes) {
+        if (!writes.length) return;
+        let part = [], bytes = 64, lastJ = null;
+        const send = async ws => {
+          const body = JSON.stringify({writes:ws, since:liveSeq >= 0 ? liveSeq : undefined, watch:[]});
+          const r = await fetch(api, {method:'POST', headers:{'Content-Type':'application/json'}, body});
+          if (!r.ok) throw Object.assign(new Error('db ' + r.status), {code:r.status === 413 ? 'quota_exceeded' : 'http'});
+          lastJ = await r.json().catch(() => null);
+          if (lastJ && typeof lastJ.seq === 'number') liveSeq = Math.max(liveSeq, lastJ.seq);
+        };
+        for (const w of writes) {
+          const n = JSON.stringify(w).length + 1;
+          if (part.length && (bytes + n > 3e6 || part.length >= 90)) { await send(part); part = []; bytes = 64; }
+          part.push(w); bytes += n;
+        }
+        if (part.length) await send(part);
+        return lastJ;
+      }
+    };
   }
-  const LIVE_WATCH = [DOC, DOC + '-env-0', DOC + '-env2-0', ...['prov','terr','blend','land'].flatMap(n => Array.from({length:16}, (_,i) => `${DOC}-${n}-${i}`)), ...Array.from({length:32}, (_,i) => `${DOC}-vec-${i}`)].join(',');
+  const LIVE_WATCH = DOC;
   let liveSeq = -1, liveT = 0, lastAct = Date.now(), polling = false;
   function livePoll(now) {
     clearTimeout(liveT); if (!db || !db.http || document.hidden) return; const idle = Date.now() - lastAct;
@@ -1709,37 +1758,79 @@
       if (polling) return; polling = true;
       try { const r = await fetch(`/api/db?since=${liveSeq}&watch=${encodeURIComponent(LIVE_WATCH)}`, {cache:'no-store'}); if (r.ok) await takeLive(await r.json()); }
       catch (e) {} finally { polling = false; livePoll(); }
-    }, now ? 0 : RENDER ? 4000 : idle < 120000 ? 5000 : idle < 900000 ? 30000 : 120000);
+    }, now ? 0 : RENDER ? (idle < 120000 ? 30000 : idle < 600000 ? 120000 : 300000) : (idle < 120000 ? 15000 : idle < 600000 ? 60000 : 300000));
   }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) livePoll(true); });
-  addEventListener('pointerdown', () => { const slow = Date.now() - lastAct > 120000; lastAct = Date.now(); if (slow) livePoll(true); }, true);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { lastAct = Date.now(); livePoll(true); } });
+  for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { const slow = Date.now() - lastAct > 120000; lastAct = Date.now(); if (slow) livePoll(true); }, true);
   const busy = () => !!(saveT || saving || stroke || varStroke);
+  const CHUNK_GZ = 500000, CHUNK_RLE = 200000;
+  const sliceStr = (s, size) => { const o = []; for (let i = 0; i < s.length; i += size) o.push(s.slice(i, i + size)); return o.length ? o : ['']; };
+  async function encodeLayer(name, A) {
+    if (hasGzip) {
+      const key = name === 'blend' ? 'gzd' : 'gz';
+      const b64 = await gzBytes(name === 'blend' ? deltaEnc(A) : A);
+      return sliceStr(b64, CHUNK_GZ).map(s => ({[key]:s}));
+    }
+    return sliceStr(rleC(name, A), CHUNK_RLE).map(s => ({rle:s}));
+  }
+  async function encodeVec(str) {
+    if (hasGzip) {
+      const b64 = await gzBytes(new TextEncoder().encode(str));
+      return sliceStr(b64, CHUNK_GZ).map(s => ({gzs:s}));
+    }
+    return sliceStr(str, CHUNK_RLE).map(s => ({rle:s}));
+  }
+  async function decodeLayerDocs(docs) {
+    const valid = docs.filter(Boolean);
+    if (!valid.length) return new Uint8Array(N);
+    if (typeof valid[0].gzd === 'string') return deltaDec(await gunzBytes(valid.map(d => d.gzd).join('')));
+    if (typeof valid[0].gz === 'string') return await gunzBytes(valid.map(d => d.gz).join(''));
+    const out = new Uint8Array(N); unrle(valid.map(d => String(d.rle || '')).join(''), out); return out;
+  }
+  async function decodeVecDocs(docs) {
+    const valid = docs.filter(Boolean);
+    if (!valid.length) return '';
+    if (typeof valid[0].gzs === 'string') return new TextDecoder().decode(await gunzBytes(valid.map(d => d.gzs).join('')));
+    return valid.map(d => String(d.rle || '')).join('');
+  }
+  function layerCounts(md) {
+    return {prov:+md.prov || 0, terr:+md.terr || 0, blend:+md.blend || 0, vec:+md.vec || 0, land:+md.land || 0, env:md.env ? 1 : 0, env2:md.env2 ? 1 : 0};
+  }
+  function layerPaths(name, cnt) { return Array.from({length:cnt}, (_, i) => `${DOC}-${name}-${i}`); }
+  async function fetchMapLayers(md, onlyNames) {
+    const cnts = layerCounts(md), names = onlyNames || ['prov', 'terr', 'blend', 'vec', 'land', 'env', 'env2'];
+    const paths = [];
+    for (const n of names) if (cnts[n]) paths.push(...layerPaths(n, cnts[n]));
+    const got = db.getMany ? await db.getMany(paths) : new Map(await Promise.all(paths.map(async p => { const d = await db.doc(p).get(); return [p, d.exists ? d.data() : null]; })));
+    const read = n => layerPaths(n, cnts[n]).map(p => got.get(p) || null);
+    return {cnts, read};
+  }
+  function curHashes(vecStr, ep, ep2) {
+    return {prov:hashArr(prov), terr:hashArr(terr), blend:hashArr(blendL), vec:hashStr(vecStr), land:coastEdited ? hashArr(land) : '0', env:hashStr(ep), env2:hashStr(ep2)};
+  }
   async function takeLive(j) {
     if (typeof j.seq === 'number') liveSeq = Math.max(liveSeq, j.seq);
     let md = null;
-    for (const c of j.changes || []) {
-      if (c.path === DOC) { md = c.exists ? c.data : null; continue; }
-      if (c.path === DOC + '-env-0') { last.envPng = c.exists ? String(c.data.png || '') : ''; continue; }
-      if (c.path === DOC + '-env2-0') { last.env2Png = c.exists ? String(c.data.png || '') : ''; continue; }
-      const m = c.path.startsWith(DOC + '-') && /^-(prov|terr|blend|vec|land)-(\d+)$/.exec(c.path.slice(DOC.length));
-      if (m) (last[m[1]] = last[m[1]] || [])[+m[2]] = c.exists ? String(c.data.rle || '') : '';
-    }
+    for (const c of j.changes || []) if (c.path === DOC) md = c.exists ? c.data : null;
     if (!md || md.json === last.meta || md.json === snap() || busy()) return;
-    const lay = async n => {
-      const cnt = +md[n] || 0, ps = (last[n] || []).slice(0, cnt), miss = [];
-      for (let i = 0; i < cnt; i++) if (ps[i] === undefined) miss.push(i);
-      if (miss.length) { const docs = await Promise.all(miss.map(i => db.doc(`${DOC}-${n}-${i}`).get())); miss.forEach((i, k) => ps[i] = docs[k].exists ? String(docs[k].data().rle || '') : ''); }
-      last[n] = ps; return ps.join('');
-    };
-    const pr = await lay('prov'), te = await lay('terr'), bg = await lay('blend'), vc = md.vec ? await lay('vec') : '', ln = md.land ? await lay('land') : '', z = rle(new Uint8Array(N));
-    let ep = last.envPng || '', ep2 = last.env2Png || '';
-    if (md.env && !ep) { const d = await db.doc(DOC + '-env-0').get(); ep = d.exists ? String(d.data().png || '') : ''; last.envPng = ep; }
-    if (md.env2 && !ep2) { const d2 = await db.doc(DOC + '-env2-0').get(); ep2 = d2.exists ? String(d2.data().png || '') : ''; last.env2Png = ep2; }
+    const prevH = last.h || {}, nextH = md.h || {};
+    const changedNames = ['prov', 'terr', 'blend', 'vec', 'land', 'env', 'env2'].filter(n => !nextH[n] || nextH[n] !== prevH[n]);
+    const {cnts, read} = await fetchMapLayers(md, changedNames);
+    if (busy()) return;
+    const pr = changedNames.includes('prov') ? await decodeLayerDocs(read('prov')) : prov.slice();
+    const te = changedNames.includes('terr') ? await decodeLayerDocs(read('terr')) : terr.slice();
+    const bg = changedNames.includes('blend') ? await decodeLayerDocs(read('blend')) : blendL.slice();
+    const ln = changedNames.includes('land') ? (cnts.land ? await decodeLayerDocs(read('land')) : null) : (coastEdited ? land.slice() : null);
+    const vc = changedNames.includes('vec') ? (cnts.vec ? await decodeVecDocs(read('vec')) : '') : JSON.stringify({roads:S.roads, parks:S.parks, districts:S.districts, infra:S.infra});
+    const ep = changedNames.includes('env') ? String((read('env')[0] || {}).png || '') : (last.envPng || '');
+    const ep2 = changedNames.includes('env2') ? String((read('env2')[0] || {}).png || '') : (last.env2Png || '');
     if (busy()) return;
     const vecObj = vc ? JSON.parse(vc) : {};
-    applyRemote({...JSON.parse(String(md.json || '{}')), ...vecObj, prov:pr || z, terr:te || z, blend:bg || z, land:ln || '', envPng:ep, env2Png:ep2});
-    last.meta = md.json; last.np = +md.prov || 0; last.nt = +md.terr || 0; last.nb = +md.blend || 0; last.nv = +md.vec || 0; last.nl = +md.land || 0;
-    if (!RENDER) { try { localStorage.setItem(KEY, JSON.stringify({meta:md.json, pr, te, bl:bg, ln, envPng:ep, env2Png:ep2})); } catch (e) {} setStatus('All changes saved'); }
+    applyRemote({...JSON.parse(String(md.json || '{}')), ...vecObj, prov:pr, terr:te, blend:bg, land:ln || '', envPng:ep, env2Png:ep2});
+    last.meta = md.json; last.envPng = ep; last.env2Png = ep2;
+    last.np = cnts.prov; last.nt = cnts.terr; last.nb = cnts.blend; last.nv = cnts.vec; last.nl = cnts.land;
+    last.h = curHashes(vc, ep, ep2);
+    if (!RENDER) { try { localStorage.setItem(KEY, JSON.stringify({meta:md.json, pr:rleC('prov', prov), te:rleC('terr', terr), bl:rleC('blend', blendL), ln:coastEdited ? rleC('land', land) : '', envPng:ep, env2Png:ep2})); } catch (e) {} setStatus('All changes saved'); }
   }
   function applyRemote(o) {
     const a = activeProv, b = activeTerr;
@@ -1753,26 +1844,45 @@
   function rle(A) { const o = []; let v = A[0], n = 0; for (let i = 0; i < N; i++) { if (A[i] === v) n++; else { o.push(v.toString(36) + '.' + n.toString(36)); v = A[i]; n = 1; } } o.push(v.toString(36) + '.' + n.toString(36)); return o.join(','); }
   function unrle(s, A) { let p = 0; for (const t of String(s || '').split(',')) { if (!t) continue; const [v,n] = t.split('.').map(z => parseInt(z, 36)); if (!(n > 0) || p + n > N) throw new Error('bad layer'); A.fill(v & 255, p, p + n); p += n; } if (p !== N) throw new Error('bad layer'); }
   const serial = () => ({...S, prov:rleC('prov', prov), terr:rleC('terr', terr), blend:rleC('blend', blendL), land:coastEdited ? rleC('land', land) : undefined, envPng:packEnvPng(), env2Png:packEnv2Png()});
-  const CHUNK = 200000, parts = s => { const o = []; for (let i = 0; i < s.length; i += CHUNK) o.push(s.slice(i, i + CHUNK)); return o; };
-  async function putLayer(name, s) { const ps = parts(s), prev = last[name] || []; for (let i = 0; i < ps.length; i++) if (ps[i] !== prev[i]) await db.doc(`${DOC}-${name}-${i}`).set({rle:ps[i]}); last[name] = ps; return ps.length; }
-  async function getLayer(name, n) { const docs = await Promise.all(Array.from({length:n}, (_,i) => db.doc(`${DOC}-${name}-${i}`).get())); const ps = docs.map(d => d.exists ? String(d.data().rle || '') : ''); last[name] = ps; return ps.join(''); }
   async function saveAll() {
     saveT = 0; if (RENDER) return;
     const vecStr = JSON.stringify({roads:S.roads, parks:S.parks, districts:S.districts, infra:S.infra});
     const metaCore = {...S, roads:undefined, parks:undefined, districts:undefined, infra:undefined};
-    const meta = JSON.stringify(metaCore), pr = rleC('prov', prov), te = rleC('terr', terr), bs = rleC('blend', blendL), ln = coastEdited ? rleC('land', land) : '', ep = packEnvPng(), ep2 = packEnv2Png();
+    const meta = JSON.stringify(metaCore), ep = packEnvPng(), ep2 = packEnv2Png();
     let local = false;
-    try { localStorage.setItem(KEY, JSON.stringify({meta:snap(), pr, te, bl:bs, ln, envPng:ep, env2Png:ep2})); local = true; } catch (e) {}
+    try { localStorage.setItem(KEY, JSON.stringify({meta:snap(), pr:rleC('prov', prov), te:rleC('terr', terr), bl:rleC('blend', blendL), ln:coastEdited ? rleC('land', land) : '', envPng:ep, env2Png:ep2})); local = true; } catch (e) {}
     if (!db || cloudOff) { setStatus(local ? 'Saved in this browser — download a map file to back it up' : 'Not saved — download a map file to keep it'); return; }
     if (saving) { again = true; return; } saving = true; setStatus('Saving…');
     try {
-      const np = await putLayer('prov', pr), nt = await putLayer('terr', te), nb = await putLayer('blend', bs), nv = await putLayer('vec', vecStr);
-      const nl = coastEdited ? await putLayer('land', ln) : 0;
-      if (ep !== last.envPng) { await db.doc(DOC + '-env-0').set({png:ep}); last.envPng = ep; }
-      if (ep2 !== last.env2Png) { await db.doc(DOC + '-env2-0').set({png:ep2}); last.env2Png = ep2; }
-      if (meta !== last.meta || np !== last.np || nt !== last.nt || nb !== last.nb || nv !== last.nv || nl !== last.nl) {
-        await db.doc(DOC).set({json:meta, prov:np, terr:nt, blend:nb, vec:nv, land:nl, env:1, env2:1, updated:S.updated});
-        last.meta = meta; last.np = np; last.nt = nt; last.nb = nb; last.nv = nv; last.nl = nl;
+      const prevH = last.h || {};
+      const nextH = curHashes(vecStr, ep, ep2);
+      const writes = [], stale = [];
+      let np = last.np || 0, nt = last.nt || 0, nb = last.nb || 0, nv = last.nv || 0, nl = last.nl || 0;
+      const stageLayer = async (name, prevCnt, makeDocs) => {
+        if (nextH[name] === prevH[name] && prevCnt > 0) return prevCnt;
+        if (name === 'land' && !coastEdited) { for (let i = 0; i < prevCnt; i++) stale.push({path:`${DOC}-land-${i}`, del:true, nohist:true}); return 0; }
+        const docs = await makeDocs();
+        for (let i = 0; i < docs.length; i++) writes.push({path:`${DOC}-${name}-${i}`, data:docs[i], nohist:true});
+        for (let i = docs.length; i < prevCnt; i++) stale.push({path:`${DOC}-${name}-${i}`, del:true, nohist:true});
+        return docs.length;
+      };
+      np = await stageLayer('prov', np, () => encodeLayer('prov', prov));
+      nt = await stageLayer('terr', nt, () => encodeLayer('terr', terr));
+      nb = await stageLayer('blend', nb, () => encodeLayer('blend', blendL));
+      nv = await stageLayer('vec', nv, () => encodeVec(vecStr));
+      nl = await stageLayer('land', nl, () => encodeLayer('land', land));
+      if (nextH.env !== prevH.env) writes.push({path:DOC + '-env-0', data:{png:ep}, nohist:true});
+      if (nextH.env2 !== prevH.env2) writes.push({path:DOC + '-env2-0', data:{png:ep2}, nohist:true});
+      const metaChanged = meta !== last.meta || np !== last.np || nt !== last.nt || nb !== last.nb || nv !== last.nv || nl !== last.nl || writes.length > 0 || stale.length > 0;
+      if (metaChanged) {
+        writes.push({path:DOC, data:{json:meta, prov:np, terr:nt, blend:nb, vec:nv, land:nl, env:1, env2:1, h:nextH, updated:S.updated}});
+      }
+      if (writes.length || stale.length) {
+        const allWrites = writes.concat(stale);
+        if (db.batch) await db.batch(allWrites);
+        else { for (const w of allWrites) if (!w.del) await db.doc(w.path).set(w.data); }
+        last.meta = meta; last.envPng = ep; last.env2Png = ep2; last.h = nextH;
+        last.np = np; last.nt = nt; last.nb = nb; last.nv = nv; last.nl = nl;
       }
       setStatus('All changes saved');
     } catch (e) {
@@ -1785,10 +1895,11 @@
   function load(o, silent) {
     if (!o || !Array.isArray(o.provinces) || !Array.isArray(o.terrains)) throw new Error(`Not a ${NAME} map file`);
     const np = new Uint8Array(N), nt = new Uint8Array(N), nb = new Uint8Array(N);
-    unrle(o.prov, np); unrle(o.terr, nt); if (o.blend) unrle(o.blend, nb);
+    const fillLay = (src, dst) => { if (src instanceof Uint8Array) dst.set(src); else unrle(src, dst); };
+    fillLay(o.prov, np); fillLay(o.terr, nt); if (o.blend) fillLay(o.blend, nb);
     /* the coastline is only rebuilt (slow) when the land actually differs */
     const sameArr = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
-    if (o.land) { const nl = new Uint8Array(N); unrle(o.land, nl); coastEdited = true; if (!sameArr(nl, land)) { land.set(nl); rebuildCoast(); } }
+    if (o.land) { const nl = new Uint8Array(N); fillLay(o.land, nl); coastEdited = true; if (!sameArr(nl, land)) { land.set(nl); rebuildCoast(); } }
     else if (coastEdited) { coastEdited = false; if (!sameArr(land, CANON_LAND)) { land.set(CANON_LAND); rebuildCoast(); } }
     /* the relief is recomputed only around terrain / blend pixels that differ from what is loaded now */
     let bx0 = W, by0 = H, bx1 = -1, by1 = -1;
@@ -1842,15 +1953,18 @@
       if (m.exists) {
         const md = m.data(), cm = JSON.parse(String(md.json || '{}'));
         if ((cm.updated || 0) >= (S.updated || 0)) {
-          const pr = await getLayer('prov', +md.prov || 0), te = await getLayer('terr', +md.terr || 0), bg = await getLayer('blend', +md.blend || 0);
-          const vc = md.vec ? await getLayer('vec', +md.vec || 0) : '', ln = md.land ? await getLayer('land', +md.land || 0) : '', z = rle(new Uint8Array(N));
-          let ep = ''; if (md.env) { const ed = await db.doc(DOC + '-env-0').get(); ep = ed.exists ? String(ed.data().png || '') : ''; last.envPng = ep; }
-          let ep2 = ''; if (md.env2) { const ed2 = await db.doc(DOC + '-env2-0').get(); ep2 = ed2.exists ? String(ed2.data().png || '') : ''; last.env2Png = ep2; }
+          const {cnts, read} = await fetchMapLayers(md);
+          const pr = await decodeLayerDocs(read('prov')), te = await decodeLayerDocs(read('terr')), bg = await decodeLayerDocs(read('blend'));
+          const vc = cnts.vec ? await decodeVecDocs(read('vec')) : '', ln = cnts.land ? await decodeLayerDocs(read('land')) : '';
+          const ep = cnts.env ? String((read('env')[0] || {}).png || '') : '';
+          const ep2 = cnts.env2 ? String((read('env2')[0] || {}).png || '') : '';
           if (!undo.length) {
             if (!RENDER) stashLocal(md.json);
             const vecObj = vc ? JSON.parse(vc) : {};
-            load({...cm, ...vecObj, prov:pr || z, terr:te || z, blend:bg || z, land:ln || '', envPng:ep, env2Png:ep2}, true);
-            last.meta = md.json; last.np = +md.prov || 0; last.nt = +md.terr || 0; last.nb = +md.blend || 0; last.nv = +md.vec || 0; last.nl = +md.land || 0;
+            load({...cm, ...vecObj, prov:pr, terr:te, blend:bg, land:ln || '', envPng:ep, env2Png:ep2}, true);
+            last.meta = md.json; last.envPng = ep; last.env2Png = ep2;
+            last.np = cnts.prov; last.nt = cnts.terr; last.nb = cnts.blend; last.nv = cnts.vec; last.nl = cnts.land;
+            last.h = curHashes(vc, ep, ep2);
             setStatus('All changes saved'); livePoll(); return;
           }
         }

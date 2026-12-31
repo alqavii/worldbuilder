@@ -14,6 +14,7 @@ import { cmd, pipe, mget, lrange, isSizeError, K, HIST_MAX, HIST_GAP } from '../
 import { countDocWords, countWordsInText } from '../lib/words.js';
 
 const PATH_RE = /^[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*$/;
+const MAP_CHUNK_RE = /^maps\/[A-Za-z0-9_-]+-(prov|terr|blend|vec|land|env|env2)-\d+$/;
 const MAX_DOC = 1_000_000, MAX_WRITES = 100, CHANGES_LIMIT = 200;
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
@@ -28,7 +29,9 @@ for i = 0, n - 1 do
   local doc, col, hist, hat = KEYS[k], KEYS[k + 1], KEYS[k + 2], KEYS[k + 3]
   local val, path, id, snap = ARGV[a], ARGV[a + 1], ARGV[a + 2], ARGV[a + 3]
   local old = redis.call('GET', doc)
-  if old and old ~= val and (snap == '1' or val == '' or now - tonumber(redis.call('GET', hat) or '0') >= ${HIST_GAP}) then
+  if snap == '-1' then
+    if val == '' then redis.call('DEL', hist, hat) end
+  elseif old and old ~= val and (snap == '1' or val == '' or now - tonumber(redis.call('GET', hat) or '0') >= ${HIST_GAP}) then
     redis.call('LPUSH', hist, now .. '|' .. old)
     redis.call('LTRIM', hist, 0, ${HIST_MAX - 1})
     redis.call('SET', hat, now)
@@ -50,7 +53,7 @@ async function evalWrites(writes, now) {
   for (const w of writes) {
     const [col, id] = split(w.path);
     keys.push(K.doc(w.path), K.col(col), K.hist(w.path), K.histAt(w.path));
-    args.push(w.str, w.path, id, w.snap ? '1' : '0');
+    args.push(w.str, w.path, id, w.nohist ? '-1' : (w.snap ? '1' : '0'));
   }
   try {
     return Number(await cmd('EVAL', WRITE, keys.length, ...keys, ...args));
@@ -139,6 +142,14 @@ export async function GET(req) {
       if (s == null && path === 'meta/tree') { const t = await seedOnce(); if (t) s = JSON.stringify(t); }
       return json(s == null ? { seq, exists: false } : { seq, exists: true, data: JSON.parse(s) });
     }
+    if (q.has('paths')) {
+      const paths = (q.get('paths') || '').split(',').filter(Boolean);
+      if (!paths.length || paths.length > 100 || paths.some(p => !PATH_RE.test(p))) return json({ error: 'bad paths' }, 400);
+      const seq = q.get('noseq') === '1' ? undefined : Number(await cmd('GET', K.seq) || 0);
+      const vals = await mget(paths.map(K.doc));
+      const docs = paths.map((path, i) => vals[i] == null ? { path, exists: false } : { path, exists: true, data: JSON.parse(vals[i]) });
+      return json(seq === undefined ? { docs } : { seq, docs });
+    }
     if (q.has('col')) {
       const col = q.get('col');
       if (!PATH_RE.test(col)) return json({ error: 'bad path' }, 400);
@@ -173,11 +184,12 @@ export async function POST(req) {
     const writes = [];
     for (const w of list) {
       if (!w || typeof w.path !== 'string' || !PATH_RE.test(w.path)) return json({ error: 'bad path', path: w && w.path }, 400);
-      if (w.del) { writes.push({ path: w.path, str: '', snap: true }); continue; }
+      const nohist = !!w.nohist || MAP_CHUNK_RE.test(w.path);
+      if (w.del) { writes.push({ path: w.path, str: '', snap: !nohist, nohist }); continue; }
       if (!w.data || typeof w.data !== 'object') return json({ error: 'bad data', path: w.path }, 400);
       const str = JSON.stringify(w.data);
       if (str.length > MAX_DOC) return json({ error: 'too large', path: w.path }, 413);
-      writes.push({ path: w.path, str, snap: !!w.snap });
+      writes.push({ path: w.path, str, snap: !!w.snap, nohist });
     }
     if (writes.length) await writeMany(writes);
     const watch = Array.isArray(body.watch) ? body.watch.map(String) : [];

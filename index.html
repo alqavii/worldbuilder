@@ -394,6 +394,28 @@ a.statsbtn{text-decoration:none}.statsbtn:hover{background:var(--hover)}.statsbt
 .hfoot button{border:1px solid var(--acc);background:var(--acc);color:#fff;border-radius:8px;padding:0 14px;min-height:38px;font-weight:600}
 .hfoot button:disabled{opacity:.45}
 @media(max-width:820px){.hbody{grid-template-columns:1fr;grid-template-rows:200px 1fr}.hlist{border-right:0;border-bottom:1px solid var(--line)}.hfoot .hnote{display:none}}
+.expbox{width:min(640px,100%);height:auto;max-height:min(760px,92vh)}
+.expbody{overflow:auto;padding:16px 18px;display:grid;gap:14px}
+.expopts{display:grid;gap:8px}
+.expopt{display:flex;align-items:center;gap:10px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer;font-size:14px}
+.expopt:has(input:checked){border-color:var(--acc);background:color-mix(in srgb,var(--acc) 9%,transparent)}
+.expopt input[type=radio]{accent-color:var(--acc);margin:0;flex:none}
+.expopt .exptxt{flex:1;min-width:0}
+.expopt small{display:block;color:var(--mute);font-size:12.5px}
+.expctrl{display:inline-flex;align-items:center;gap:6px;flex:none}
+.expctrl input[type=number]{width:70px;padding:4px 8px;border-radius:7px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:13.5px}
+.exppre{display:flex;flex-wrap:wrap;gap:6px}
+.exppre button{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:7px;padding:3px 9px;font-size:12.5px;cursor:pointer}
+.exppre button:hover,.exppre button.on{border-color:var(--acc);color:var(--acc)}
+.explist{border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.exprow{display:flex;align-items:center;gap:10px;padding:8px 12px;border-top:1px solid var(--line);font-size:13.5px}
+.exprow:first-child{border-top:0}
+.exprow .expm{flex:1;min-width:0}
+.exprow b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.exprow small{color:var(--mute);font-size:12px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.exprow button{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:7px;padding:0 10px;min-height:30px;font-size:12.5px;font-weight:600;flex:none}
+.exprow button:hover{border-color:var(--acc);color:var(--acc)}
+.exprow.warn small{color:var(--acc)}
 .gate{position:fixed;inset:0;z-index:95;background:rgba(10,12,16,.45);display:grid;place-items:center;padding:16px}
 .gbox{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.3);width:min(380px,100%);padding:22px}
 .gbox h2{font:650 24px/1.2 Newsreader,Georgia,serif;margin:0 0 6px}
@@ -498,7 +520,7 @@ a.statsbtn{text-decoration:none}.statsbtn:hover{background:var(--hover)}.statsbt
       <button class="ibtn" id="undoBtn" aria-label="Undo" title="Undo (Ctrl+Z)" hidden disabled><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
       <button class="ibtn" id="redoBtn" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" hidden disabled><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
       <button class="ibtn" id="histBtn" aria-label="Version history" title="Version history" hidden><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg></button>
-      <button class="ibtn" id="exportBtn" aria-label="Export this country as Markdown" title="Download all text in this country as one .md (no images)"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg></button>
+      <button class="ibtn" id="exportBtn" aria-label="Export this country as Markdown" title="Export text as one .md or split into parts (no images)"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg></button>
       <span class="status off" id="status"><i></i><span id="statusTxt">Loading</span></span>
     </div>
     <div class="tb" id="tb" role="toolbar" aria-label="Formatting">
@@ -2426,35 +2448,175 @@ async function gatherProject() {
   }
   return out;
 }
-/* ---------- one-click export: a whole country as one long Markdown file ----------
+/* ---------- export: one Markdown file or split into parts to avoid upload/truncation limits ----------
    Pages are kept in tree order, with section and page titles as headings and every
    bit of text (including timeline events). Image blocks are skipped on purpose. */
-function bookToMd(w) {
-  const shift = md => { let fence = false; return md.split('\n').map(line => {
+function bookShiftMd(md) {
+  let fence = false;
+  return md.split('\n').map(line => {
     if (/^\s*```/.test(line)) { fence = !fence; return line; }
     return fence ? line : line.replace(/^(#{1,6})(\s+)/, (m, h, s) => '#'.repeat(Math.min(6, h.length + 2)) + s);
-  }).join('\n'); };
-  let out = `# ${w.name}\n\n`;
-  let sec = null;
-  for (const p of w.pages) {
-    if (p.section && p.section !== sec) { sec = p.section; out += `\n## ${sec}\n\n`; }
-    else if (!p.section) sec = null;
-    out += `### ${p.title}\n\n`;
-    const body = shift(pageToMd(p.p || { blocks: [] }, true)).trim();
-    if (body) out += body + '\n\n';
+  }).join('\n');
+}
+function safeFileName(s) {
+  return String(s || 'scrapbook').replace(/[\\/:*?"<>|]/g, '_').replace(/\s+/g, ' ').trim() || 'scrapbook';
+}
+function bookPageChunks(w) {
+  return w.pages.map(p => {
+    const body = bookShiftMd(pageToMd(p.p || { blocks: [] }, true)).trim();
+    const md = `### ${p.title}\n\n` + (body ? body + '\n\n' : '');
+    const words = p.a ? p.a.words.length : countWords(p.p || { blocks: [] });
+    return { title: p.title || 'Untitled', section: p.section || null, md, bytes: new Blob([md]).size, words };
+  });
+}
+function renderChunkGroup(title, chunks) {
+  let out = `# ${title}\n\n`, sec = null;
+  for (const c of chunks) {
+    if (c.section && c.section !== sec) { sec = c.section; out += `\n## ${sec}\n\n`; }
+    else if (!c.section) sec = null;
+    out += c.md;
   }
   return out;
 }
-function downloadBookMd(w) {
-  if (!w) return;
-  const md = bookToMd(w);
+function bookToMd(w) {
+  return renderChunkGroup(w.name, bookPageChunks(w));
+}
+function buildBookParts(w, opts = {}) {
+  const mode = opts.mode || 'single';
+  const base = safeFileName(w.name);
+  const chunks = bookPageChunks(w);
+  if (!chunks.length) return [{ name: `${base}.md`, md: `# ${w.name}\n\n`, bytes: w.name.length + 4, words: 0, pages: 0, range: 'Empty', over: false }];
+  if (mode === 'single') {
+    const md = renderChunkGroup(w.name, chunks);
+    const words = chunks.reduce((a, c) => a + c.words, 0);
+    return [{ name: `${base}.md`, md, bytes: new Blob([md]).size, words, pages: chunks.length, range: chunks.length > 1 ? `${chunks[0].title} → ${chunks[chunks.length - 1].title}` : chunks[0].title, over: false }];
+  }
+  let groups = [];
+  if (mode === 'section') {
+    let cur = null;
+    for (const c of chunks) {
+      const key = c.section || '__loose__';
+      if (!cur || cur.key !== key) { cur = { key, label: c.section || 'General', items: [] }; groups.push(cur); }
+      cur.items.push(c);
+    }
+    return groups.map((g, i) => {
+      const num = String(i + 1).padStart(2, '0');
+      const md = renderChunkGroup(`${w.name} — ${g.label}`, g.items);
+      const words = g.items.reduce((a, c) => a + c.words, 0);
+      return { name: `${base}-${num}-${safeFileName(g.label)}.md`, md, bytes: new Blob([md]).size, words, pages: g.items.length, range: g.items.length > 1 ? `${g.items[0].title} → ${g.items[g.items.length - 1].title}` : g.items[0].title, over: false };
+    });
+  }
+  if (mode === 'count') {
+    const n = Math.max(2, Math.min(chunks.length, Math.min(20, Math.round(+opts.count || 3))));
+    const total = chunks.reduce((a, c) => a + c.bytes, 0);
+    let rem = total, remParts = n, cur = [];
+    for (let i = 0; i < chunks.length; i++) {
+      const c = chunks[i];
+      cur.push(c);
+      rem -= c.bytes;
+      const curBytes = cur.reduce((a, x) => a + x.bytes, 0);
+      const target = remParts > 1 ? (curBytes + rem) / remParts : Infinity;
+      const remItems = chunks.length - i - 1;
+      const mustSplit = remItems > 0 && remItems === remParts - 1;
+      const next = chunks[i + 1];
+      const shouldSplit = next && remParts > 1 && (mustSplit || (curBytes >= target || (curBytes + next.bytes - target > target - curBytes && curBytes > 0)));
+      if (shouldSplit) { groups.push(cur); cur = []; remParts--; }
+    }
+    if (cur.length) groups.push(cur);
+    return groups.map((items, i) => {
+      const md = renderChunkGroup(`${w.name} (Part ${i + 1} of ${groups.length})`, items);
+      const words = items.reduce((a, c) => a + c.words, 0);
+      return { name: `${base}-part-${i + 1}-of-${groups.length}.md`, md, bytes: new Blob([md]).size, words, pages: items.length, range: items.length > 1 ? `${items[0].title} → ${items[items.length - 1].title}` : items[0].title, over: false };
+    });
+  }
+  // mode === 'size'
+  const maxBytes = Math.max(10, Math.round(+opts.maxKB || 100)) * 1024;
+  let cur = [], curBytes = 0;
+  for (const c of chunks) {
+    const est = c.bytes + (c.section ? c.section.length + 12 : 0);
+    if (cur.length && curBytes + est > maxBytes) { groups.push(cur); cur = []; curBytes = 0; }
+    cur.push(c); curBytes += est;
+  }
+  if (cur.length) groups.push(cur);
+  return groups.map((items, i) => {
+    const md = renderChunkGroup(`${w.name} (Part ${i + 1} of ${groups.length})`, items);
+    const bytes = new Blob([md]).size;
+    const words = items.reduce((a, c) => a + c.words, 0);
+    return { name: `${base}-part-${i + 1}-of-${groups.length}.md`, md, bytes, words, pages: items.length, range: items.length > 1 ? `${items[0].title} → ${items[items.length - 1].title}` : items[0].title, over: bytes > maxBytes && items.length === 1 };
+  });
+}
+function downloadMdFile(name, md) {
   const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  a.href = url; a.download = (w.name || 'scrapbook').replace(/[\\/:*?"<>|]/g, '_').trim() + '.md';
+  a.href = url; a.download = name;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
-  toast(`Exported ${a.download} · ${(blob.size / 1024).toFixed(0)} KB`);
+  return blob.size;
+}
+function downloadBookMd(w) {
+  if (!w) return;
+  openExportModal(w);
+}
+let expEl = null;
+function closeExportModal() { if (expEl) { expEl.remove(); expEl = null; document.removeEventListener('keydown', expKey, true); } }
+function expKey(e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeExportModal(); } }
+function openExportModal(w) {
+  if (!w) return;
+  closeExportModal();
+  const full = buildBookParts(w, { mode: 'single' })[0];
+  let mode = LS.get('sb.expMode') || 'single';
+  let count = Math.max(2, Math.min(20, +(LS.get('sb.expCount') || 3)));
+  let maxKB = Math.max(10, +(LS.get('sb.expMaxKB') || 100));
+  if (!['single', 'section', 'count', 'size'].includes(mode)) mode = 'single';
+  expEl = document.createElement('div'); expEl.className = 'hist';
+  expEl.innerHTML = `<div class="hbox expbox" role="dialog" aria-modal="true" aria-label="Export scrapbook">
+    <div class="hhead"><b>Export text (.md)</b><span>${esc(w.name)} · ${(full.bytes / 1024).toFixed(0)} KB · ${fmt(full.words)} words · ${full.pages} pages</span><button class="ibtn" data-e="close" aria-label="Close">${svgX}</button></div>
+    <div class="expbody">
+      <div class="expopts">
+        <label class="expopt"><input type="radio" name="expmode" value="single" ${mode === 'single' ? 'checked' : ''}><span class="exptxt"><b>One single file</b><small>Everything in one Markdown file (no images)</small></span></label>
+        <label class="expopt"><input type="radio" name="expmode" value="section" ${mode === 'section' ? 'checked' : ''}><span class="exptxt"><b>Split by section</b><small>One .md file per top-level section</small></span></label>
+        <label class="expopt"><input type="radio" name="expmode" value="count" ${mode === 'count' ? 'checked' : ''}><span class="exptxt"><b>Split into equal parts</b><small>Never cuts a page in half</small></span><span class="expctrl"><input type="number" id="expCount" min="2" max="20" value="${count}" aria-label="Number of parts"><span>parts</span></span></label>
+        <label class="expopt"><input type="radio" name="expmode" value="size" ${mode === 'size' ? 'checked' : ''}><span class="exptxt"><b>Split by max file size</b><small>Avoid upload or truncation limits</small></span><span class="expctrl"><input type="number" id="expMaxKB" min="10" max="5000" step="10" value="${maxKB}" aria-label="Max size in KB"><span>KB</span></span></label>
+      </div>
+      <div class="exppre" id="expPresets" ${mode === 'size' ? '' : 'hidden'}>${[50, 100, 150, 200, 300].map(k => `<button type="button" data-kb="${k}" class="${k === maxKB ? 'on' : ''}">${k} KB</button>`).join('')}</div>
+      <div class="explist" id="expList"></div>
+    </div>
+    <div class="hfoot"><span class="hnote" id="expNote"></span><button type="button" data-e="dlall">Download</button></div>
+  </div>`;
+  document.body.appendChild(expEl);
+  document.addEventListener('keydown', expKey, true);
+  let curParts = [];
+  const listEl = expEl.querySelector('#expList'), noteEl = expEl.querySelector('#expNote'), allBtn = expEl.querySelector('[data-e="dlall"]'), preEl = expEl.querySelector('#expPresets');
+  const countInp = expEl.querySelector('#expCount'), kbInp = expEl.querySelector('#expMaxKB');
+  const refresh = () => {
+    LS.set('sb.expMode', mode); LS.set('sb.expCount', count); LS.set('sb.expMaxKB', maxKB);
+    preEl.hidden = mode !== 'size';
+    for (const b of preEl.querySelectorAll('button')) b.classList.toggle('on', +b.dataset.kb === maxKB);
+    curParts = buildBookParts(w, { mode, count, maxKB });
+    listEl.innerHTML = curParts.map((pt, i) => `<div class="exprow${pt.over ? ' warn' : ''}"><div class="expm"><b>${esc(pt.name)}</b><small>${(pt.bytes / 1024).toFixed(0)} KB · ${fmt(pt.words)} words · ${pt.pages} ${pt.pages === 1 ? 'page' : 'pages'} · ${esc(pt.range)}${pt.over ? ' (single page exceeds limit)' : ''}</small></div><button type="button" data-dl="${i}">Download</button></div>`).join('');
+    allBtn.textContent = curParts.length === 1 ? 'Download (.md)' : `Download all (${curParts.length} files)`;
+    noteEl.textContent = curParts.length > 1 ? 'If your browser blocks multiple downloads, use each row’s Download button.' : '';
+  };
+  expEl.addEventListener('click', e => {
+    if (e.target === expEl || e.target.closest('[data-e="close"]')) { closeExportModal(); return; }
+    const pre = e.target.closest('[data-kb]');
+    if (pre) { maxKB = +pre.dataset.kb; kbInp.value = maxKB; mode = 'size'; expEl.querySelector('input[value="size"]').checked = true; refresh(); return; }
+    const one = e.target.closest('[data-dl]');
+    if (one) { const pt = curParts[+one.dataset.dl]; if (pt) { const sz = downloadMdFile(pt.name, pt.md); toast(`Exported ${pt.name} · ${(sz / 1024).toFixed(0)} KB`); } return; }
+    if (e.target.closest('[data-e="dlall"]')) {
+      const parts = curParts.slice();
+      parts.forEach((pt, i) => setTimeout(() => downloadMdFile(pt.name, pt.md), i * 180));
+      const totalKB = Math.round(parts.reduce((a, p) => a + p.bytes, 0) / 1024);
+      toast(parts.length === 1 ? `Exported ${parts[0].name} · ${totalKB} KB` : `Exported ${parts.length} files · ${totalKB} KB total`);
+      if (parts.length === 1) closeExportModal();
+    }
+  });
+  for (const r of expEl.querySelectorAll('input[name="expmode"]')) r.addEventListener('change', () => { mode = r.value; refresh(); });
+  countInp.addEventListener('input', () => { count = Math.max(2, Math.min(20, Math.round(+countInp.value || 2))); mode = 'count'; expEl.querySelector('input[value="count"]').checked = true; refresh(); });
+  kbInp.addEventListener('input', () => { maxKB = Math.max(10, Math.round(+kbInp.value || 10)); mode = 'size'; expEl.querySelector('input[value="size"]').checked = true; refresh(); });
+  expEl.querySelector('[data-e="close"]').focus();
+  refresh();
 }
 async function exportBookMd(id) { downloadBookMd((await gatherProject()).find(w => w.id === id)); }
 const fmt = n => Math.round(n).toLocaleString();

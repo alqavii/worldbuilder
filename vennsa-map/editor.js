@@ -3341,7 +3341,7 @@
   }
 
   /* ---------- start ---------- */
-  colors(); relAll(); raster(); stats(); panel(); setTool('brush'); btns();
+  colors(); relAll(); raster(); stats(); panel(); setTool('pan'); btns();
   try { const l = JSON.parse(localStorage.getItem(KEY) || 'null'); if (l) { const m = JSON.parse(l.meta); load({...m, prov:l.pr, terr:l.te, blend:l.bl, land:l.ln || '', envPng:l.envPng || '', env2Png:l.env2Png || ''}, true); } } catch (e) {}
   postState(); connect();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(ask);
